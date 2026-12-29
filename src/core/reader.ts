@@ -1,7 +1,42 @@
 import { abortError, host, type Target } from './host'
-import { blank, WIDTH, type Pixels } from './matrix'
+import { blank, clamp, WIDTH, type Pixels } from './matrix'
 import { encode, livePacket, type Brightness } from './protocol'
 import { scrollMs, stepMs, textPixels, type Section, type Typesetting } from './text'
+
+// The newer stock firmware counts stored message length in one byte.
+// A live frame is independent of this limit.
+export const STOCK_COLUMNS = 255 * 8
+
+// During the first 43 steps of a section, its first column is still moving
+// across an otherwise blank display. Remember that entrance separately so a
+// trip through a different section size can restore even those early frames.
+export type Bookmark = { column: number; entrance: number }
+
+export function sectionMap(pages: Section[], style: Typesetting) {
+  let total = 0
+  const starts = pages.map(section => {
+    const start = total
+    total += section.columns + style.spacing
+    return start
+  })
+  function bookmark(page: number, position: number): Bookmark {
+    if (!pages.length) return { column: 0, entrance: 0 }
+    const i = clamp(page, 0, pages.length - 1)
+    const at = clamp(position, 0, lastPosition(pages, i, style))
+    return { column: starts[i] + Math.max(0, at - WIDTH + 1), entrance: Math.min(at, WIDTH - 1) }
+  }
+  function locate(mark: Bookmark) {
+    if (!pages.length) return { page: 0, position: 0 }
+    // Locate the section containing the leftmost source column, including
+    // the inter-letter spacing that would otherwise disappear at a break.
+    let page = 0
+    while (page + 1 < pages.length && starts[page + 1] <= mark.column) page++
+    const relative = mark.column - starts[page]
+    const position = relative === 0 ? mark.entrance : relative + WIDTH - 1
+    return { page, position: clamp(position, 0, lastPosition(pages, page, style)) }
+  }
+  return { bookmark, locate }
+}
 
 export type ReaderMode = 'preview' | 'single' | 'relay' | 'live'
 export type Reading = {

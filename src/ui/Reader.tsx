@@ -22,7 +22,15 @@ import { iconTour } from '../core/examples'
 import { centered, clamp, WIDTH } from '../core/matrix'
 import { MAX_TEXT, textMessage } from '../core/project'
 import { MAX_COLUMNS } from '../core/protocol'
-import { lastPosition, liveWindow, playReading, type Progress, type ReaderMode } from '../core/reader'
+import {
+  lastPosition,
+  liveWindow,
+  playReading,
+  sectionMap,
+  STOCK_COLUMNS,
+  type Progress,
+  type ReaderMode,
+} from '../core/reader'
 import {
   defaults,
   duration,
@@ -41,6 +49,16 @@ import { readSetting, writeSetting, type Editor } from './useEditor'
 import './reader.css'
 
 const settingsKey = 'reader'
+const sectionSizes: [number, string][] = [
+  [1024, 'Short'],
+  [STOCK_COLUMNS, 'Stock safe'],
+  [3072, 'Medium'],
+  [MAX_COLUMNS, 'Maximum'],
+]
+const beginning = { column: 0, entrance: 0 }
+function sectionLimit(value: unknown, fallback: number) {
+  return sectionSizes.find(([limit]) => value === limit)?.[0] ?? fallback
+}
 const modeOptions = [
   ['preview', 'Preview', Play],
   ['single', 'One section', Send],
@@ -50,7 +68,7 @@ const modeOptions = [
 function readDraft() {
   try {
     const d = JSON.parse(readSetting(settingsKey, '{}'))
-    return {
+    const settings = {
       text: typeof d.text === 'string' ? d.text.slice(0, MAX_STORY) : '',
       speed: Number.isInteger(d.speed) && d.speed >= 1 && d.speed <= 8 ? Number(d.speed) : 6,
       font: fonts.find(f => f.id === d.font)?.id ?? defaults.font,
@@ -61,13 +79,39 @@ function readDraft() {
       offset:
         Number.isInteger(d.offset) && d.offset >= -5 && d.offset <= 5 ? Number(d.offset) : defaults.offset,
       stamps: readStamps(d.stamps),
-      page: Number.isInteger(d.page) ? Math.max(0, Number(d.page)) : 0,
-      position: Number.isInteger(d.position) ? Math.max(0, Number(d.position)) : 0,
-      limit: [1024, 3072, MAX_COLUMNS].includes(d.limit) ? Number(d.limit) : MAX_COLUMNS,
+      limit: sectionLimit(d.limit, MAX_COLUMNS),
+      storedLimit: sectionLimit(d.storedLimit, STOCK_COLUMNS),
       timing: Number.isInteger(d.timing) && d.timing >= 25 && d.timing <= 400 ? Number(d.timing) : 110,
     }
+    let bookmark = beginning
+    if (
+      Number.isSafeInteger(d.bookmark?.column) &&
+      d.bookmark.column >= 0 &&
+      Number.isInteger(d.bookmark.entrance) &&
+      d.bookmark.entrance >= 0 &&
+      d.bookmark.entrance < WIDTH
+    ) {
+      bookmark = { column: Number(d.bookmark.column), entrance: Number(d.bookmark.entrance) }
+    } else if (d.page || d.position) {
+      // Drafts written before separate stored and continuous limits used
+      // page-relative coordinates under a single (usually Maximum) limit.
+      const pages = paginate(settings.text, settings, settings.limit).pages
+      bookmark = sectionMap(pages, settings).bookmark(
+        Number.isInteger(d.page) ? d.page : 0,
+        Number.isInteger(d.position) ? d.position : 0,
+      )
+    }
+    return { ...settings, bookmark }
   } catch {
-    return { text: '', speed: 6, ...defaults, page: 0, position: 0, limit: MAX_COLUMNS, timing: 110 }
+    return {
+      text: '',
+      speed: 6,
+      ...defaults,
+      bookmark: beginning,
+      limit: MAX_COLUMNS,
+      storedLimit: STOCK_COLUMNS,
+      timing: 110,
+    }
   }
 }
 export function Reader({
@@ -92,8 +136,7 @@ export function Reader({
       ? {
           ...initial,
           text: seed,
-          page: 0,
-          position: 0,
+          bookmark: beginning,
           speed: ed.message.speed,
           font: source.font,
           spacing: source.spacing,
@@ -105,7 +148,7 @@ export function Reader({
   const [previous, setPrevious] = useState<typeof initial | undefined>(
     seed !== undefined && initial.text && seed !== initial.text ? initial : undefined,
   )
-  const { text, font, speed, limit, timing, spacing, offset, stamps } = draft
+  const { text, font, speed, timing, spacing, offset, stamps } = draft
   const [mode, setMode] = useState<ReaderMode>('preview')
   const [error, setError] = useState('')
   const [saved, isSaved] = useState(true)
@@ -121,13 +164,16 @@ export function Reader({
   }
   const job = useRef<AbortController | null>(null)
   const style = useMemo(() => ({ font, spacing, offset, stamps }), [font, spacing, offset, stamps])
+  const continuous = mode === 'preview' || mode === 'live'
+  const limit = continuous ? draft.limit : draft.storedLimit
   const plan = useMemo(() => paginate(text, style, limit), [text, style, limit])
   const pages = plan.pages
-  const pageIndex = clamp(draft.page, 0, Math.max(0, pages.length - 1))
+  const locations = useMemo(() => sectionMap(pages, style), [pages, style])
+  const location = useMemo(() => locations.locate(draft.bookmark), [locations, draft.bookmark])
+  const pageIndex = location.page
   const page = pages[pageIndex]
-  const continuous = mode === 'preview' || mode === 'live'
   const end = page ? lastPosition(pages, pageIndex, style) : 0
-  const position = continuous ? clamp(draft.position, 0, end) : 0
+  const position = continuous ? location.position : 0
   const current = useMemo(() => {
     if (position) return liveWindow(pages, pageIndex, style, position).advance()!.pixels
     return centered(textPixels(page?.text ?? '', style).columns)
@@ -160,18 +206,26 @@ export function Reader({
           ? 'Send section'
           : 'Start live display'
 
-  function change(values: Partial<typeof draft>, clear = true) {
-    setDraft(old => ({ ...old, ...(values.page === undefined ? {} : { position: 0 }), ...values }))
+  function change(values: Partial<typeof draft> & { page?: number; position?: number }, clear = true) {
+    const { page, position, ...settings } = values
+    if (page !== undefined || position !== undefined)
+      settings.bookmark = locations.bookmark(page ?? pageIndex, position ?? 0)
+    setDraft(old => ({ ...old, ...settings }))
     if (clear) {
       setError('')
       setStatus(undefined)
     }
   }
-  const latest = useRef(draft)
+  const latest = useRef({ ...draft, ...location })
   latest.current =
     running && status?.position !== undefined
-      ? { ...draft, page: status.index, position: status.position }
-      : draft
+      ? {
+          ...draft,
+          page: status.index,
+          position: status.position,
+          bookmark: locations.bookmark(status.index, status.position),
+        }
+      : { ...draft, ...location }
   useEffect(() => {
     const persist = () => isSaved(writeSetting(settingsKey, JSON.stringify(latest.current)))
     const t = setTimeout(persist, 400)
@@ -471,15 +525,23 @@ export function Reader({
                   <Select
                     label="Section size"
                     value={limit}
-                    options={[
-                      [1024, 'Short'],
-                      [3072, 'Medium'],
-                      [MAX_COLUMNS, 'Maximum'],
-                    ]}
-                    change={limit => change({ limit, page: 0 })}
+                    options={sectionSizes}
+                    change={limit => change(continuous ? { limit } : { storedLimit: limit })}
                   />
                 </label>
               </div>
+              <p className="reader-limit" aria-live="polite">
+                {continuous ? 'Preview and live' : 'Stored sections'} · up to {limit.toLocaleString()} columns
+              </p>
+              {!continuous && location.position > 0 && (
+                <p className="reader-limit">Sending starts at the beginning of this section.</p>
+              )}
+              {!continuous && limit > STOCK_COLUMNS && (
+                <p className="warning" role="status">
+                  Some stock badges cut off messages over {STOCK_COLUMNS.toLocaleString()} columns. Choose
+                  Stock safe if unsure.
+                </p>
+              )}
               <Speed value={speed} change={speed => change({ speed })} />
               {offset || spacing !== defaults.spacing ? (
                 <Button

@@ -113,7 +113,7 @@ test('reader previews, bookmarks, sends a section and cancels an active timed qu
   await clicks(p, 'Start USB queue')
   await expect(p.locator('.reader-running')).toContainText('Estimated time on badge')
   await clicks(p, 'Stop')
-  await expect(p.getByRole('alert')).toContainText('Stopped at section 2')
+  await expect(p.getByRole('alert')).toContainText('Stopped at section 3')
   expect(await calls(p, 'write')).toHaveLength(2)
   expect((await calls(p, 'awake')).map(r => r.enabled)).toEqual([true, false, true, false])
 })

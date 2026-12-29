@@ -95,6 +95,11 @@
 .reader-inputs .select svg {
   margin-top: 4px;
 }
+.reader .reader-limit {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 7px 0 0;
+}
 .reader-settings .speed {
   margin: 17px 0;
 }

@@ -1,7 +1,16 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import { defaults, excerptAt, paginate, scrollMs, textPixels } from '../src/core/text'
-import { lastPosition, liveWindow, playReading, type Reading, type ReaderIO } from '../src/core/reader'
+import {
+  lastPosition,
+  liveWindow,
+  pageProgram,
+  playReading,
+  sectionMap,
+  STOCK_COLUMNS,
+  type Reading,
+  type ReaderIO,
+} from '../src/core/reader'
 
 function harness() {
   let t = 0
@@ -170,4 +179,65 @@ test('holding the USB timer delays the next upload while the badge continues loc
   )
   assert.equal(h.writes[0], 0)
   assert.equal(h.writes[1], 10000 + scrollMs(pages[0].columns, 8) * 1.2)
+})
+
+test('stock sections fit the one-byte length including an exact 2,040-column message', () => {
+  const style = { ...defaults, spacing: 0 }
+  const pages = paginate('i'.repeat(2041), style, STOCK_COLUMNS).pages
+  assert.deepEqual(
+    pages.map(page => page.columns),
+    [2040, 1],
+  )
+  const programs = pages.map(page => pageProgram(page, { ...session, style }))
+  assert.deepEqual(
+    programs.map(bytes => Array.from(bytes.slice(16, 18))),
+    [
+      [0, 255],
+      [0, 1],
+    ],
+  )
+  assert.deepEqual(
+    programs.map(bytes => bytes.length),
+    [64 + 255 * 11, 64 + 11],
+  )
+})
+
+test('stored sections preserve words, custom stamps and all columns of a long mixed-language draft', () => {
+  const source = 'Hello, Καλημέρα! :my-tour: Grüße 🐝 Привіт :coffee: '.repeat(400) + 'W'.repeat(1600)
+  const style = { ...defaults, stamps: { 'my-tour': Array(44).fill(1337) } }
+  const stored = paginate(source, style, STOCK_COLUMNS)
+  assert.ok(stored.pages.length > 40)
+  assert.equal(stored.pages.map(p => p.text).join(''), source)
+  const columns = stored.pages.flatMap((page, i) => {
+    const bytes = pageProgram(page, { ...session, style })
+    assert.equal(bytes[16], 0)
+    assert.ok(bytes[17] > 0)
+    assert.ok(page.columns <= STOCK_COLUMNS)
+    return [...(i ? [0] : []), ...textPixels(page.text, style).columns]
+  })
+  assert.deepEqual(columns, textPixels(source, style).columns)
+})
+
+test('reflow keeps the first visible column including entrances, overlaps and spacing at page breaks', () => {
+  for (const spacing of [0, 1, 4]) {
+    const style = { ...defaults, spacing }
+    const source = 'A 🐝 :coffee: B ä! The next sentence. '.repeat(2)
+    const a = paginate(source, style, 58).pages
+    const b = paginate(source, style, 94).pages
+    const from = sectionMap(a, style),
+      to = sectionMap(b, style)
+    for (let i = 0; i < a.length; i++) {
+      for (let x = 0; x <= lastPosition(a, i, style); x++) {
+        const mark = from.bookmark(i, x)
+        assert.deepEqual(from.locate(mark), { page: i, position: x })
+        const moved = to.locate(mark)
+        assert.equal(to.bookmark(moved.page, moved.position).column, mark.column)
+        if (x >= 43) {
+          const oldFrame = liveWindow(a, i, style, x).advance()!.pixels
+          const nextFrame = liveWindow(b, moved.page, style, moved.position).advance()!.pixels
+          assert.deepEqual(nextFrame, oldFrame)
+        }
+      }
+    }
+  }
 })

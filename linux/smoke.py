@@ -3,9 +3,9 @@
 import argparse
 import json
 import os
-from pathlib import Path
 import sys
 import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 
@@ -15,8 +15,8 @@ def smoke(root, editor):
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = "--disable-gpu"
 
-    from PyQt6.QtCore import QTimer, QUrl
     import window
+    from PyQt6.QtCore import QTimer, QUrl
 
     if editor:
         return check_editor(window, QTimer, editor)
@@ -46,8 +46,10 @@ def smoke(root, editor):
     profile = window.QWebEngineProfile("studio", app)
     assert not profile.isOffTheRecord()
     output = root / "export.bin"
-    with (patch("devices.scan_usb", return_value=[]),
-          patch.object(window.QFileDialog, "getSaveFileName", return_value=(str(output), "")) as dialog):
+    with (
+        patch("devices.scan_usb", return_value=[]),
+        patch.object(window.QFileDialog, "getSaveFileName", return_value=(str(output), "")) as dialog,
+    ):
         studio = window.Studio(root, profile)
         app.aboutToQuit.connect(studio.shutdown)
         studio.page.titleChanged.connect(lambda title: app.quit() if title.startswith("[{") else None)
@@ -84,11 +86,14 @@ def check_editor(window, timer, directory):
             app.quit()
 
     def probe():
-        studio.page.runJavaScript("""
+        studio.page.runJavaScript(
+            """
             Boolean(window.qt?.webChannelTransport &&
                     document.querySelector('#root button') &&
                     document.styleSheets.length && document.fonts.status === 'loaded')
-        """, finish)
+        """,
+            finish,
+        )
 
     poll = timer()
     poll.timeout.connect(probe)
@@ -102,7 +107,9 @@ def check_editor(window, timer, directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--editor", type=Path, help="check a built dist/ directory instead of the test page")
+    parser.add_argument(
+        "--editor", type=Path, help="check a built dist/ directory instead of the test page"
+    )
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as path:
         smoke(Path(path), args.editor.resolve() if args.editor else None)

@@ -1,14 +1,14 @@
 """Run the built editor through its real Qt bridge with a memory-only HID badge."""
 
 import argparse
-from functools import partial
 import os
-from pathlib import Path
 import stat
 import struct
 import sys
 import tempfile
 import time
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -27,8 +27,9 @@ class TestBadge:
         (entry / "device").symlink_to(hid)
         (entry / "dev").write_text("244:4")
         (hid.parent / "bInterfaceClass").write_text("03")
-        (hid / "report_descriptor").write_bytes(bytes.fromhex(
-            "0600ff0901a101090215002600ff750895408106090215002600ff750895409106c0"))
+        (hid / "report_descriptor").write_bytes(
+            bytes.fromhex("0600ff0901a101090215002600ff750895408106090215002600ff750895409106c0")
+        )
         (hid / "uevent").write_text(f"HID_ID={devices.HID_ID}\nHID_NAME=Dotwave test badge")
         self.path = root / "dev/hidraw4"
         self.path.parent.mkdir()
@@ -61,9 +62,17 @@ class TestBadge:
 
     def system(self):
         return SimpleNamespace(
-            access=os.access, W_OK=os.W_OK, O_WRONLY=os.O_WRONLY, O_CLOEXEC=os.O_CLOEXEC,
-            O_NOFOLLOW=os.O_NOFOLLOW, makedev=os.makedev, open=self.open, write=self.write,
-            close=self.close, fstat=lambda fd: SimpleNamespace(st_mode=stat.S_IFCHR, st_rdev=os.makedev(244, 4)))
+            access=os.access,
+            W_OK=os.W_OK,
+            O_WRONLY=os.O_WRONLY,
+            O_CLOEXEC=os.O_CLOEXEC,
+            O_NOFOLLOW=os.O_NOFOLLOW,
+            makedev=os.makedev,
+            open=self.open,
+            write=self.write,
+            close=self.close,
+            fstat=lambda fd: SimpleNamespace(st_mode=stat.S_IFCHR, st_rdev=os.makedev(244, 4)),
+        )
 
 
 def check_demo(program, reports):
@@ -75,7 +84,7 @@ def check_demo(program, reports):
     # Compare against the actual Binary export across every message, excluding
     # the six-byte timestamp, which can tick between the two UI actions.
     sent = b"".join(reports)
-    assert sent[:38] == program[:38] and sent[44:] == program[44:].ljust(832-44, b"\0")
+    assert sent[:38] == program[:38] and sent[44:] == program[44:].ljust(832 - 44, b"\0")
 
 
 def exercise(studio, badge, exported):
@@ -157,10 +166,13 @@ def run(directory, temp):
     exported = temp / "demo.bin"
     badge = TestBadge(temp)
     fake_sysfs = partial(devices.usb_badges, temp, temp / "dev")
-    with (patch.object(devices, "os", badge.system()), patch.object(devices, "usb_badges", fake_sysfs),
-          patch.object(bluez, "connection", side_effect=AssertionError("Bluetooth disabled in test")),
-          patch.object(window.ScreenLock, "set", return_value=False),
-          patch.object(window.QFileDialog, "getSaveFileName", return_value=(str(exported), ""))):
+    with (
+        patch.object(devices, "os", badge.system()),
+        patch.object(devices, "usb_badges", fake_sysfs),
+        patch.object(bluez, "connection", side_effect=AssertionError("Bluetooth disabled in test")),
+        patch.object(window.ScreenLock, "set", return_value=False),
+        patch.object(window.QFileDialog, "getSaveFileName", return_value=(str(exported), "")),
+    ):
         studio = window.Studio(directory, profile)
         studio.show()
         try:

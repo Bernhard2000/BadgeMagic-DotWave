@@ -1,8 +1,8 @@
 import base64
-from pathlib import Path
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import devices
@@ -60,9 +60,11 @@ class ProgramTests(unittest.TestCase):
     def test_final_report_cannot_claim_success_after_timeout_or_cancel(self):
         cancel = threading.Event()
         progress = []
-        with patch.object(devices.time, "monotonic", side_effect=[0, 1, 31]):
-            with self.assertRaises(TimeoutError):
-                devices.send_packets(bytes(64), 64, lambda data: None, cancel, progress.append, 0)
+        with (
+            patch.object(devices.time, "monotonic", side_effect=[0, 1, 31]),
+            self.assertRaises(TimeoutError),
+        ):
+            devices.send_packets(bytes(64), 64, lambda data: None, cancel, progress.append, 0)
         with self.assertRaises(InterruptedError):
             devices.send_packets(bytes(64), 64, lambda data: cancel.set(), cancel, progress.append, 0)
         self.assertEqual(progress, [0, 0])
@@ -74,9 +76,14 @@ class HidTests(unittest.TestCase):
 
     def test_descriptor(self):
         self.assertTrue(devices.is_badge_hid(self.descriptor))
-        for bad in [b"", b"\x85\x01" + self.descriptor, self.descriptor[:-3],
-                    b"\xa4" + self.descriptor, self.descriptor.replace(b"\x91\x06", b"\x91\x07"),
-                    self.descriptor.replace(b"\x95\x40", b"\x95\x20")]:
+        for bad in [
+            b"",
+            b"\x85\x01" + self.descriptor,
+            self.descriptor[:-3],
+            b"\xa4" + self.descriptor,
+            self.descriptor.replace(b"\x91\x06", b"\x91\x07"),
+            self.descriptor.replace(b"\x95\x40", b"\x95\x20"),
+        ]:
             self.assertFalse(devices.is_badge_hid(bad))
 
     def test_select_and_send(self):
@@ -100,15 +107,19 @@ class HidTests(unittest.TestCase):
             token = badge["id"]
             cancel = threading.Event()
             progress = []
-            with (patch.object(devices, "usb_badges", return_value=[(badge, Path("/dev/null"), entry)]),
-                  patch.object(devices.os, "write", return_value=65) as write):
+            with (
+                patch.object(devices, "usb_badges", return_value=[(badge, Path("/dev/null"), entry)]),
+                patch.object(devices.os, "write", return_value=65) as write,
+            ):
                 with self.assertRaises(ValueError):
                     devices.write_usb("/dev/null", bytes(64), cancel, progress.append)
                 write.assert_not_called()
                 result = devices.write_usb(token, bytes(range(128)), cancel, progress.append)
                 self.assertEqual(result, {"bytes": 128})
-                self.assertEqual([x.args[1] for x in write.call_args_list],
-                                 [b"\0" + bytes(range(64)), b"\0" + bytes(range(64, 128))])
+                self.assertEqual(
+                    [x.args[1] for x in write.call_args_list],
+                    [b"\0" + bytes(range(64)), b"\0" + bytes(range(64, 128))],
+                )
                 self.assertEqual(progress, [0, 0.5, 1])
                 write.return_value = 64
                 with self.assertRaises(OSError):

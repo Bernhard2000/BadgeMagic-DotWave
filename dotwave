@@ -3,22 +3,32 @@
 
 import argparse
 import os
-from pathlib import Path
 import shutil
 import sys
 import tarfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "linux"))
 BUNDLE = (
-    "dotwave", "docs/linux.md", "linux/70-dotwave.rules", "linux/devices.py", "linux/bluez.py",
-    "linux/window.py", "linux/worker.py", "dist/index.html", "dist/icon.svg", "dist/studio.js",
-    "dist/studio.css", "dist/NOTICES.txt",
+    "dotwave",
+    "docs/linux.md",
+    "linux/70-dotwave.rules",
+    "linux/devices.py",
+    "linux/bluez.py",
+    "linux/window.py",
+    "linux/worker.py",
+    "dist/index.html",
+    "dist/icon.svg",
+    "dist/studio.js",
+    "dist/studio.css",
+    "dist/NOTICES.txt",
 )
 
 
 def diagnose(ble):
     from devices import scan_usb
+
     usb = scan_usb()
     print(f"USB · {len(usb)} compatible interface(s)")
     for device in usb:
@@ -26,6 +36,7 @@ def diagnose(ble):
         print(f"  {device['name']} · {state} · {device['detail']}")
     if ble:
         from bluez import scan_ble
+
         print("Bluetooth · discovering for 5 seconds…", flush=True)
         devices = scan_ble()
         print(f"  {len(devices)} likely badge(s)")
@@ -44,15 +55,15 @@ def install():
     desktop = data / "applications/dotwave.desktop"
     desktop.parent.mkdir(parents=True, exist_ok=True)
     executable = str(target / "dotwave").replace("%", "%%")
-    for char in ('\\', '"', '`', '$'):
-        executable = executable.replace(char, '\\' + char)
-    executable = executable.replace('\\', '\\\\')
+    for char in ("\\", '"', "`", "$"):
+        executable = executable.replace(char, "\\" + char)
+    executable = executable.replace("\\", "\\\\")
     desktop.write_text(f"""[Desktop Entry]
 Type=Application
 Name=Dotwave
 Comment=Design and send LED badge messages
 Exec="{executable}"
-Icon={target / 'dist/icon.svg'}
+Icon={target / "dist/icon.svg"}
 Terminal=false
 Categories=Graphics;2DGraphics;
 Keywords=LED;Badge;Bluetooth;USB;

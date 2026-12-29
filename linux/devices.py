@@ -3,11 +3,11 @@
 import base64
 import binascii
 import os
-from pathlib import Path
 import stat
 import struct
 import threading
 import time
+from pathlib import Path
 
 MAX_PROGRAM = 8192
 HID_ID = "0003:00000416:00005020"
@@ -59,7 +59,9 @@ def program(data, kind):
 
 def check_cancel(cancel, delay=0):
     if cancel.wait(delay):
-        raise InterruptedError("Transfer cancelled. Send the full program again to finish updating the badge.")
+        raise InterruptedError(
+            "Transfer cancelled. Send the full program again to finish updating the badge."
+        )
 
 
 def send_packets(payload, size, send, cancel, progress, pause):
@@ -73,7 +75,7 @@ def send_packets(payload, size, send, cancel, progress, pause):
     for start in range(0, len(payload), size):
         check_cancel(cancel, pause if start else 0)
         check_deadline()
-        send(payload[start:start + size])
+        send(payload[start : start + size])
         # A report can finish after cancellation or cross the deadline, including
         # the very last report. Do not publish 100% in those cases.
         check_cancel(cancel)
@@ -89,12 +91,12 @@ def is_badge_hid(descriptor):
         tag = descriptor[i]
         length = (0, 1, 2, 4)[tag & 3]
         i += 1
-        if tag == 0xfe or i + length > len(descriptor):
+        if tag == 0xFE or i + length > len(descriptor):
             return False
-        value = int.from_bytes(descriptor[i:i + length], "little")
+        value = int.from_bytes(descriptor[i : i + length], "little")
         i += length
-        item = tag & 0xfc
-        if item in (0x84, 0xa4, 0xb4):  # Report ID or unsupported global push/pop
+        item = tag & 0xFC
+        if item in (0x84, 0xA4, 0xB4):  # Report ID or unsupported global push/pop
             return False
         if item == 0x74:
             size = value
@@ -111,7 +113,9 @@ def usb_badges(sysfs=Path("/sys/class/hidraw"), dev=Path("/dev")):
     for entry in sorted(sysfs.glob("hidraw[0-9]*")):
         try:
             hid = (entry / "device").resolve(strict=True)
-            fields = dict(line.split("=", 1) for line in (hid / "uevent").read_text().splitlines() if "=" in line)
+            fields = dict(
+                line.split("=", 1) for line in (hid / "uevent").read_text().splitlines() if "=" in line
+            )
             if fields.get("HID_ID") != HID_ID:
                 continue
             if (hid.parent / "bInterfaceClass").read_text().strip() != "03":
@@ -124,8 +128,16 @@ def usb_badges(sysfs=Path("/sys/class/hidraw"), dev=Path("/dev")):
             if not writable:
                 detail += f" · {ACCESS_HINT}"
             # The HID instance suffix changes on unplug, even if hidrawN is reused.
-            yield {"id": f"usb:{hid.name}", "name": fields.get("HID_NAME") or "LED badge",
-                   "detail": detail, "writable": writable}, path, entry
+            yield (
+                {
+                    "id": f"usb:{hid.name}",
+                    "name": fields.get("HID_NAME") or "LED badge",
+                    "detail": detail,
+                    "writable": writable,
+                },
+                path,
+                entry,
+            )
         except (OSError, UnicodeError):
             continue  # Disconnected while enumerating.
 
@@ -152,8 +164,11 @@ def write_usb(device_id, payload, cancel, progress):
         info = os.fstat(fd)
         major, minor = map(int, (entry / "dev").read_text().split(":"))
         instance = (entry / "device").resolve(strict=True).name
-        if (not stat.S_ISCHR(info.st_mode) or info.st_rdev != os.makedev(major, minor)
-                or f"usb:{instance}" != device_id):
+        if (
+            not stat.S_ISCHR(info.st_mode)
+            or info.st_rdev != os.makedev(major, minor)
+            or f"usb:{instance}" != device_id
+        ):
             raise OSError("USB device changed. Scan again.")
 
         def send(packet):

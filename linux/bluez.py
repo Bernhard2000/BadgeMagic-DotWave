@@ -1,8 +1,8 @@
 """Private BlueZ sessions. No system pairing, adapter or trust changes."""
 
-from contextlib import contextmanager, suppress
 import re
 import time
+from contextlib import contextmanager, suppress
 
 from devices import Cancellation, check_cancel, decode, send_packets
 
@@ -31,13 +31,16 @@ def connection():
         address = Gio.dbus_address_get_for_bus_sync(Gio.BusType.SYSTEM, None)
         flags = Gio.DBusConnectionFlags
         bus = Gio.DBusConnection.new_for_address_sync(
-            address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+            address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None
+        )
         try:
             yield BlueZ(bus, context)
         finally:
             bus.close_sync(None)
     except GLib.Error as exc:
-        raise RuntimeError(f"Bluetooth: {exc.message}. Check that BlueZ and the badge are on, then scan again.") from exc
+        raise RuntimeError(
+            f"Bluetooth: {exc.message}. Check that BlueZ and the badge are on, then scan again."
+        ) from exc
     finally:
         context.pop_thread_default()
 
@@ -50,6 +53,7 @@ class BlueZ:
 
     def call(self, path, interface, method, parameters=None, timeout=5):
         from gi.repository import Gio, GLib
+
         cancel = self.cancel
         pending = Gio.Cancellable() if isinstance(cancel, Cancellation) else None
         if pending is not None:
@@ -58,8 +62,17 @@ class BlueZ:
             # Register first, then check in case cancellation raced with dispatch.
             if cancel is not None:
                 check_cancel(cancel)
-            reply = self.bus.call_sync("org.bluez", path, interface, method, parameters,
-                                       None, Gio.DBusCallFlags.NONE, timeout * 1000, pending)
+            reply = self.bus.call_sync(
+                "org.bluez",
+                path,
+                interface,
+                method,
+                parameters,
+                None,
+                Gio.DBusCallFlags.NONE,
+                timeout * 1000,
+                pending,
+            )
             return reply.unpack()
         except GLib.Error:
             if cancel is not None:
@@ -74,12 +87,14 @@ class BlueZ:
 
     def write(self, target, packet, timeout=5):
         from gi.repository import GLib
+
         options = {"type": GLib.Variant("s", "request")}
         self.call(target, CHAR, "WriteValue", GLib.Variant("(aya{sv})", (packet, options)), timeout)
 
     @contextmanager
     def notifications(self, source):
         from gi.repository import Gio
+
         statuses = []
 
         def changed(_bus, _name, _path, _iface, _signal, args, *_unused):
@@ -88,8 +103,14 @@ class BlueZ:
                 statuses.append(bytes(fields["Value"]))
 
         subscription = self.bus.signal_subscribe(
-            "org.bluez", "org.freedesktop.DBus.Properties", "PropertiesChanged",
-            source, CHAR, Gio.DBusSignalFlags.NONE, changed)
+            "org.bluez",
+            "org.freedesktop.DBus.Properties",
+            "PropertiesChanged",
+            source,
+            CHAR,
+            Gio.DBusSignalFlags.NONE,
+            changed,
+        )
         try:
             self.call(source, CHAR, "StartNotify")
             try:
@@ -114,16 +135,21 @@ def candidates(snapshot):
         name = device.get("Name") or "LED badge"
         normalized = re.sub("[ _-]", "", device.get("Name", "").lower())
         # FEE0 alone is also advertised by unrelated fitness trackers.
-        if (not normalized.startswith(("lsled", "vblab", "ledbadge", "badgemagic"))
-                and uuid("f055") not in device.get("UUIDs", ())):
+        if not normalized.startswith(("lsled", "vblab", "ledbadge", "badgemagic")) and uuid(
+            "f055"
+        ) not in device.get("UUIDs", ()):
             continue
-        yield path, device, {"id": f"ble:{path}", "name": name,
-                             "detail": device["Address"], "writable": True}
+        yield (
+            path,
+            device,
+            {"id": f"ble:{path}", "name": name, "detail": device["Address"], "writable": True},
+        )
 
 
 def scan_ble(cancel=None):
     with connection() as client:
         from gi.repository import GLib
+
         client.cancel = cancel
         powered = [path for path, obj in client.objects().items() if obj.get(ADAPTER, {}).get("Powered")]
         if not powered:
@@ -139,8 +165,11 @@ def scan_ble(cancel=None):
                 time.sleep(5)
             else:
                 check_cancel(cancel, 5)
-            return [badge for _, device, badge in candidates(client.objects())
-                    if device.get("Adapter") == adapter and ("RSSI" in device or device.get("Connected"))]
+            return [
+                badge
+                for _, device, badge in candidates(client.objects())
+                if device.get("Adapter") == adapter and ("RSSI" in device or device.get("Connected"))
+            ]
         finally:
             client.cancel = None
             client.call(adapter, ADAPTER, "StopDiscovery")
@@ -157,8 +186,12 @@ def service(snapshot, path, short):
 def characteristic(snapshot, parent, short, flag):
     for key, entry in snapshot.items():
         item = entry.get(CHAR)
-        if (item and item.get("Service") == parent and item.get("UUID", "").lower() == uuid(short)
-                and flag in item.get("Flags", ())):
+        if (
+            item
+            and item.get("Service") == parent
+            and item.get("UUID", "").lower() == uuid(short)
+            and flag in item.get("Flags", ())
+        ):
             return key
     raise RuntimeError(f"Missing Bluetooth characteristic {short.upper()} with {flag} support.")
 
@@ -199,16 +232,20 @@ def connected(device_id, cancel, pin):
                 try:
                     service(snapshot, path, "f055")
                 except RuntimeError:
-                    raise RuntimeError("PIN entry requires the FOSSASIA F055 service. "
-                                       "Leave the PIN blank on standard badges.") from None
+                    raise RuntimeError(
+                        "PIN entry requires the FOSSASIA F055 service. "
+                        "Leave the PIN blank on standard badges."
+                    ) from None
                 target = legacy_target(snapshot, path)
                 check_cancel(cancel)
                 try:
                     client.write(target, pin.encode("ascii") + bytes(12))
                 except InterruptedError:
                     raise
-                except Exception:
-                    raise RuntimeError("Badge PIN write failed. Check the displayed code and reconnect.") from None
+                except Exception:  # noqa: BLE001 - never echo backend diagnostics containing a PIN
+                    raise RuntimeError(
+                        "Badge PIN write failed. Check the displayed code and reconnect."
+                    ) from None
                 check_cancel(cancel, 0.12)
             yield client, snapshot, path
         finally:
@@ -221,8 +258,9 @@ def connected(device_id, cancel, pin):
 def write_ble(device_id, payload, cancel, progress, pin=None):
     with connected(device_id, cancel, pin) as (client, snapshot, path):
         target = legacy_target(snapshot, path)
-        return send_packets(payload, 16, lambda packet: client.write(target, packet),
-                            cancel, progress, 0.12)
+        return send_packets(
+            payload, 16, lambda packet: client.write(target, packet), cancel, progress, 0.12
+        )
 
 
 def frame(data):
@@ -241,6 +279,7 @@ def live(device_id, cancel, pin=None):
         if snapshot[target][CHAR].get("MTU", 92) < 92:
             raise RuntimeError("The Bluetooth MTU is too small for a live frame. Reconnect and try again.")
         with client.notifications(status) as statuses:
+
             def command(packet):
                 client.poll()
                 statuses.clear()

@@ -1,19 +1,32 @@
 """Offline desktop editor. Only the packaged main page gets a WebChannel."""
 
 import json
-from pathlib import Path
 import sys
-
-from PyQt6.QtCore import (QByteArray, QIODevice, QObject, QSaveFile, QSettings, QStandardPaths,
-                          Qt, QUrl, pyqtSignal, pyqtSlot)
-from PyQt6.QtGui import QColor, QIcon
-from PyQt6.QtWebChannel import QWebChannel
-from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
-                                   QWebEngineUrlRequestInterceptor)
-from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from pathlib import Path
 
 from devices import decode
+from PyQt6.QtCore import (
+    QByteArray,
+    QIODevice,
+    QObject,
+    QSaveFile,
+    QSettings,
+    QStandardPaths,
+    Qt,
+    QUrl,
+    pyqtSignal,
+    pyqtSlot,
+)
+from PyQt6.QtGui import QColor, QIcon
+from PyQt6.QtWebChannel import QWebChannel
+from PyQt6.QtWebEngineCore import (
+    QWebEnginePage,
+    QWebEngineProfile,
+    QWebEngineSettings,
+    QWebEngineUrlRequestInterceptor,
+)
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 from worker import DeviceWorker
 
 VERSION = "1.0.0"
@@ -22,9 +35,11 @@ VERSION = "1.0.0"
 class LocalAssets(QWebEngineUrlRequestInterceptor):
     def __init__(self, directory, parent):
         super().__init__(parent)
-        self.allowed = {QUrl.fromLocalFile(str(directory / name)).toString()
-                        for name in ("index.html", "studio.css", "studio.js", "icon.svg")
-                        if not (directory / name).is_symlink()}
+        self.allowed = {
+            QUrl.fromLocalFile(str(directory / name)).toString()
+            for name in ("index.html", "studio.css", "studio.js", "icon.svg")
+            if not (directory / name).is_symlink()
+        }
         self.allowed.add("qrc:///qtwebchannel/qwebchannel.js")
 
     def interceptRequest(self, info):
@@ -39,9 +54,13 @@ class EditorPage(QWebEnginePage):
         self.index = QUrl.fromLocalFile(str(index))
         self.setBackgroundColor(QColor("#141518"))
         attributes = QWebEngineSettings.WebAttribute
-        for attribute in (attributes.JavascriptCanOpenWindows, attributes.LocalContentCanAccessRemoteUrls,
-                          attributes.DnsPrefetchEnabled, attributes.NavigateOnDropEnabled,
-                          attributes.HyperlinkAuditingEnabled):
+        for attribute in (
+            attributes.JavascriptCanOpenWindows,
+            attributes.LocalContentCanAccessRemoteUrls,
+            attributes.DnsPrefetchEnabled,
+            attributes.NavigateOnDropEnabled,
+            attributes.HyperlinkAuditingEnabled,
+        ):
             self.settings().setAttribute(attribute, False)
         self.settings().setAttribute(attributes.LocalStorageEnabled, True)
 
@@ -62,8 +81,11 @@ def export_file(window, request):
     if not path:
         return False
     output = QSaveFile(path)
-    if (not output.open(QIODevice.OpenModeFlag.WriteOnly) or output.write(data) != len(data)
-            or not output.commit()):
+    if (
+        not output.open(QIODevice.OpenModeFlag.WriteOnly)
+        or output.write(data) != len(data)
+        or not output.commit()
+    ):
         raise OSError(output.errorString())
     return True
 
@@ -78,16 +100,31 @@ class ScreenLock:
             return True
         try:
             from gi.repository import Gio, GLib
+        except (ImportError, ValueError):
+            return False
+        try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION)
             method = "Inhibit" if enabled else "UnInhibit"
-            args = (GLib.Variant("(ss)", ("Dotwave", "Live LED display")) if enabled
-                    else GLib.Variant("(u)", (self.cookie,)))
+            args = (
+                GLib.Variant("(ss)", ("Dotwave", "Live LED display"))
+                if enabled
+                else GLib.Variant("(u)", (self.cookie,))
+            )
             interface = "org.freedesktop.ScreenSaver"
-            result = bus.call_sync(interface, "/org/freedesktop/ScreenSaver", interface, method,
-                                   args, None, Gio.DBusCallFlags.NONE, 1000, None)
+            result = bus.call_sync(
+                interface,
+                "/org/freedesktop/ScreenSaver",
+                interface,
+                method,
+                args,
+                None,
+                Gio.DBusCallFlags.NONE,
+                1000,
+                None,
+            )
             self.cookie = result.unpack()[0] if enabled else None
             return True
-        except Exception:
+        except GLib.Error:
             return False
 
 
@@ -119,7 +156,7 @@ class Bridge(QObject):
             else:
                 raise ValueError("Unknown Dotwave operation.")
             self.window.reply({"id": request_id, "result": result})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - an uncaught Qt slot exception can terminate the app
             if isinstance(request_id, str):
                 self.window.reply({"id": request_id, "error": str(exc)})
 
@@ -163,9 +200,12 @@ class Studio(QMainWindow):
         if pending and pending[1] == "write":
             buttons = QMessageBox.StandardButton
             choice = QMessageBox.warning(
-                self, "Transfer in progress", "Close Dotwave and interrupt the transfer? "
-                "The badge may need the full program sent again.",
-                buttons.Close | buttons.Cancel, buttons.Cancel)
+                self,
+                "Transfer in progress",
+                "Close Dotwave and interrupt the transfer? The badge may need the full program sent again.",
+                buttons.Close | buttons.Cancel,
+                buttons.Cancel,
+            )
             if choice != buttons.Close:
                 event.ignore()
                 return

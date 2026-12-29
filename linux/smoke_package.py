@@ -1,13 +1,12 @@
 """Package, extract and install a private copy, then test the installed runtime."""
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,8 +25,13 @@ def verify(work):
     with tarfile.open(package) as archive:
         for member in archive:
             path = Path(member.name)
-            if (not member.isfile() or path.parts[0] != "dotwave-linux" or ".." in path.parts
-                    or "smoke" in path.name or path.name.startswith("test_")):
+            if (
+                not member.isfile()
+                or path.parts[0] != "dotwave-linux"
+                or ".." in path.parts
+                or "smoke" in path.name
+                or path.name.startswith("test_")
+            ):
                 raise RuntimeError(f"Unexpected archive entry: {member.name}")
     shutil.unpack_archive(package, work)
     data = work / "user apps"

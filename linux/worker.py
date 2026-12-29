@@ -1,9 +1,9 @@
 """One device worker owns all native handles, including the live BLE session."""
 
-from contextlib import ExitStack, suppress
 import queue
 import threading
 import time
+from contextlib import ExitStack, suppress
 
 import bluez
 import devices
@@ -29,8 +29,12 @@ class DeviceWorker(threading.Thread):
 
     def submit(self, request):
         with self.lock:
-            if (request["op"] == "liveStop" and self.pending and not self.stop_request
-                    and self.pending[1] in ("liveStart", "liveFrame")):
+            if (
+                request["op"] == "liveStop"
+                and self.pending
+                and not self.stop_request
+                and self.pending[1] in ("liveStart", "liveFrame")
+            ):
                 # Let the in-flight acknowledgement arrive before sending stop.
                 self.stop_request = request
                 return
@@ -68,7 +72,7 @@ class DeviceWorker(threading.Thread):
         try:
             while not self.closing.is_set():
                 try:
-                    timeout = max(0, self.idle_deadline-time.monotonic()) if self.send_frame else None
+                    timeout = max(0, self.idle_deadline - time.monotonic()) if self.send_frame else None
                     request = self.jobs.get(timeout=timeout)
                 except queue.Empty:
                     with suppress(Exception):
@@ -82,7 +86,7 @@ class DeviceWorker(threading.Thread):
                 request_id = request["id"]
                 try:
                     reply = {"result": self.handle(request)}
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - reply to the caller and keep the I/O thread alive
                     if request["op"] == "liveFrame":
                         with suppress(Exception):
                             self.end_live()

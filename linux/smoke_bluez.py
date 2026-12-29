@@ -7,19 +7,20 @@ Gio client's method signatures, notifications and orderly teardown.
 import threading
 from unittest.mock import patch
 
+import bluez
 import dbus
 import dbus.service
 from dbus.mainloop.glib import DBusGMainLoop
-from gi.repository import Gio, GLib
-
-import bluez
 from devices import Cancellation
+from gi.repository import Gio, GLib
 from test_bluez import FakeBlueZ
 from test_devices import b64
 
 
 class ObjectManager(dbus.service.Object):
-    @dbus.service.method("org.freedesktop.DBus.ObjectManager", in_signature="", out_signature="a{oa{sa{sv}}}")
+    @dbus.service.method(
+        "org.freedesktop.DBus.ObjectManager", in_signature="", out_signature="a{oa{sa{sv}}}"
+    )
     def GetManagedObjects(self):
         return snapshot
 
@@ -75,13 +76,21 @@ if __name__ == "__main__":
     thread.start()
     try:
         # Keep the system bus out of the test even if a real adapter is present.
-        with patch.object(Gio, "dbus_address_get_for_bus_sync", return_value=address):
-            with bluez.live("ble:/dev", Cancellation()) as sender:
-                frame = b"\x03" + bytes(range(8)) * 11
-                sender(b64(frame))
-        assert calls == ["connect", "subscribe", (b"\x02\x00", "request"),
-                         (frame, "request"), (b"\x02\x01", "request"),
-                         "unsubscribe", "disconnect"], calls
+        with (
+            patch.object(Gio, "dbus_address_get_for_bus_sync", return_value=address),
+            bluez.live("ble:/dev", Cancellation()) as sender,
+        ):
+            frame = b"\x03" + bytes(range(8)) * 11
+            sender(b64(frame))
+        assert calls == [
+            "connect",
+            "subscribe",
+            (b"\x02\x00", "request"),
+            (frame, "request"),
+            (b"\x02\x01", "request"),
+            "unsubscribe",
+            "disconnect",
+        ], calls
     finally:
         loop.quit()
         thread.join(timeout=3)

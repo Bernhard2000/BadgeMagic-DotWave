@@ -1,10 +1,10 @@
-from contextlib import contextmanager
 import queue
 import threading
 import unittest
+from contextlib import contextmanager
 from unittest.mock import patch
 
-from test_devices import message, b64
+from test_devices import b64, message
 from worker import DeviceWorker
 
 
@@ -56,6 +56,7 @@ class DeviceWorkerTests(unittest.TestCase):
             def frame(data):
                 sent.set()
                 ack.wait(2)
+
             yield frame
 
         with patch("bluez.scan_ble", return_value=[{"id": "target"}]), patch("bluez.live", session):

@@ -1,0 +1,59 @@
+import { strict as assert } from 'node:assert'
+import test from 'node:test'
+import { defaults, paginate, scrollMs, textPixels } from '../src/core/text'
+import { liveWindow, playReading, type Reading, type ReaderIO } from '../src/core/reader'
+
+function harness() {
+  let t = 0
+  const actions:string[]=[], writes:number[]=[], frames:Uint8Array[]=[]
+  const io:ReaderIO = {
+    now:()=>t,delay:async(ms)=>{t+=ms},
+    awake:async on=>{actions.push('awake '+on);return true},
+    liveStart:async()=>{actions.push('start');return true},
+    liveStop:async()=>{actions.push('stop');return true},
+    liveFrame:async f=>{frames.push(f);t+=35;return true},
+    write:async(_target,data,_signal,progress)=>{progress(1);writes.push(t);return {bytes:data.length}}
+  }
+  return {io,actions,writes,frames}
+}
+const text='This long message has more than one page. No skipped words.'
+const pages=paginate(text,defaults,72).pages
+const session:Reading={pages,start:0,mode:'relay',speed:8,style:defaults,brightness:100,timing:1.2,target:{deviceId:'test',kind:'usb'}}
+test('timed uploads are sequential, honor scroll allowance and start from bookmark',async()=>{
+  const h=harness()
+  await playReading({...session,start:1},new AbortController().signal,()=>{},h.io)
+  assert.equal(h.writes.length,pages.length-1)
+  assert.equal(h.writes[1],scrollMs(pages[1].columns,8)*1.2)
+  assert.deepEqual(h.actions,['awake true','awake false'])
+})
+test('stopping an upload queue leaves no scheduled writes',async()=>{
+  const h=harness(), c=new AbortController()
+  await assert.rejects(playReading(session,c.signal,p=>{if(p.stage==='playing')c.abort()},h.io),/Stopped/)
+  assert.equal(h.writes.length,1)
+  assert.deepEqual(h.actions,['awake true','awake false'])
+})
+test('reader never falls back to flash or leaks live mode after a failure',async()=>{
+  const h=harness()
+  h.io.liveFrame=async()=>{throw new Error('lost radio')}
+  await assert.rejects(playReading({...session,mode:'live',target:{kind:'ble',deviceId:'test'}},new AbortController().signal,()=>{},h.io),/lost radio/)
+  assert.deepEqual(h.actions,['awake true','start','stop','awake false'])
+  assert.deepEqual(h.writes,[])
+})
+test('preview never accesses hardware and live stream respects slow acknowledgments',async()=>{
+  const h=harness(), s=new AbortController().signal
+  await playReading({...session,mode:'preview',target:undefined},s,()=>{},h.io)
+  assert.deepEqual(h.actions,[])
+  const before=h.io.now()
+  await playReading({...session,mode:'live',target:{kind:'ble',deviceId:'test'}},s,()=>{},h.io)
+  assert.ok(h.frames.length>100)
+  assert.ok(h.frames.every(f=>f.length===89&&f[0]===3))
+  assert.equal(h.io.now()-before,h.frames.length*35)
+  assert.equal(h.writes.length,0)
+})
+test('streaming has no blank 44-pixel gaps between storage pages',()=>{
+  const stream=liveWindow(pages,0,defaults)
+  const columns:number[]=[]
+  for(let n=stream.advance();n;n=stream.advance())columns.push(n.pixels[43])
+  const strip=textPixels(text,defaults).columns
+  assert.deepEqual(columns.slice(0,strip.length),strip)
+})

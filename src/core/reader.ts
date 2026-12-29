@@ -1,0 +1,120 @@
+import { abortError, host, type Target } from './host'
+import { blank, WIDTH, type Pixels } from './matrix'
+import { encode, livePacket, type Brightness } from './protocol'
+import { scrollMs, stepMs, textPixels, type Section, type Typesetting } from './text'
+
+export type ReaderMode = 'preview'|'single'|'relay'|'live'
+export type Reading = {
+  pages:Section[], start:number, speed:number, style:Typesetting, brightness:Brightness,
+  timing:number, mode:ReaderMode, target?:Target
+}
+export type Progress = {
+  index:number, fraction:number, stage:'connecting'|'writing'|'playing'|'complete', pixels:Pixels
+}
+export type ReaderIO = Pick<typeof host,'awake'|'write'|'liveStart'|'liveFrame'|'liveStop'> & {
+  now:()=>number, delay:(ms:number,signal:AbortSignal)=>Promise<void>
+}
+function delay(ms:number, signal:AbortSignal) {
+  return new Promise<void>((resolve,reject)=>{
+    if(signal.aborted)return reject(abortError())
+    const onCancel=()=>{clearTimeout(timer);reject(abortError())}
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',onCancel);resolve()},ms)
+    signal.addEventListener('abort',onCancel,{once:true})
+  })
+}
+const defaultIO: ReaderIO = {...host, now:()=>performance.now(), delay}
+function check(signal:AbortSignal) {if(signal.aborted)throw abortError()}
+
+export function pageProgram(page:Section, r:Pick<Reading,'style'|'speed'|'brightness'>) {
+  const {columns}=textPixels(page.text,r.style)
+  if (columns.length!==page.columns)throw new Error('Text changed. Recalculate sections before sending.')
+  return encode([{columns,mode:0,speed:r.speed,blink:false,border:false}],r.brightness)
+}
+
+// Keep the previous tail and the next prefix in the same live frame. Section
+// boundaries are storage constraints, never extra spaces in a BLE stream.
+export function liveWindow(pages:Section[],start:number,style:Typesetting) {
+  let index=start, loaded=start, offset=-WIDTH
+  let strip=textPixels(pages[start].text,style).columns
+  const gap = blank(style.spacing)
+  return {
+    advance() {
+      offset++
+      if(index>=pages.length)return null
+      while(offset+WIDTH>strip.length && loaded+1<pages.length) {
+        const part=textPixels(pages[++loaded].text,style).columns
+        strip=strip.concat(gap,part)
+      }
+      const length=pages[index].columns+(index+1<pages.length?style.spacing:0)
+      if(offset>=length) {
+        if(++index>=pages.length)return null
+        strip=strip.slice(length)
+        offset=0
+      }
+      const pixels=blank().map((_,x)=>strip[offset+x]||0)
+      return {pixels,index,fraction:Math.min(1,Math.max(0,offset)/pages[index].columns)}
+    }
+  }
+}
+
+export async function playReading(r:Reading, signal:AbortSignal, update:(p:Progress)=>void, io=defaultIO) {
+  const {mode,target,pages,start}=r
+  if(!pages[start])throw new Error('Enter some text and choose a section first.')
+  if(mode==='relay'&&target?.kind!=='usb')throw new Error('Timed uploads need USB.')
+  if(mode==='live'&&target?.kind!=='ble')throw new Error('Live frames need Bluetooth.')
+  if(mode!=='preview'&&!target)throw new Error('Choose a writable badge.')
+  if(!Number.isInteger(r.speed)||r.speed<1||r.speed>8||!Number.isFinite(r.timing)||r.timing<.25||r.timing>4)
+    throw new Error('Choose a valid playback speed.')
+  let live=false, index=start
+  check(signal)
+  try {
+    if(mode!=='preview')await io.awake(true).catch(()=>false)
+    check(signal)
+    if(mode==='live'||mode==='preview') {
+      if(mode==='live') {
+        update({index,fraction:0,stage:'connecting',pixels:blank()})
+        await io.liveStart(target!)
+        live=true
+      }
+      const stream=liveWindow(pages,start,r.style)
+      for(;;) {
+        check(signal)
+        const step=stream.advance()
+        if(!step)break
+        index=step.index
+        const begin=io.now()
+        if(live)await io.liveFrame(livePacket(step.pixels))
+        update({...step,stage:'playing'})
+        // Wait for each acknowledgement. If the radio is slow, stretch time
+        // instead of dropping columns or queueing frames indefinitely.
+        const remaining=stepMs(r.speed)-(io.now()-begin)
+        if(remaining>0)await io.delay(remaining,signal)
+      }
+    } else {
+      for (let i=start;i<pages.length;i++){
+        check(signal)
+        index=i
+        const page=pages[i], raw=pageProgram(page,r)
+        const strip=textPixels(page.text,r.style).columns
+        const writing=(fraction:number)=>update({index,fraction,stage:'writing',pixels:strip.slice(0,WIDTH).concat(blank()).slice(0,WIDTH)})
+        writing(0)
+        await io.write(target!,raw,signal,writing)
+        check(signal)
+        if(mode==='single')break
+        const begin=io.now(), total=scrollMs(page.columns,r.speed)*r.timing
+        while(io.now()-begin<total){
+          check(signal)
+          const fraction=(io.now()-begin)/total
+          const x=Math.floor(fraction*(Math.ceil(strip.length/8)*8+WIDTH))-WIDTH
+          update({index,fraction,stage:'playing',pixels:blank().map((_,j)=>strip[x+j]||0)})
+          await io.delay(Math.max(1,Math.min(90,total-(io.now()-begin))),signal)
+        }
+      }
+    }
+    check(signal)
+  } finally {
+    try {if(live)await io.liveStop()}
+    finally {if(mode!=='preview')await io.awake(false).catch(()=>false)}
+  }
+  update({index,fraction:1,stage:'complete',pixels:blank()})
+}

@@ -20,3 +20,17 @@ test('overlays clip without wrapping or touching unrelated pixels',()=>{
   assert.deepEqual(outline(p).slice(0,3),[10,10,4])
   assert.equal(a[0],0)
 })
+test('fitting a loop respects the remaining padded or packed memory and slows short loops',async()=>{
+  const {shrinkLoop}=await import('../src/core/compose')
+  const {filmstrip}=await import('../src/core/protocol')
+  for(const stride of [44,48] as const){
+    const frames=Array.from({length:103},(_,i)=>blank().fill(i))
+    const result=shrinkLoop(frames,8,stride,2048)!
+    assert.ok(result.speed<8)
+    assert.ok(filmstrip(result.frames,stride).length<=2048)
+    assert.equal(result.frames[0],frames[0])
+    assert.equal(frames.length,103)
+    assert.equal(shrinkLoop(frames,8,stride,75),null)
+  }
+  assert.equal(shrinkLoop(Array(7).fill(blank()),5,44,44*10)?.frames.length,6)
+})

@@ -1,4 +1,6 @@
 import { blank, clamp, HEIGHT, MASK, shiftY, viewport, WIDTH, type Pixels } from './matrix'
+import { MAX_COLUMNS } from './protocol'
+import { animationMs } from './motion'
 
 export type LayerMode = 'add' | 'cut' | 'toggle' | 'replace'
 export function composite(base:Pixels, source:Pixels, x:number, y:number, mode:LayerMode) {
@@ -39,4 +41,17 @@ export function pingPong(frames:Pixels[]) {return frames.concat(frames.slice(1,-
 export function scrollFilm(strip:Pixels,limit=122) {
   const count=Math.min(limit,Math.ceil((strip.length+WIDTH)/2)*2)
   return Array.from({length:count},(_,i)=>viewport(strip,Math.round((strip.length+WIDTH)*i/count)-WIDTH))
+}
+
+// Even 44-column frame counts pack without an extra loop. Try to preserve
+// the original duration when the badge can only store a subset of frames.
+export function shrinkLoop(frames:Pixels[],speed:number,stride:44|48,available=MAX_COLUMNS){
+  const budget=Math.min(frames.length,Math.floor(available/stride))
+  const count=stride===44?budget-budget%2:budget
+  if(count<2)return null
+  const duration=animationMs(speed,stride)*frames.length
+  const difference=(s:number)=>Math.abs(duration-count*animationMs(s,stride))
+  let closest=speed
+  for(let s=1;s<=8;s++)if(difference(s)<difference(closest))closest=s
+  return {frames:Array.from({length:count},(_,i)=>frames[Math.floor(i*frames.length/count)]),speed:closest}
 }

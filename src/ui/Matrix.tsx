@@ -144,11 +144,10 @@ export function usePlayback(c:Compiled) {
   useEffect(()=>{play(false);seek(null)},[c])
   useEffect(()=>{
     if(!running)return
-    const start = performance.now()-time.current
-    let token:number, last=-1
+    let token:number, last=performance.now()
     const tick = (now:number) => {
       if(now-last>24) {
-        time.current = (now-start)%total
+        time.current = (time.current+now-last)%total
         setMs(time.current)
         last=now
       }

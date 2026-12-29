@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { AlignHorizontalJustifyCenter, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Blend, BookmarkPlus, BringToFront, ChevronLeft, ChevronRight, Circle, Copy, Download, Eraser, FlipHorizontal, FlipVertical, Grid2X2, ImagePlus, Layers, Minus, Move, PaintBucket, Pencil, Plus, Replace, Scan, Sparkles, Square, Stamp, Trash2, Type, type LucideIcon } from 'lucide-react'
 import { fonts, type FontId } from '../art'
 import { blank, clamp, flipY, invert, translate, WIDTH, type Brush, type Pixels, type Tool } from '../core/matrix'
-import { centerInk, composite, outline, pingPong, scrollFilm, switchFrame, type LayerMode } from '../core/compose'
+import { centerInk, composite, outline, pingPong, scrollFilm, shrinkLoop, switchFrame, type LayerMode } from '../core/compose'
 import { animate, animationPresets, type Preset } from '../core/motion'
 import { compile, textMessage, MAX_FRAMES, type Message } from '../core/project'
+import { MAX_COLUMNS, PROGRAM_LIMIT, blocks } from '../core/protocol'
 import { defaults, textPixels } from '../core/text'
 import { Button, Select, Stepper, Toggle, type Notify } from './common'
 import { Matrix } from './Matrix'
@@ -120,6 +121,9 @@ export function FrameTools(props:ToolsProps & {startDrawing:()=>void}) {
   const {ed,frames,update,startDrawing,notify}=props
   const [preset,choose]=useState<Preset|'Scroll'|'Pages'>('Wave')
   const text=ed.message.content.kind==='text'
+  const exceeds=!text&&frames.length>1&&ed.size>PROGRAM_LIMIT
+  const available=MAX_COLUMNS-ed.compiled.reduce((n,c,i)=>n+(i===ed.active?0:8*blocks(c.slot.columns)),0)
+  const reduced=exceeds?shrinkLoop(frames,ed.message.speed,ed.project.stride,available):null
   function generate() {
     const next=framePreset(ed.message,frames[ed.frame],preset)
     if(next.length>MAX_FRAMES){notify('Too many frames. Try a shorter message or use Long text.',true);return}
@@ -127,6 +131,13 @@ export function FrameTools(props:ToolsProps & {startDrawing:()=>void}) {
   }
   return <div className="tool-panel animation">
     <FrameRail {...props}/>
+    {exceeds&&<div className="fit-loop">
+      {reduced?<><span>The badge has room for {reduced.frames.length} frames here. Keep an evenly spaced selection or send fewer messages.</span>
+        <Button className="outline small" onClick={()=>{
+          ed.patch({content:{kind:'art',frames:reduced.frames},speed:ed.message.mode===5?reduced.speed:ed.message.speed},'',0)
+          notify('Reduced to '+reduced.frames.length+' frames · Undo restores the original')
+        }}>Fit to memory</Button></>:<span>Send fewer messages to make room for this loop.</span>}
+    </div>}
     <div className="row anim-ops">
       <Button icon={Pencil} className="outline small" onClick={startDrawing}>Edit frame</Button>
       <Button icon={Replace} disabled={frames.length<2} onClick={()=>update([...frames].reverse(),frames.length-1-ed.frame)}>Reverse</Button>

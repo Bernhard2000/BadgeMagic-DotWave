@@ -16,6 +16,7 @@
 .film-frame{width:118px;flex-shrink:0;gap:5px;background:#121316;padding:7px 7px 4px;min-height:58px}
 .film-frame small{font:500 10px var(--mono);color:inherit}
 .anim-ops{gap:6px;margin-top:3px;flex-wrap:wrap}
+.fit-loop{display:flex;align-items:center;gap:12px;color:#ffbe7b;font-size:12px;margin:6px 0}
 .art-saves .button,.anim-ops .button{font-size:13px;padding:0 10px;gap:7px}
 .art-saves .button svg,.anim-ops svg{width:16px}
 .art-saves{margin-top:16px}

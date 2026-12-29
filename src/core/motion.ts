@@ -47,6 +47,10 @@ export function period(c: Compiled) {
   if (mode <= 1) return step * (Math.ceil(columns.length / 8)*8 + WIDTH)
   return tickMs(c) * c.frames.length * stepsPerFrame[mode]
 }
+export function frameAt(c: Compiled,ms:number) {
+  const duration=period(c)
+  return Math.floor(mod(ms,duration)*c.frames.length/duration)
+}
 
 export function playback(c: Compiled, ms: number | null): Pixels {
   const {mode,columns,border,blink} = c.slot

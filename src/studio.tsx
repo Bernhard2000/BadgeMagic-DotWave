@@ -9,6 +9,7 @@ import { artMessage, label, MAX_CLIPS, newProject, textMessage, uid, type Messag
 import { DeviceDialog, useBadges } from './ui/Devices'
 import { errorText } from './core/host'
 import { MAX_STORY } from './core/text'
+import { frameAt } from './core/motion'
 import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
@@ -47,6 +48,15 @@ function Studio() {
   const caret=useRef<{start:number,end:number}|null>(null)
   const projectFile=useRef<HTMLInputElement>(null)
   const player=usePlayback(compiled[active])
+  useEffect(()=>{
+    if(dialog||ask)player.play(false)
+  },[dialog,ask])
+  useEffect(()=>{
+    if(message.content.kind==='art'&&!player.running&&player.ms!==null){
+      const current=frameAt(compiled[active],player.ms)
+      if(current!==frame)select(active,current)
+    }
+  },[player.ms,player.running])
   const badges=useBadges()
   const {device}=badges
   useEffect(()=>{caret.current=null;setTab(initialTab(message))},[message.id])
@@ -90,6 +100,7 @@ function Studio() {
   const artTools={ed,color,saveClip,exportClip,showLibrary:()=>setDialog('art'),frames,update,notify,onion,toggleOnion:()=>setOnion(!onion),pick}
   function openTab(t:Tab) {
     if(t==='art'){setDialog('art');return}
+    if(message.content.kind==='art'&&player.ms!==null)select(active,frameAt(compiled[active],player.ms))
     setTab(t)
     player.play(false);player.seek(null)
   }

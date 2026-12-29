@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
-import { Bluetooth, BookmarkPlus, Check, ChevronDown, Download, FilePlus2, FolderOpen, HelpCircle, Images, ImageDown, Layers3, Pencil, PencilLine, Redo2, Send, SlidersHorizontal, Type, Undo2, Unplug, Usb, X } from 'lucide-react'
+import { Archive, Bluetooth, BookmarkPlus, Check, ChevronDown, Download, FilePlus2, FolderOpen, HelpCircle, Images, ImageDown, Layers3, Pencil, PencilLine, Redo2, Send, SlidersHorizontal, Type, Undo2, Unplug, Usb, X } from 'lucide-react'
 import { Button, Menu, Prompt, save, useBack, type Ask } from './ui/common'
 import { readSetting, useEditor, writeSetting } from './ui/useEditor'
 import { cleanName, jsonBlob, parseProject, readJson } from './core/files'
@@ -13,6 +13,7 @@ import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
+import { Projects } from './ui/Projects'
 import { Codes } from './ui/Codes'
 import { Library } from './ui/Library'
 import { DrawTools, FrameTools, TextLayer, tools } from './ui/ArtTools'
@@ -40,7 +41,7 @@ function Studio() {
   const [hue,setHue]=useState<Hue>(()=>{const h=readSetting('hue','Amber');return Object.hasOwn(colors,h)?h as Hue:'Amber'})
   const [brush,setBrush]=useState<Brush>(defaultBrush)
   const [onion,setOnion]=useState(false)
-  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|'live'|null>(null)
+  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|'live'|'projects'|null>(null)
   const close=()=>setDialog(null)
   const color=colors[hue]
   const caret=useRef<{start:number,end:number}|null>(null)
@@ -96,7 +97,11 @@ function Studio() {
     if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open],[data-popup]'))return
     const ctrl=e.ctrlKey||e.metaKey
     if(e.key==='Escape')setExpanded(false)
-    if(ctrl&&e.key.toLowerCase()==='s'){e.preventDefault();void saveProject()}
+    if(ctrl&&e.key.toLowerCase()==='s'){
+      e.preventDefault()
+      if(e.shiftKey)setDialog('projects')
+      else void saveProject()
+    }
     if(ctrl&&e.key.toLowerCase()==='o'){e.preventDefault();projectFile.current?.click()}
     if(ctrl&&e.key.toLowerCase()==='e'){e.preventDefault();exportClip()}
     if(ctrl&&e.key==='Enter'){e.preventDefault();setDialog('send')}
@@ -126,6 +131,7 @@ function Studio() {
       <Menu label="Project menu" className="project-title" options={[
         {text:'Rename project',icon:PencilLine,run:()=>setAsk({title:'Rename project',initial:project.name,accept:'Rename',action:name=>edit({...project,name})})},
         {text:'New project',icon:FilePlus2,run:()=>reset(false)},
+        {text:'Saved projects',icon:Archive,run:()=>setDialog('projects')},
         {text:'Open project',icon:FolderOpen,run:()=>projectFile.current?.click(),shortcut:'Ctrl O'},
         {text:'Export project',icon:Download,run:saveProject,shortcut:'Ctrl S'},null,
         {text:'Save to library',icon:BookmarkPlus,run:saveClip},
@@ -169,6 +175,7 @@ function Studio() {
     {(dialog==='send'||dialog==='device')&&<DeviceDialog b={badges} ed={ed} send={dialog==='send'} color={color} close={close} notify={notify}/>}
     {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify}/>}
     {dialog==='live'&&<Live ed={ed} b={badges} color={color} close={close}/>}
+    {dialog==='projects'&&<Projects ed={ed} close={close} color={color} notify={notify}/>}
     {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} stride={project.stride} color={color} notify={notify} close={close}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}

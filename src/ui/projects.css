@@ -1,0 +1,25 @@
+.projects p,.projects footer span,.record-name small,.no-records{font-size:13px;color:var(--muted)}
+.projects p{margin-top:11px}
+.store-copy,.saved-top,.record,.record-actions{display:flex;align-items:center;gap:12px}
+.store-copy>.button{min-height:42px}
+.saved-top{justify-content:space-between;margin-top:22px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.saved-top input{max-width:48%;min-height:34px;font-size:13px}
+.project-list{max-height:46dvh;overflow:auto}
+.no-records{padding:34px 0 20px;text-align:center}
+.record{padding:13px 0;border-bottom:1px solid var(--line);gap:18px}
+.record-screen{width:160px;background:#0f1012;border-radius:8px;padding:8px}
+.record-name{flex:1;min-width:0}
+.record-name b,.record-name small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.record-name small{font-size:12px;margin-top:3px}
+.record-actions{gap:4px}
+.projects footer{justify-content:flex-start}
+.projects p.warning{color:#ffbe7b}
+@media(max-width:620px){
+  .record{gap:10px;flex-wrap:wrap}
+  .record-screen{width:112px}
+  .record-actions{flex-basis:100%;justify-content:flex-end}
+  .store-copy{gap:7px}.store-copy>.button{font-size:12px;padding:0 10px}
+  .store-copy>.button svg{display:none}
+  .projects p,.projects footer span,.record-name small{font-size:12px}
+  .saved-top{gap:5px;font-size:13px}
+}

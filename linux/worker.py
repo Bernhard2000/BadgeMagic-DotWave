@@ -8,13 +8,16 @@ from contextlib import ExitStack, suppress
 import bluez
 import devices
 
+from firmware import Firmware
+
 IDLE_SECONDS = 15
 
 
 class DeviceWorker(threading.Thread):
-    def __init__(self, respond, live_ended=None):
+    def __init__(self, respond, live_ended=None, approve_install=None):
         super().__init__(daemon=True, name="Badge I/O")
         self.respond = respond
+        self.firmware = Firmware(approve_install)
         self.live_ended = live_ended
         self.jobs = queue.Queue(maxsize=1)
         self.lock = threading.Lock()
@@ -43,6 +46,11 @@ class DeviceWorker(threading.Thread):
             self.pending = (request["id"], request["op"])
             self.cancelled.clear()
             self.jobs.put_nowait(request)
+
+    @property
+    def installing(self):
+        with self.lock:
+            return self.pending is not None and self.pending[1] == "firmwareFlash"
 
     def cancel(self, request_id):
         with self.lock:
@@ -118,6 +126,14 @@ class DeviceWorker(threading.Thread):
             return True
         if self.send_frame is not None:
             raise RuntimeError("Stop the live display first.")
+
+        if op in ("firmwareStatus", "firmwareProbe", "firmwareFlash"):
+
+            def stage(label, fraction):
+                if not self.closing.is_set():
+                    self.respond({"id": request["id"], "stage": label, "progress": fraction})
+
+            return self.firmware.handle(request, stage)
 
         kind = "ble" if op == "liveStart" else request.get("kind")
         if kind not in self.scanned:

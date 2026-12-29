@@ -2,6 +2,8 @@
 
 import json
 import sys
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from devices import decode
@@ -143,7 +145,18 @@ class Bridge(QObject):
             if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
                 return
             op = request.get("op")
-            if op in ("scan", "write", "liveStart", "liveStop", "liveFrame"):
+            if op == "firmwareFlash" and (self.window.save_attempt is not None or self.window.allow_close):
+                raise RuntimeError("The window is closing. Reopen Dotwave to install firmware.")
+            if op in (
+                "scan",
+                "write",
+                "liveStart",
+                "liveStop",
+                "liveFrame",
+                "firmwareStatus",
+                "firmwareProbe",
+                "firmwareFlash",
+            ):
                 self.window.worker.submit(request)
                 return
             if op == "info":
@@ -162,7 +175,17 @@ class Bridge(QObject):
                 self.window.reply({"id": request_id, "error": str(exc)})
 
 
+@dataclass
+class Approval:
+    path: Path
+    variant: str
+    inhibited: bool
+    done: threading.Event = field(default_factory=threading.Event)
+    allowed: bool = False
+
+
 class Studio(QMainWindow):
+    install_requested = pyqtSignal(object)
     received = pyqtSignal(object)
     live_ended = pyqtSignal()
 
@@ -183,7 +206,8 @@ class Studio(QMainWindow):
         self.screen_lock = ScreenLock()
         self.received.connect(self.reply)
         self.live_ended.connect(lambda: self.screen_lock.set(False))
-        self.worker = DeviceWorker(self.received.emit, self.live_ended.emit)
+        self.install_requested.connect(self.confirm_install)
+        self.worker = DeviceWorker(self.received.emit, self.live_ended.emit, self.ask_install)
         self.worker.start()
         self.channel = QWebChannel(self.page)
         self.bridge = Bridge(self)
@@ -198,7 +222,40 @@ class Studio(QMainWindow):
         if self.page.url() == self.page.index:
             self.page.runJavaScript(f"window.dotwaveReceive?.({json.dumps(payload, allow_nan=False)})")
 
+    def ask_install(self, loader, variant, inhibited):
+        # Called from the device worker. Only the GUI thread opens a dialog.
+        ticket = Approval(loader.path, variant, inhibited)
+        self.install_requested.emit(ticket)
+        while not ticket.done.wait(0.1):
+            if self.worker.closing.is_set():
+                return False
+        return ticket.allowed and not self.worker.closing.is_set()
+
+    @pyqtSlot(object)
+    def confirm_install(self, ticket):
+        try:
+            if self.worker.closing.is_set() or self.allow_close or self.save_attempt is not None:
+                return
+            warning = (
+                f"Install FOSSASIA v0.2 for {ticket.variant} on {ticket.path}?\n\n"
+                "This erases the current firmware. You may be unable to restore it. "
+                "A wrong board selection can leave your badge unusable.\n\n"
+            )
+            if not ticket.inhibited:
+                warning += "Dotwave could not block system sleep. "
+            warning += "Keep the computer awake, powered and connected until installation finishes."
+            buttons = QMessageBox.StandardButton
+            answer = QMessageBox.warning(
+                self, "Install badge firmware?", warning, buttons.Yes | buttons.No, buttons.No
+            )
+            ticket.allowed = answer == buttons.Yes
+        finally:
+            ticket.done.set()
+
     def closeEvent(self, event):
+        if self.worker.installing:
+            event.ignore()
+            return
         if self.allow_close:
             super().closeEvent(event)
             return
@@ -252,7 +309,7 @@ class Studio(QMainWindow):
         QSettings().setValue("geometry", self.saveGeometry())
         self.worker.stop()
         self.screen_lock.set(False)
-        self.worker.join(timeout=8)
+        self.worker.join(timeout=None if self.worker.installing else 8)
 
 
 def run(directory):

@@ -18,6 +18,8 @@ BUNDLE = (
     "linux/bluez.py",
     "linux/window.py",
     "linux/worker.py",
+    "linux/firmware.py",
+    "linux/isp_usb.py",
     "linux/terminal.py",
     "dist/index.html",
     "dist/icon.svg",
@@ -27,7 +29,13 @@ BUNDLE = (
 )
 
 
+INSTALLER = "build/native/linux/libdotwave_isp.so"
+if (ROOT / INSTALLER).is_file() and not (ROOT / INSTALLER).is_symlink():
+    BUNDLE += (INSTALLER,)
+
+
 def diagnose(ble):
+    import isp_usb
     from devices import scan_usb
 
     usb = scan_usb()
@@ -35,6 +43,17 @@ def diagnose(ble):
     for device in usb:
         state = "ready" if device["writable"] else "no write access"
         print(f"  {device['name']} · {state} · {device['detail']}")
+    badges, loaders, count = isp_usb.inventory()
+    for badge in badges:
+        family = {"stock": "likely stock", "open": "likely FOSSASIA", "unknown": "unknown"}[badge["family"]]
+        print(f"  {badge['detail']} · {family} · {badge.get('version', 'firmware version unavailable')}")
+    if count > 1 or count != len(loaders):
+        print("  Expected one WCH bootloader with bulk endpoints 02 and 82. Check USB connections.")
+    elif loaders:
+        loader = loaders[0].describe()
+        print(
+            f"  {loader['name']} · {loader['detail']} · " + ("ready" if loader["writable"] else "no access")
+        )
     if ble:
         from bluez import scan_ble
 
@@ -53,6 +72,9 @@ def install():
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.resolve() != (ROOT / name).resolve():
             shutil.copy2(ROOT / name, path)
+    if INSTALLER not in BUNDLE and target.resolve() != ROOT:
+        # Never leave an older installer active in an editor-only update.
+        (target / INSTALLER).unlink(missing_ok=True)
     desktop = data / "applications/dotwave.desktop"
     desktop.parent.mkdir(parents=True, exist_ok=True)
     executable = str(target / "dotwave").replace("%", "%%")

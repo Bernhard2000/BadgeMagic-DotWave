@@ -3,6 +3,7 @@ import {
   Bluetooth,
   Check,
   ChevronsLeftRight,
+  Copy,
   Download,
   RefreshCw,
   Send,
@@ -66,6 +67,51 @@ export type Badges = ReturnType<typeof useBadges>
 export function target(b: Badges, pin: string): Target | undefined {
   if (!b.device?.writable || b.busy || (b.kind === 'ble' && pin && !/^\d{4}$/.test(pin))) return
   return { kind: b.kind, deviceId: b.device.id, ...(pin && b.kind === 'ble' ? { pin } : {}) }
+}
+
+function UsbAccess({ device }: { device: Device }) {
+  const [copied, setCopied] = useState(false)
+  const [selected, setSelected] = useState(false)
+  const code = useRef<HTMLElement>(null)
+  // Only accept the numeric hidraw node in our Linux transport's description.
+  // Never interpolate a badge name or other device-supplied text into a command.
+  const node = /^\/dev\/(hidraw\d+) · 0416:5020(?: ·|$)/.exec(device.detail)?.[1]
+  const command =
+    "grep -Fxq 'HID_ID=0003:00000416:00005020' /sys/class/hidraw/" +
+    node +
+    '/device/uevent && sudo setfacl -m "u:$(id -un):-w-" /dev/' +
+    node
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied(true)
+    } catch {
+      const selection = window.getSelection()
+      if (!selection || !code.current) return
+      selection.selectAllChildren(code.current)
+      setSelected(true)
+    }
+  }
+  return (
+    <div className="permission-note">
+      <b>USB access needed</b>
+      <p>
+        Run this in a terminal, then scan again. It checks the badge ID and grants your account write access
+        until you unplug it.
+      </p>
+      {node ? (
+        <>
+          <code ref={code}>{command}</code>
+          <Button className="small" icon={copied ? Check : Copy} onClick={copy}>
+            {copied ? 'Copied' : selected ? 'Selected · press Ctrl C' : 'Copy command'}
+          </Button>
+        </>
+      ) : (
+        <p>See the USB instructions in docs/linux.md.</p>
+      )}
+      <p>For future connections, install the supplied 70-dotwave.rules file.</p>
+    </div>
+  )
 }
 
 export function DevicePicker({
@@ -145,17 +191,7 @@ export function DevicePicker({
         )}
       </div>
       {device && !device.writable && kind === 'usb' && only !== 'ble' && (
-        <div className="permission-note">
-          <b>USB access needed</b>
-          <p>
-            Grant your account access to this badge in a terminal, then scan again. This lasts until you
-            unplug it.
-          </p>
-          {/^\/dev\/hidraw\d+$/.test(device.detail.split(' ')[0]) && (
-            <code>sudo setfacl -m "u:$USER:-w-" {device.detail.split(' ')[0]}</code>
-          )}
-          <p>For future connections, install the supplied 70-dotwave.rules file.</p>
-        </div>
+        <UsbAccess key={device.id} device={device} />
       )}
       {showPin && kind === 'ble' && only !== 'usb' && device && (
         <label className="pin">

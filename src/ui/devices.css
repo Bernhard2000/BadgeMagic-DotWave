@@ -93,9 +93,13 @@
   padding: 10px;
   border-radius: 6px;
   display: block;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+  margin-bottom: 5px;
   user-select: all;
   font: 500 11px/1.5 var(--mono);
+}
+.permission-note p:last-child {
+  margin-bottom: 0;
 }
 .pin {
   display: flex;

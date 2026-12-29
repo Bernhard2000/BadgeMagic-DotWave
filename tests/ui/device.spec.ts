@@ -43,6 +43,15 @@ test('locked access, empty selection and excess bytes prevent sending', async ({
   await p.evaluate(() => (window.testPlan = 'locked'))
   await p.locator('.send').click()
   await expect(p.getByText('USB access needed')).toBeVisible()
+  await expect(p.locator('.permission-note code')).toHaveText(
+    "grep -Fxq 'HID_ID=0003:00000416:00005020' /sys/class/hidraw/hidraw700/device/uevent && " +
+      'sudo setfacl -m "u:$(id -un):-w-" /dev/hidraw700',
+  )
+  await p.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }))
+  await clicks(p, 'Copy command')
+  expect(await p.evaluate(() => window.getSelection()?.toString())).toEqual(
+    await p.locator('.permission-note code').textContent(),
+  )
   await expect(button(p, 'Send now')).toBeDisabled()
   await p.evaluate(() => (window.testPlan = 'success'))
   await clicks(p, 'Scan again')

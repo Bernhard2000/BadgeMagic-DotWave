@@ -6,11 +6,13 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from unittest.mock import patch
 
+import bluez
 import isp_usb
+from test_bluez import FakeBlueZ
 from test_firmware import DIGEST, PROBE, RESULT, VARIANT, FakeBootloader
 
 import firmware
@@ -53,6 +55,10 @@ def exercise(studio, fake, release):
     timer.timeout.connect(answer)
     timer.start(20)
     wait_for("window.post ? true : null")
+    post("nearby", "scan", kind="ble")
+    bluetooth = reply("nearby")["result"][0]["id"]
+    post("revision", "firmwareBle", deviceId=bluetooth)
+    assert reply("revision")["result"] == {"version": "v0.2-0-g8e11ff4"}
     post("status", "firmwareStatus")
     status = reply("status")["result"]
     assert status["available"] and len(status["loaders"]) == 1
@@ -74,7 +80,7 @@ def exercise(studio, fake, release):
         assert str(fake.file) in message
     assert studio.worker.installing
     assert not studio.close() and studio.isVisible()
-    post("other", "scan", kind="usb")
+    post("other", "firmwareBle", deviceId=bluetooth)
     assert "busy" in reply("other")["error"]
     post("cancel", "cancel", requestId="install")
     assert reply("cancel")["result"] is False
@@ -112,6 +118,7 @@ def run(root):
     profile = window.QWebEngineProfile("studio", app)
     release = threading.Event()
     fake = FakeBootloader(root)
+    remote = FakeBlueZ()
     transfer = fake.libusb_bulk_transfer
     held = []
 
@@ -129,6 +136,8 @@ def run(root):
         return transfer(*args)
 
     with (
+        patch.object(bluez, "scan_ble", return_value=[{"id": "ble:/dev"}]),
+        patch.object(bluez, "connection", return_value=nullcontext(remote)),
         patch.object(firmware, "engine", lambda: fake.run),
         patch.object(firmware, "inhibit_sleep", inhibitor),
         patch.object(isp_usb, "SYSFS", root),
@@ -143,13 +152,16 @@ def run(root):
         try:
             exercise(studio, fake, release)
             assert not held
+            assert remote.calls == ["Connect", "read:2a26", "Disconnect"] and not remote.writes
         finally:
             release.set()
             studio.shutdown()
             studio.close()
             app.processEvents()
             assert not studio.worker.is_alive()
-    print("Qt · simulated ISP probe, native decline and approval, progress, exclusivity and cleanup passed")
+    print(
+        "Qt · Bluetooth revision, ISP probe, native decline and approval, progress and exclusivity passed"
+    )
 
 
 if __name__ == "__main__":

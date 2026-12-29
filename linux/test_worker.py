@@ -48,6 +48,21 @@ class DeviceWorkerTests(unittest.TestCase):
             self.assertEqual(self.next(), {"id": "test", "error": "cancelled"})
             self.assertFalse(self.worker.cancel("test"))
 
+    def test_firmware_only_on_scanned_ble_badge_without_pin(self):
+        request = {"id": "revision", "op": "firmwareBle", "deviceId": "ble:/badge"}
+        with patch("bluez.firmware_ble", return_value={"version": "v0.2"}) as read:
+            self.worker.submit(request)
+            self.assertIn("Scan", self.next()["error"])
+            with patch("bluez.scan_ble", return_value=[{"id": "ble:/badge"}]):
+                self.worker.submit({"id": "scan", "op": "scan", "kind": "ble"})
+                self.assertEqual(self.next()["result"], [{"id": "ble:/badge"}])
+            self.worker.submit(dict(request, pin="0000"))
+            self.assertIn("PIN", self.next()["error"])
+            read.assert_not_called()
+            self.worker.submit(request)
+            self.assertEqual(self.next(), {"id": "revision", "result": {"version": "v0.2"}})
+            read.assert_called_once_with("ble:/badge", self.worker.cancelled)
+
     def test_stop_during_frame(self):
         sent, ack = threading.Event(), threading.Event()
 

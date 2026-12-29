@@ -81,6 +81,8 @@ Use **Firmware** with the badge connected normally, or run `./dotwave --diagnose
 - `FOSSASIA` or `LED Badge Magic` suggests open firmware. Dotwave displays the version after `fw:` when present, for example `v0.2-0-g8`. It does not expose the full serial number.
 - In ISP mode the badge runs its USB bootloader. The bootloader revision is separate from the installed application version.
 
+To check over Bluetooth, open **Firmware → Read a Bluetooth version**, choose **Scan Bluetooth**, select the badge and click **Read version**. Dotwave reads the [Firmware Revision String](https://github.com/fossasia/badgemagic-firmware/blob/master/src/ble/profile/devinfo.c) (`2A26`) from the Device Information service (`180A`). It does not pair, send a PIN or write any badge data. A connection opened for the check is closed afterwards. An existing connection stays open. Some badges omit this optional service, restrict access or report an unreadable value. In that case try the USB check. A missing version alone does not identify the firmware family.
+
 ## Install the optional open firmware
 
 **Installation erases the current firmware and may make the badge unusable.** Dotwave cannot back up or restore the original firmware. If you only want to change the displayed messages, use a normal USB or Bluetooth transfer.
@@ -113,10 +115,10 @@ The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine an
 
 The draft test starts three isolated desktop processes. It closes the editor immediately after typing in the message and Long text fields, then checks the drafts and a named project after relaunch.
 
-For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It runs Gio's device discovery, sends a test PIN and a stored program in 16-byte writes, then opens a live session and confirms the status notifications. A test service on a private D-Bus daemon handles every call. No badge or adapter is required.
+For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It runs Gio's device discovery, checks a read-only firmware query in its own connection, sends a test PIN and a stored program in 16-byte writes, then opens a live session and confirms the status notifications. A test service on a private D-Bus daemon handles every call. No badge or adapter is required.
 
 The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.
 
-The firmware check exercises the real Qt bridge and native confirmation dialog with simulated USB and installer calls. It checks refusal, progress, closing the window, competing operations and cleanup. The Python suite also tests the real native adapter when built, using simulated identification, configuration and marker responses. No physical badge is used.
+The firmware check exercises the real Qt bridge and native confirmation dialog with simulated Bluetooth, USB and installer calls. It checks refusal, progress, closing the window, competing operations and cleanup. The Python suite also tests the real native adapter when built, using simulated identification, configuration and marker responses. No physical badge is used.
 
 The package check verifies the optional adapter layout and an editor-only update. It builds a separate archive in a temporary directory, extracts it, installs it under a temporary desktop profile and repeats the transfer check using the installed Python modules and web assets. If `desktop-file-validate` is available, the test also checks the menu entry.

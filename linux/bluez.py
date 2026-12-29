@@ -10,6 +10,7 @@ ADAPTER = "org.bluez.Adapter1"
 DEVICE = "org.bluez.Device1"
 SERVICE = "org.bluez.GattService1"
 CHAR = "org.bluez.GattCharacteristic1"
+NO_REVISION = "This badge does not report a readable firmware version over Bluetooth."
 NO_LIVE = "Live display needs a FOSSASIA badge with the F055 streaming service."
 
 
@@ -84,6 +85,12 @@ class BlueZ:
 
     def objects(self):
         return self.call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")[0]
+
+    def read(self, target):
+        from gi.repository import GLib
+
+        options = GLib.Variant("(a{sv})", ({},))
+        return bytes(self.call(target, CHAR, "ReadValue", options, timeout=5)[0])
 
     def write(self, target, packet, timeout=5):
         from gi.repository import GLib
@@ -253,6 +260,40 @@ def connected(device_id, cancel, pin):
             if own_connection:
                 with suppress(Exception):
                     client.call(path, DEVICE, "Disconnect", timeout=2)
+
+
+def firmware_ble(device_id, cancel):
+    """Read only the selected badge's Device Information firmware revision."""
+    with connected(device_id, cancel, None) as (client, snapshot, path):
+        try:
+            target = characteristic(snapshot, service(snapshot, path, "180a"), "2a26", "read")
+        except RuntimeError:
+            raise RuntimeError(NO_REVISION) from None
+        flags = snapshot[target][CHAR]["Flags"]
+        if any(
+            f in flags for f in ("encrypt-read", "encrypt-authenticated-read", "secure-read", "authorize")
+        ):
+            raise RuntimeError(
+                "The firmware version requires protected access. Dotwave does not pair devices."
+            )
+        try:
+            raw = client.read(target)
+        except InterruptedError:
+            raise
+        except Exception:  # noqa: BLE001 - never include arbitrary device data in a bridge error
+            raise RuntimeError(
+                "Could not read the Bluetooth firmware version. Reconnect and try again."
+            ) from None
+
+        # FOSSASIA USB-C builds prefix their revision with "(C) ". Some
+        # devices include C string padding. Do not pass through arbitrary text.
+        match = re.fullmatch(
+            rb"(?:\(C\) +)?([vV]?[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}(?:[-+][a-zA-Z0-9._-]{1,24})?)",
+            raw.strip(b" \x00"),
+        )
+        if not match or len(raw) > 48:
+            raise RuntimeError(NO_REVISION)
+        return {"version": match[1].decode("ascii")}
 
 
 def write_ble(device_id, payload, cancel, progress, pin=None):

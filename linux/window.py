@@ -154,6 +154,7 @@ class Bridge(QObject):
                 "liveStop",
                 "liveFrame",
                 "firmwareStatus",
+                "firmwareBle",
                 "firmwareProbe",
                 "firmwareFlash",
             ):

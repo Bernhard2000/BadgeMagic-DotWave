@@ -13,9 +13,11 @@ class FakeBlueZ:
         self.data = {
             "/dev": {b.DEVICE: {"Name": "LSLED", "Address": "01", "ServicesResolved": True}},
             "/legacy": {b.SERVICE: {"Device": "/dev", "UUID": b.uuid("fee0")}},
+            "/info": {b.SERVICE: {"Device": "/dev", "UUID": b.uuid("180a")}},
             "/live": {b.SERVICE: {"Device": "/dev", "UUID": b.uuid("f055")}},
         }
         for short, parent, flag in [
+            ("2a26", "/info", "read"),
             ("fee1", "/legacy", "write"),
             ("f056", "/live", "notify"),
             ("f057", "/live", "write"),
@@ -23,6 +25,7 @@ class FakeBlueZ:
             self.data[short] = {b.CHAR: {"Service": parent, "UUID": b.uuid(short), "Flags": [flag]}}
         self.calls = []
         self.writes = []
+        self.revision = b"(C) v0.2-0-g8e11ff4"
         self.statuses = []
         self.next_status = b"\0"
 
@@ -43,6 +46,10 @@ class FakeBlueZ:
 
     def poll(self):
         pass
+
+    def read(self, target):
+        self.calls.append(f"read:{target}")
+        return self.revision
 
     def write(self, target, packet, timeout=5):
         self.writes.append((target, packet))
@@ -85,6 +92,65 @@ class BlueZTests(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             b.scan_ble(self.cancel)
         self.assertEqual(self.fake.calls, ["SetDiscoveryFilter", "StartDiscovery", "StopDiscovery"])
+
+    def test_firmware_reads_only_standard_version_and_preserves_existing_connection(self):
+        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-0-g8e11ff4"})
+        self.assertEqual(self.fake.calls, ["Connect", "read:2a26", "Disconnect"])
+        self.fake.calls.clear()
+        self.fake.data["/dev"][b.DEVICE]["Connected"] = True
+        self.fake.revision = b"1.2.3\0"
+        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "1.2.3"})
+        self.assertEqual(self.fake.calls, ["read:2a26"])
+        self.assertEqual(self.fake.writes, [])
+
+    def test_firmware_rejects_non_version_or_sensitive_values(self):
+        for value in (
+            b"",
+            b"N/A",
+            b"AA:BB:CC:DD:EE:FF",
+            b"v1.2\nUID",
+            b"v1.2\0PRIVATE",
+            b"v1.2\xff",
+            b"v1.2" + bytes(60),
+        ):
+            self.fake.revision = value
+            with self.assertRaisesRegex(RuntimeError, "does not report"):
+                b.firmware_ble("ble:/dev", self.cancel)
+            self.assertEqual(self.fake.calls[-1], "Disconnect")
+        self.assertEqual(self.fake.writes, [])
+
+    def test_firmware_skips_protected_unrelated_and_missing_services(self):
+        item = self.fake.data["2a26"][b.CHAR]
+        item["Flags"].append("encrypt-read")
+        with self.assertRaisesRegex(RuntimeError, "protected"):
+            b.firmware_ble("ble:/dev", self.cancel)
+        item["Flags"] = ["read"]
+        item["UUID"] = b.uuid("2a25")  # Serial Number String must never be read.
+        with self.assertRaisesRegex(RuntimeError, "does not report"):
+            b.firmware_ble("ble:/dev", self.cancel)
+        item["UUID"] = b.uuid("2a26")
+        self.fake.data["/info"][b.SERVICE]["Device"] = "/another"
+        with self.assertRaisesRegex(RuntimeError, "does not report"):
+            b.firmware_ble("ble:/dev", self.cancel)
+        self.assertEqual(self.fake.calls, ["Connect", "Disconnect"] * 3)
+        self.assertEqual(self.fake.writes, [])
+
+    def test_firmware_read_failure_still_releases_owned_connection(self):
+        with (
+            patch.object(self.fake, "read", side_effect=TimeoutError("PRIVATE")),
+            self.assertRaisesRegex(RuntimeError, "Could not read") as caught,
+        ):
+            b.firmware_ble("ble:/dev", self.cancel)
+        self.assertNotIn("PRIVATE", str(caught.exception))
+        self.assertEqual(self.fake.calls, ["Connect", "Disconnect"])
+        self.assertEqual(self.fake.writes, [])
+
+    def test_firmware_service_timeout_releases_connection_without_reading(self):
+        self.fake.data["/dev"][b.DEVICE]["ServicesResolved"] = False
+        with patch.object(b.time, "monotonic", side_effect=[0, 11]), self.assertRaises(TimeoutError):
+            b.firmware_ble("ble:/dev", self.cancel)
+        self.assertEqual(self.fake.calls, ["Connect", "Disconnect"])
+        self.assertEqual(self.fake.writes, [])
 
     def test_legacy(self):
         progress = []

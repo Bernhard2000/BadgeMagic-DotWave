@@ -74,6 +74,13 @@ class Target(dbus.service.Object):
         status.PropertiesChanged(bluez.CHAR, {"Value": dbus.ByteArray(b"\0")}, [])
 
 
+class Revision(dbus.service.Object):
+    @dbus.service.method(bluez.CHAR, in_signature="a{sv}", out_signature="ay")
+    def ReadValue(self, options):
+        calls.append(("read", dict(options)))
+        return dbus.ByteArray(b"(C) v0.2-0-g8e11ff4")
+
+
 class Legacy(dbus.service.Object):
     @dbus.service.method(bluez.CHAR, in_signature="aya{sv}", out_signature="")
     def WriteValue(self, data, options):
@@ -94,6 +101,7 @@ if __name__ == "__main__":
     manager = ObjectManager(name, "/")
     adapter = Adapter(name, "/adapter")
     device = Badge(name, "/dev")
+    revision = Revision(name, "/2a26")
     legacy = Legacy(name, "/fee1")
     status = Status(name, "/f056")
     tx = Target(name, "/f057")
@@ -106,6 +114,10 @@ if __name__ == "__main__":
             found = bluez.scan_ble(Cancellation())
             assert [d["id"] for d in found] == ["ble:/dev"]
             assert calls == [("filter", "le"), "start", "stop"], calls
+            calls.clear()
+            result = bluez.firmware_ble(found[0]["id"], Cancellation())
+            assert result == {"version": "v0.2-0-g8e11ff4"}
+            assert calls == ["connect", ("read", {}), "disconnect"], calls
             calls.clear()
             payload = program(b64(message()), "ble")
             progress = []
@@ -135,6 +147,4 @@ if __name__ == "__main__":
         thread.join(timeout=3)
         server.close()
         daemon.down()
-    print(
-        "Private D-Bus · discovered the test badge, sent a PIN and legacy program, acknowledged live frames"
-    )
+    print("Private D-Bus · discovered badge, read firmware, sent PIN and program, acknowledged live frames")

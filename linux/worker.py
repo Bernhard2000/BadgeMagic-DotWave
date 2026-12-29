@@ -135,7 +135,7 @@ class DeviceWorker(threading.Thread):
 
             return self.firmware.handle(request, stage)
 
-        kind = "ble" if op == "liveStart" else request.get("kind")
+        kind = "ble" if op in ("liveStart", "firmwareBle") else request.get("kind")
         if kind not in self.scanned:
             raise ValueError("Choose USB or Bluetooth.")
         if op == "scan":
@@ -148,6 +148,10 @@ class DeviceWorker(threading.Thread):
         if device_id not in self.scanned[kind]:
             raise ValueError("Scan for the badge and select it first.")
         pin = request.get("pin")
+        if op == "firmwareBle":
+            if pin is not None:
+                raise ValueError("A Bluetooth firmware check never sends a PIN.")
+            return bluez.firmware_ble(device_id, self.cancelled)
         if op == "liveStart":
             self.send_frame = self.session.enter_context(bluez.live(device_id, self.cancelled, pin))
             self.idle_deadline = time.monotonic() + IDLE_SECONDS

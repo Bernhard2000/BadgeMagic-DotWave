@@ -7,7 +7,8 @@ test('the offline screenshot gallery opens every capture on desktop and phone', 
   await p.goto(pathToFileURL(resolve('docs/gallery.html')).href)
   const thumbnails = p.locator('figure img')
   const count = await thumbnails.count()
-  expect(count).toBeGreaterThanOrEqual(13)
+  expect(count).toBeGreaterThanOrEqual(14)
+  await expect(p.locator('figure img[src="screenshots/usb-ready.png"]')).toHaveCount(1)
   await thumbnails.evaluateAll(images => Promise.all(images.map(i => (i as HTMLImageElement).decode())))
   // A phone can paint the WebView shell before it draws the LED canvas.
   await expect(p.locator('figure img[src="screenshots/android.png"]')).toHaveCount(1)

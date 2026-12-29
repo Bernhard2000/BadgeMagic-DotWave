@@ -95,6 +95,8 @@ npm run package
 
 The UI tests use Chromium. Set `CHROMIUM` to its executable or install Playwright's browser with `npx playwright install chromium`. The accelerated long-text test checks every USB section and live frame against one continuous rendering of an original 100,000+ character document. Its clock and badge are simulated. The [Linux test notes](docs/linux.md) explain the private D-Bus service and simulated USB checks. The [Android instructions](docs/android.md) cover the SDK, JDK and emulator. No automated test writes to a real badge.
 
+**Physical USB test, 29 December 2026.** The Linux terminal sender wrote the 779-byte `hello.bin` demo once to a CH583 (`0416:5020`) with write-only user access. Linux accepted all 13 HID reports, 832 bytes with padding. The [desktop editor found the badge ready afterward](docs/screenshots/usb-ready.png). The protocol provides no read-back of the stored messages.
+
 `npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and checks that every packaged editor file matches the shared build. It creates the Linux archive, personal APK, sample and clipart ZIPs and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
 
 Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to export a project, **Ctrl Shift S** for saved copies, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.

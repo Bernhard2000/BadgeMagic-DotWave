@@ -102,12 +102,17 @@ final class BleBadges {
         }
     }
 
-    BadgeGatt connect(String id, byte[] pin) throws IOException, InterruptedException {
+    BluetoothDevice selected(String id) throws IOException {
         Candidate candidate = found.get(id);
         if (candidate == null) throw new IOException("Select a Bluetooth badge from a new scan.");
+        return candidate.device;
+    }
+
+    BadgeGatt connect(String id, byte[] pin) throws IOException, InterruptedException {
+        BluetoothDevice device = selected(id);
         adapter();
         if (Thread.interrupted()) throw new InterruptedException();
-        return BadgeGatt.connect(context, candidate.device, pin);
+        return BadgeGatt.connect(context, device, pin);
     }
 
     int write(String id, byte[] pin, byte[] program, DoubleConsumer progress)

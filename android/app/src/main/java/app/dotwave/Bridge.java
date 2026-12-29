@@ -100,7 +100,7 @@ final class Bridge {
                 }
             });
             case "scan", "write", "liveStart", "liveFrame", "save",
-                    "firmwareStatus", "firmwareProbe", "firmwareFlash" -> {
+                    "firmwareStatus", "firmwareProbe", "firmwareFlash", "firmwareBle" -> {
                 if (operation != null) {
                     send(id, "error", "Finish the current operation first.");
                     return;
@@ -165,6 +165,15 @@ final class Bridge {
         if (live != null) throw new IOException("Stop the live display first.");
         if (op.equals("firmwareStatus")) {
             return firmware.status(Boolean.TRUE.equals(request.opt("requestAccess")));
+        }
+        if (op.equals("firmwareBle")) {
+            if (request.has("pin")) throw new IOException("A firmware version check cannot use a PIN.");
+            String idOnScan = text(request, "deviceId");
+            ble.selected(idOnScan); // Reject stale IDs before asking the system for permission.
+            activity.requireBluetooth();
+            try (BadgeGatt session = ble.connect(idOnScan, null)) {
+                return new JSONObject().put("version", session.readFirmware());
+            }
         }
         if (op.equals("firmwareProbe") || op.equals("firmwareFlash")) {
             FirmwareImage image = op.equals("firmwareProbe") ? null

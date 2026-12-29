@@ -10,6 +10,24 @@ public class GattEventsTest {
     private final GattEvents events = new GattEvents();
     private final byte[] enter = {2, 0};
 
+    @Test public void revisionReadsSnapshotTheCallbackAndCheckStatus() throws Exception {
+        byte[] value = {'v', '0', '.', '2'};
+        events.revision(0, value);
+        value[3] = '3';
+        assertEquals("v0.2", events.awaitRevision(true, 0));
+        assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
+        assertThrows(IOException.class, () -> events.awaitRevision(false, 0));
+        events.revision(5, value);
+        assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
+        events.revision(0, null);
+        assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
+        events.response(WRITE, 0);
+        assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
+        events.revision(0, value);
+        events.disconnected(19);
+        assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
+    }
+
     @Test public void acceptsNotificationBeforeOrAfterWriteResponse() throws Exception {
         for (boolean early : new boolean[]{true, false}) {
             events.command(enter, data -> {

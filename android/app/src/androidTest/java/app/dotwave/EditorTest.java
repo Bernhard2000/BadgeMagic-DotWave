@@ -126,6 +126,10 @@ public class EditorTest {
                       deviceId:'not-attached', variant:'unlisted', sha256:'', confirm:'no'}))
                     """);
             await(app, "replies.unsafe?.error?.includes('FLASH')");
+            evaluate(app, "Dotwave.postMessage(JSON.stringify({id:'stale', op:'firmwareBle', deviceId:'unscanned'}))");
+            await(app, "replies.stale?.error?.includes('new scan')");
+            evaluate(app, "Dotwave.postMessage(JSON.stringify({id:'pin', op:'firmwareBle', deviceId:'unscanned', pin:'1234'}))");
+            await(app, "replies.pin?.error?.includes('PIN')");
             assertEquals("\"undefined\"", evaluate(app, "typeof Dotwave.exchange"));
         }
     }

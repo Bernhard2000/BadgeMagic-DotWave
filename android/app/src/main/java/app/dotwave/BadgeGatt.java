@@ -15,10 +15,14 @@ import android.os.Build;
 import java.io.IOException;
 import java.util.UUID;
 import java.util.function.DoubleConsumer;
+import java.util.function.Predicate;
 
 import app.dotwave.GattEvents.Event;
 
+import static android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED;
+import static android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM;
 import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY;
+import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ;
 import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE;
 import static android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
 
@@ -27,6 +31,7 @@ import static android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
 final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     private static UUID uuid(String id) { return UUID.fromString("0000" + id + "-0000-1000-8000-00805f9b34fb"); }
     private static final UUID PROGRAM = uuid("fee0"), DATA = uuid("fee1");
+    private static final UUID DEVICE_INFO = uuid("180a"), FIRMWARE_REVISION = uuid("2a26");
     static final UUID LIVE = uuid("f055");
     private static final UUID STATUS = uuid("f056"), CONTROL = uuid("f057"), CCC = uuid("2902");
 
@@ -60,6 +65,16 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         if (DATA.equals(c.getUuid()) || CONTROL.equals(c.getUuid())) {
             events.response(Event.WRITE, result);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
+        onCharacteristicRead(g, c, c.getValue(), result);
+    }
+
+    @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value, int result) {
+        if (FIRMWARE_REVISION.equals(c.getUuid()) && c.getService() != null
+                && DEVICE_INFO.equals(c.getService().getUuid())) events.revision(result, value);
     }
 
     @SuppressWarnings("deprecation")
@@ -105,6 +120,26 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
                     : "This badge has no writable FEE0/FEE1 display service.");
         }
         return c;
+    }
+
+    String readFirmware() throws IOException, InterruptedException {
+        return readFirmware(gatt.getService(DEVICE_INFO), gatt::readCharacteristic);
+    }
+
+    String readFirmware(BluetoothGattService info, Predicate<BluetoothGattCharacteristic> read)
+            throws IOException, InterruptedException {
+        BluetoothGattCharacteristic revision = info != null && DEVICE_INFO.equals(info.getUuid())
+                ? info.getCharacteristic(FIRMWARE_REVISION) : null;
+        if (revision == null || (revision.getProperties() & PROPERTY_READ) == 0) {
+            throw new IOException("This badge does not expose a readable Bluetooth firmware version (180A/2A26).");
+        }
+        // Android does not always publish a remote peripheral's security requirements.
+        if ((revision.getPermissions() & (PERMISSION_READ_ENCRYPTED | PERMISSION_READ_ENCRYPTED_MITM)) != 0) {
+            throw new IOException("The firmware version requires protected access. Dotwave does not pair devices.");
+        }
+        if (Thread.interrupted()) throw new InterruptedException();
+        if (events.isDisconnected()) throw new IOException("Bluetooth badge disconnected.");
+        return events.awaitRevision(read.test(revision), 5);
     }
 
     @SuppressWarnings("deprecation")

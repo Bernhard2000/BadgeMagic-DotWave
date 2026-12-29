@@ -44,6 +44,8 @@ android {
     }
     sourceSets.main.assets.srcDir editor
     sourceSets.main.jniLibs.srcDir rootProject.file('../build/native/android')
+    // Rust already strips the installer. A second NDK strip changes its packaged bytes.
+    packaging.jniLibs.keepDebugSymbols += ['**/libdotwave_isp.so']
 }
 
 tasks.register('checkEditor') {

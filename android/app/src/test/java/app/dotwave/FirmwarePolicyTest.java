@@ -2,12 +2,30 @@ package app.dotwave;
 
 import org.junit.Test;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.Assert.*;
 
 public class FirmwarePolicyTest {
+    @Test public void bleRevisionStripsOnlyTheBoardPrefixAndPadding() {
+        for (String advertised : new String[]{"(C) v0.2-0-g8e11ff4", "v0.2-0-g8e11ff4", "  v0.2-0-g8e11ff4 \0\0"}) {
+            assertEquals("v0.2-0-g8e11ff4", FirmwarePolicy.bleVersion(advertised.getBytes(StandardCharsets.US_ASCII)));
+        }
+        for (String version : new String[]{"v0.2", "1.2.3", "V1.0-rc.2", "v0.2-1-g8e11ff4-dirty"}) {
+            assertEquals(version, FirmwarePolicy.bleVersion(version.getBytes(StandardCharsets.US_ASCII)));
+        }
+    }
+
+    @Test public void bleRevisionDoesNotExposeHardwareIdsBinaryDataOrTrailingFields() {
+        for (String invalid : new String[]{"", "12345678", "A1:23:45:67:89:AB", "v0.2 UID 123", "v0.2+serial",
+                "v0.2\0uid", "BM1144 fw: v0.2", "foo 1.0", "v0.2\n", "v0.2\u00ff", "v0.2" + "\0".repeat(45)}) {
+            assertNull(FirmwarePolicy.bleVersion(invalid.getBytes(StandardCharsets.UTF_8)));
+        }
+        assertNull(FirmwarePolicy.bleVersion(null));
+    }
+
     @Test public void reportsOnlyDescriptorEvidenceAndNeverAChipUid() {
         var stock = new FirmwarePolicy.Identity("stock", null);
         var open = new FirmwarePolicy.Identity("open", null);

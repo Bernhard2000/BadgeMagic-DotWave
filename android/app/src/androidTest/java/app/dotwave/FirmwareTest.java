@@ -1,5 +1,7 @@
 package app.dotwave;
 
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattService;
 import android.os.Build;
 
 import androidx.lifecycle.Lifecycle;
@@ -13,8 +15,10 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -22,9 +26,49 @@ import java.util.zip.ZipFile;
 
 import static org.junit.Assert.*;
 
-/** No USB handles or hardware changes. These exercise Android's JSON parser and the optional JNI ABI. */
+/** In-memory GATT services and USB callbacks only. No radio, physical device or USB handles. */
 @RunWith(AndroidJUnit4.class)
 public class FirmwareTest {
+    @SuppressWarnings("deprecation")
+    @Test public void revisionReadsOnlyDeviceInformationThroughEitherAndroidCallback() throws Exception {
+        UUID serviceId = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb");
+        UUID revisionId = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb");
+        BluetoothGattService info = new BluetoothGattService(serviceId, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+        BadgeGatt link = new BadgeGatt();
+        AtomicInteger reads = new AtomicInteger();
+        assertThrows(IOException.class, () -> link.readFirmware(null, c -> reads.incrementAndGet() > 0));
+        assertThrows(IOException.class, () -> link.readFirmware(info, c -> reads.incrementAndGet() > 0));
+        BluetoothGattCharacteristic locked = new BluetoothGattCharacteristic(revisionId,
+                BluetoothGattCharacteristic.PROPERTY_WRITE, BluetoothGattCharacteristic.PERMISSION_WRITE);
+        info.addCharacteristic(locked);
+        assertThrows(IOException.class, () -> link.readFirmware(info, c -> reads.incrementAndGet() > 0));
+        BluetoothGattService secured = new BluetoothGattService(serviceId, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+        secured.addCharacteristic(new BluetoothGattCharacteristic(revisionId,
+                BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED));
+        assertThrows(IOException.class, () -> link.readFirmware(secured, c -> reads.incrementAndGet() > 0));
+        assertEquals(0, reads.get());
+        BluetoothGattService readable = new BluetoothGattService(serviceId, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+        BluetoothGattCharacteristic revision = new BluetoothGattCharacteristic(revisionId,
+                BluetoothGattCharacteristic.PROPERTY_READ, BluetoothGattCharacteristic.PERMISSION_READ);
+        readable.addCharacteristic(revision);
+        for (boolean legacy : new boolean[]{true, false}) {
+            assertEquals("v0.2-0-g8e11ff4", link.readFirmware(readable, c -> {
+                reads.incrementAndGet();
+                assertSame(revision, c);
+                byte[] value = "(C) v0.2-0-g8e11ff4".getBytes(StandardCharsets.US_ASCII);
+                if (legacy) {
+                    c.setValue(value);
+                    link.onCharacteristicRead(null, c, 0);
+                } else {
+                    c.setValue(new byte[0]);
+                    link.onCharacteristicRead(null, c, value, 0);
+                }
+                return true;
+            }));
+        }
+        assertEquals(2, reads.get());
+    }
+
     @Test public void leavingAppDismissesNativeConfirmationWithoutConsenting() throws Exception {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {

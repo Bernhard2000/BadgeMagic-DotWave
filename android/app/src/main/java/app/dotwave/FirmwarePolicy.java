@@ -1,6 +1,7 @@
 package app.dotwave;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,6 +12,18 @@ final class FirmwarePolicy {
 
     private static final Pattern SERIAL = Pattern.compile(
             "^BM1144(?:-C)?\\s+fw:\\s*(v?[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}(?:[-+][0-9a-zA-Z._-]{1,24})?)$", Pattern.CASE_INSENSITIVE);
+    // FOSSASIA prepends "(C)" on USB-C boards and can append git describe output.
+    // Reject arbitrary characteristic text, serial numbers and extra fields.
+    private static final Pattern BLE_VERSION = Pattern.compile(
+            " *(?:\\(C\\) +)?(v?[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}"
+                    + "(?:-(?:alpha|beta|rc|dev)\\.?[0-9]{0,3})?(?:-[0-9]{1,6}-g[0-9a-f]{7,12})?"
+                    + "(?:-dirty)?) *\\x00*", Pattern.CASE_INSENSITIVE);
+
+    static String bleVersion(byte[] value) {
+        if (value == null || value.length == 0 || value.length > 48) return null;
+        Matcher tag = BLE_VERSION.matcher(new String(value, StandardCharsets.US_ASCII));
+        return tag.matches() ? tag.group(1) : null;
+    }
 
     static Identity identify(String vendor, String product, String serial) {
         String maker = vendor == null ? "" : vendor.trim().toLowerCase(Locale.ROOT);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Blend, CheckCircle2, Download, ImagePlus, Plus, QrCode, RotateCcw, ScanLine, ScanQrCode, Smartphone } from 'lucide-react'
-import { badgeSymbol, codeImage, codeNames, sampleMatrix, symbol, type CodeKind, type Corners, type Photo } from '../core/codes'
+import { badgeSymbol, codeImage, codeNames, readPanel, symbol, type CodeKind, type Corners, type Photo } from '../core/codes'
 import { scanGrid, scanPhoto } from '../core/scanner'
 import { clamp, type Pixels, type Point } from '../core/matrix'
 import { openPhoto } from '../core/media'
@@ -145,7 +145,7 @@ function initial(photo: Photo, entire = false): Corners {
   return [{x, y}, {x: width-x, y}, {x: width-x, y: height-y}, {x, y: height-y}]
 }
 
-function sample(photo: Photo, points: Corners, threshold: number) {
+function sample(photo: Photo, points: Corners, threshold?: number) {
   try {
     // All four turns must be clockwise in screen coordinates. A folded quad
     // would otherwise produce a singular or mirrored sampling transform.
@@ -154,7 +154,7 @@ function sample(photo: Photo, points: Corners, threshold: number) {
       if ((b.x-a.x)*(c.y-b.y) - (b.y-a.y)*(c.x-b.x) < 1)
         throw new Error('Keep the four corners in clockwise order without crossing edges.')
     }
-    return { pixels: sampleMatrix(photo, points, threshold) }
+    return readPanel(photo, points, threshold)
   } catch (e) { return { error: errorText(e) } }
 }
 
@@ -207,7 +207,7 @@ function Outline({ photo, points, change }: { photo: Photo, points?: Corners, ch
 function Reader({ color, reuse }: { color: string, reuse: (result: Result) => void }) {
   const [photo, setPhoto] = useState<ImageData>()
   const [points, setPoints] = useState<Corners>()
-  const [threshold, setThreshold] = useState(128)
+  const [threshold, setThreshold] = useState<number>()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const serial = useRef(0)
@@ -217,7 +217,7 @@ function Reader({ color, reuse }: { color: string, reuse: (result: Result) => vo
     setPhoto(undefined)
     setPoints(undefined)
     setError('')
-    setThreshold(128)
+    setThreshold(undefined)
     try {
       const image = await openPhoto(file)
       if (request === serial.current) setPhoto(image)
@@ -228,7 +228,9 @@ function Reader({ color, reuse }: { color: string, reuse: (result: Result) => vo
     }
   }
   const sampled = useMemo(() => photo && points ? sample(photo, points, threshold) : undefined, [photo, points, threshold])
-  const scan = useScan(points ? sampled?.pixels : photo)
+  const panel=sampled&&'pixels' in sampled?sampled:undefined
+  const scan = useScan(points ? panel?.pixels : photo)
+  const value=threshold??panel?.threshold??128
   const result = scan?.result
   return <>
     <section className="code-reader">
@@ -243,19 +245,21 @@ function Reader({ color, reuse }: { color: string, reuse: (result: Result) => vo
         <div className="code-row">
           <Toggle label="Calibrate LED badge" icon={ScanLine} active={!!points} change={() => setPoints(points ? undefined : initial(photo))} />
           {points && <>
-            <Button icon={RotateCcw} className="outline small" onClick={() => { setPoints(initial(photo)); setThreshold(128) }}>Reset</Button>
+            <Button icon={RotateCcw} className="outline small" onClick={() => { setPoints(initial(photo)); setThreshold(undefined) }}>Reset</Button>
             <Button className="outline small" onClick={() => setPoints(initial(photo, true))}>Full image</Button>
           </>}
         </div>
         {points && <>
           <p id="code-drag">Drag the handles to the outer edges of the entire 44 × 11 LED panel. Arrow keys move one pixel, Shift moves ten.</p>
           <div className="code-adjust">
-            {sampled?.pixels && <div className="code-board">
-              <Matrix pixels={sampled.pixels} color={color} name="Sampled LEDs" mini />
+            {panel && <div className="code-board">
+              <Matrix pixels={panel.pixels} color={color} name="Sampled LEDs" mini />
             </div>}
-            <label>Light threshold <span>{threshold}</span>
-              <input type="range" min={1} max={254} value={threshold} onChange={e => setThreshold(Number(e.target.value))} />
-            </label>
+            <div className="code-exposure">
+              <label htmlFor="exposure">Light threshold <span>{value}</span></label>
+              <Button className="small" aria-pressed={threshold===undefined} onClick={()=>setThreshold(undefined)}>Auto</Button>
+              <input id="exposure" type="range" min={1} max={254} value={value} onChange={e => setThreshold(Number(e.target.value))} />
+            </div>
           </div>
         </>}
         <div role="status" className="code-response">
@@ -263,7 +267,7 @@ function Reader({ color, reuse }: { color: string, reuse: (result: Result) => vo
             <div className="code-status verified"><CheckCircle2 size={16} />Decoded · {codeNames[formats[result.format] || 'qr']}</div>
             <textarea className="field" aria-label="Decoded text" readOnly rows={2} value={result.text}
               onFocus={e => e.currentTarget.select()} />
-          </> : sampled?.error || scan?.error || (!scan ? 'Reading code…' : points ?
+          </> : (sampled&&'error' in sampled&&sampled.error) || scan?.error || (!scan ? 'Reading code…' : points ?
             'No code found. Check the corners and adjust the threshold.' :
             'No code found. For a photo of a badge, try LED calibration.')}
         </div>

@@ -54,14 +54,14 @@ export type Corners = [Point, Point, Point, Point]
 // Four taps on the outer corners of the matrix give a perspective transform.
 // Sample inside each LED, ignoring gaps, so a phone photo can be read even
 // when a general scanner sees only isolated dots.
-export function sampleMatrix(photo: Photo, corners: Corners, threshold: number) {
+export function readPanel(photo: Photo, corners: Corners, manual?: number) {
   const [a,b,c,d] = corners
   const dx1 = b.x-c.x, dx2 = d.x-c.x, dy1 = b.y-c.y, dy2 = d.y-c.y
   const sx = a.x-b.x+c.x-d.x, sy = a.y-b.y+c.y-d.y
   const det = dx1*dy2 - dx2*dy1
   if (Math.abs(det) < 1) throw new Error('Spread the handles to outline the LED area.')
   const g = (sx*dy2-dx2*sy)/det, h = (dx1*sy-sx*dy1)/det
-  const out = blank()
+  const brightness:number[]=[]
   for (let x = 0; x < WIDTH; x++) for (let y = 0; y < HEIGHT; y++) {
     let light = 0
     for (const i of [.35,.5,.65]) for (const j of [.35,.5,.65]) {
@@ -72,9 +72,31 @@ export function sampleMatrix(photo: Photo, corners: Corners, threshold: number) 
         clamp(Math.floor(px), 0, photo.width-1)) * 4
       light += Math.max(photo.data[at], photo.data[at+1], photo.data[at+2])
     }
-    if (light >= threshold*9) out[x] |= 1 << y
+    brightness.push(light/9)
   }
-  return out
+  const threshold=manual??autoThreshold(brightness)
+  const pixels=blank()
+  for(let i=0;i<brightness.length;i++)if(brightness[i]>=threshold)pixels[Math.floor(i/HEIGHT)]|=1<<(i%HEIGHT)
+  return {pixels,threshold}
+}
+
+// Otsu's between-class variance on LED centers. For two peaks, use the
+// midpoint of their means so camera exposure changes do not flip dim dots.
+function autoThreshold(levels:number[]){
+  const sorted=[...levels].sort((a,b)=>a-b)
+  const sum=sorted.reduce((n,x)=>n+x,0)
+  let low=0,best=0,threshold=128
+  for(let i=1;i<sorted.length;i++){
+    low+=sorted[i-1]
+    if(sorted[i]===sorted[i-1])continue
+    const left=low/i, right=(sum-low)/(sorted.length-i)
+    const score=i*(sorted.length-i)*(right-left)**2
+    if(score>best){
+      best=score
+      threshold=clamp(Math.round((left+right)/2),1,254)
+    }
+  }
+  return threshold
 }
 
 export function codeImage(grid: SymbolGrid, scale = 12): Photo {

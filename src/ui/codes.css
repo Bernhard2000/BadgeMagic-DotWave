@@ -175,6 +175,9 @@
 .codes .code-row .toggle { width: auto; flex: 1 0 auto; margin-right: 10px; }
 .codes .code-row .toggle .switch { margin-left: 6px; }
 .codes .code-adjust { align-items: center; }
+.codes .code-exposure { display:grid; grid-template-columns:1fr auto; gap:0 12px; align-items:center; }
+.codes .code-exposure .button[aria-pressed=true] { color:var(--lime); background:#313727; }
+.codes .code-exposure input { grid-column:1/-1; }
 .codes .code-adjust label { display: block; font-size: 14px; }
 .codes .code-adjust label span { float: right; color: var(--lime); }
 .codes .code-adjust input { display: block; margin: 8px 0 0; width: 100%; accent-color: var(--lime); }

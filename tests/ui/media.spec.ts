@@ -98,3 +98,20 @@ test('custom library stamps remain inline and self-contained after deletion',asy
   const restored=await exportProject(p)
   expect(restored.messages[0].content).toEqual(doc.messages[0].content)
 })
+
+test('calibrate and decode a screenshot of the rendered LED dots, including halo and gaps',async({editor:p})=>{
+  await open(p)
+  await clicks(p,'QR codes')
+  for(const [format,text] of [['rect','HELLO'],['rect','https://ex.org/a'],['micro','00128'],['matrix','BADGE']]){
+    await p.getByLabel('Code format').selectOption(format)
+    await p.locator('#code-text').fill(text)
+    await expect(p.getByText('Digital scan matches')).toBeVisible()
+    const buffer=await p.locator('.code-board canvas').screenshot()
+    await clicks(p,'Read photo')
+    await p.getByLabel('Choose photo file').setInputFiles({name:'leds.png',mimeType:'image/png',buffer})
+    await p.getByRole('switch',{name:'Calibrate LED badge'}).click()
+    await clicks(p,'Full image')
+    await expect(p.getByLabel('Decoded text')).toHaveValue(text)
+    await clicks(p,'Use text')
+  }
+})

@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader'
-import { badgeSymbol, codeImage, matrixImage, sampleMatrix, symbol, type Photo, type CodeKind } from '../src/core/codes'
+import { badgeSymbol, codeImage, matrixImage, readPanel, symbol, type Photo, type CodeKind } from '../src/core/codes'
 import { encode } from '../src/core/protocol'
 import { blank } from '../src/core/matrix'
 
@@ -32,9 +32,15 @@ for (const [kind, text] of [
       data[(y*width+x)*4+3] = 255
     }
     const corners = [{x:0,y:0},{x:width,y:0},{x:width,y:height},{x:0,y:height}] as const
-    const sampled = sampleMatrix({width,height,data}, [...corners], 138)
+    const sampled = readPanel({width,height,data}, [...corners], 138).pixels
     assert.deepEqual(sampled, frame)
     assert.equal(await decode(matrixImage(sampled)), text)
+    for (const [low,high] of [[4,68],[156,231]]) {
+      const photo=data.map((n,i)=>i%4===0?n===255?high:low+Math.floor(i/4)%11:n)
+      const auto=readPanel({width,height,data:photo},[...corners])
+      assert.deepEqual(auto.pixels,frame)
+      assert.ok(auto.threshold>low&&auto.threshold<high)
+    }
   })
 }
 test('incompatible payloads and geometries are never silently truncated', () => {

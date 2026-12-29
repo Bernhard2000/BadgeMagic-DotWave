@@ -1,4 +1,4 @@
-import { glyph, icons, type FontId } from '../art'
+import { glyph, icons, additionalEmoji, type FontId } from '../art'
 import { blank, shiftY, type Pixels } from './matrix'
 import { MAX_COLUMNS } from './protocol'
 
@@ -7,6 +7,7 @@ export const defaults: Typesetting = {font: 'classic', spacing: 1, offset: 0}
 export const MAX_STORY = 1_000_000
 
 const shorthand: Record<string,string> = {
+  ...additionalEmoji,
   heart: '♥', smile: '☺', wink:'😉', cool:'😎', ghost:'👻', alien:'👾', robot:'🤖', skull:'☠',
   bee:'🐝', cat:'🐱', paw:'🐾', fish:'🐟', butterfly:'🦋', flower:'🌷', tree:'🌲', mountain:'⛰',
   star:'★', sparkle:'✦', bolt:'⚡', sun:'☀', moon:'🌙', planet:'🪐', cloud:'☁', snow:'❄',

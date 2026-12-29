@@ -147,6 +147,23 @@ export function textPixels(text: string, style: Typesetting) {
   return { columns, missing: [...missing] }
 }
 
+// Locate an excerpt without splitting emoji or the :name: of a stamp.
+export function excerptAt(text: string, style: Typesetting, column: number) {
+  let at = 0,
+    width = 0
+  let excerpt = ''
+  for (const unit of units(text, style, new Set())) {
+    width += unit.pixels.length + (width ? style.spacing : 0)
+    if (width <= column) {
+      at += unit.label.length
+      continue
+    }
+    if (excerpt.length >= 110) return (at ? '…' : '') + excerpt + '…'
+    excerpt += unit.label
+  }
+  return (at ? '…' : '') + excerpt
+}
+
 /** Choose one of the drawn fonts. A one-column gap matters more than
  * preserving the original face when the alternative joins adjacent strokes. */
 export function fitStill(text: string, style: Typesetting) {

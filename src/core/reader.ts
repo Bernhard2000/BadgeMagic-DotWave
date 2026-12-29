@@ -7,6 +7,7 @@ export type ReaderMode = 'preview' | 'single' | 'relay' | 'live'
 export type Reading = {
   pages: Section[]
   start: number
+  position?: number
   speed: number
   style: Typesetting
   brightness: Brightness
@@ -17,6 +18,7 @@ export type Reading = {
 }
 export type Progress = {
   index: number
+  position?: number
   fraction: number
   stage: 'connecting' | 'writing' | 'playing' | 'complete'
   pixels: Pixels
@@ -38,10 +40,24 @@ export function pageProgram(page: Section, r: Pick<Reading, 'style' | 'speed' | 
 
 // Keep the previous tail and the next prefix in the same live frame. Section
 // boundaries are storage constraints, never extra spaces in a BLE stream.
-export function liveWindow(pages: Section[], start: number, style: Typesetting) {
+export function lastPosition(pages: Section[], index: number, style: Typesetting) {
+  const trailing = index < pages.length - 1 ? style.spacing : 0
+  return pages[index].columns + trailing + WIDTH - 2
+}
+
+// Position zero is the first column entering at the right edge. The final
+// positions also cover the end of the word sliding out of the left edge.
+export function liveWindow(pages: Section[], start: number, style: Typesetting, position = 0) {
+  if (
+    !pages[start] ||
+    !Number.isInteger(position) ||
+    position < 0 ||
+    position > lastPosition(pages, start, style)
+  )
+    throw new Error('Choose a position within the current section.')
   let index = start,
     loaded = start,
-    offset = -WIDTH
+    offset = position - WIDTH
   let strip = textPixels(pages[start].text, style).columns
   const gap = blank(style.spacing)
   return {
@@ -59,7 +75,8 @@ export function liveWindow(pages: Section[], start: number, style: Typesetting) 
         offset = 0
       }
       const pixels = blank().map((_, x) => strip[offset + x] || 0)
-      return { pixels, index, fraction: Math.min(1, Math.max(0, offset) / pages[index].columns) }
+      const position = offset + WIDTH - 1
+      return { pixels, index, position, fraction: position / lastPosition(pages, index, style) }
     },
   }
 }
@@ -111,7 +128,7 @@ export async function playReading(
         await io.liveStart(target!)
         live = true
       }
-      const stream = liveWindow(pages, start, r.style)
+      const stream = liveWindow(pages, start, r.style, r.position)
       for (;;) {
         check(signal)
         const step = stream.advance()

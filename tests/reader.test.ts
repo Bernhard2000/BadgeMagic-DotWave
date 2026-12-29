@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { defaults, paginate, scrollMs, textPixels } from '../src/core/text'
-import { liveWindow, playReading, type Reading, type ReaderIO } from '../src/core/reader'
+import { defaults, excerptAt, paginate, scrollMs, textPixels } from '../src/core/text'
+import { lastPosition, liveWindow, playReading, type Reading, type ReaderIO } from '../src/core/reader'
 
 function harness() {
   let t = 0
@@ -114,6 +114,26 @@ test('streaming has no blank 44-pixel gaps between storage pages', () => {
   for (let n = stream.advance(); n; n = stream.advance()) columns.push(n.pixels[43])
   const strip = textPixels(text, defaults).columns
   assert.deepEqual(columns.slice(0, strip.length), strip)
+})
+
+test('every scroll position can resume on the same LEDs, including gaps and short sections', () => {
+  for (const spacing of [0, 1, 4]) {
+    const style = { ...defaults, spacing }
+    const source = 'A 🐝 :coffee: night at the café. B'
+    const pages = paginate(source, style, 24).pages
+    const stream = liveWindow(pages, 0, style)
+    let seen = 0
+    for (let frame = stream.advance(); frame; frame = stream.advance()) {
+      const resumed = liveWindow(pages, frame.index, style, frame.position).advance()
+      assert.deepEqual(resumed, frame)
+      assert.ok(frame.fraction >= 0 && frame.fraction <= 1)
+      seen++
+    }
+    assert.equal(seen, textPixels(source, style).columns.length + 43)
+    for (const invalid of [-1, NaN, 0.1, lastPosition(pages, 0, style) + 1])
+      assert.throws(() => liveWindow(pages, 0, style, invalid), /position/)
+    assert.equal(excerptAt('X:coffee: 🐝', style, 6), '…:coffee: 🐝')
+  }
 })
 test('a live pause holds the last frame and keeps the session active without storage writes', async () => {
   const h = harness()

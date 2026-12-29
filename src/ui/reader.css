@@ -22,6 +22,21 @@
 .reader-stats span:last-child {
   color: var(--lime);
 }
+.reader-scrub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -10px 0 10px;
+  color: var(--muted);
+  font: 500 11px var(--mono);
+}
+.reader-scrub input {
+  margin: 0;
+  min-width: 44px;
+  flex: 1;
+  height: 32px;
+  accent-color: var(--lime);
+}
 .reader-modes {
   padding: 4px;
   background: var(--input);

@@ -140,6 +140,46 @@ test('live BLE frames use acknowledgements, close cleanly and never fall back to
   expect(await calls(p, 'write')).toHaveLength(0)
 })
 
+test('an exact long-text bookmark survives closing and resumes on the same BLE frame', async ({
+  editor: p,
+}) => {
+  await open(p, true)
+  await clicks(p, 'Long text')
+  await clicks(p, 'Try a sample')
+  await clicks(p, 'Next section')
+  const seek = p.getByRole('slider', { name: 'Position in section' })
+  await seek.press('PageUp')
+  await seek.press('PageUp')
+  const from = Number(await seek.inputValue())
+  expect(from).toBeGreaterThan(100)
+  await clicks(p, 'Live BLE')
+  await clicks(p, 'Start live display')
+  await expect.poll(async () => (await calls(p, 'liveFrame')).length).toBeGreaterThan(4)
+  await clicks(p, 'Pause')
+  await expect(p.locator('.reader-running')).toContainText('Paused')
+  await p.evaluate(() => window.dispatchEvent(new Event('dotwave-save', { cancelable: true })))
+  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('dw.reader')!))
+  const stream = await calls(p, 'liveFrame')
+  await clicks(p, 'Stop')
+  await expect(seek).toHaveValue(String(saved.position))
+  expect(saved.position).toBeGreaterThan(from)
+  expect(saved.page).toBe(1)
+  await p.keyboard.press('Escape')
+  await p.reload()
+  await clicks(p, 'Long text')
+  await expect(seek).toHaveValue(String(saved.position))
+  await clicks(p, 'Live BLE')
+  await clicks(p, 'Start live display')
+  await expect.poll(async () => (await calls(p, 'liveFrame')).length).toBeGreaterThan(1)
+  await clicks(p, 'Stop')
+  expect((await calls(p, 'liveFrame'))[0].data).toEqual(stream.at(-1)!.data)
+  await clicks(p, 'Restart section')
+  await expect(seek).toHaveValue('0')
+  await clicks(p, 'USB queue')
+  await expect(seek).toHaveCount(0)
+  expect(await calls(p, 'write')).toHaveLength(0)
+})
+
 test('long pastes and million-character UTF-8 files stay intact, pause, export and restore', async ({
   editor: p,
 }) => {

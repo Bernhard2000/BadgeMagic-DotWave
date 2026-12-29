@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   Plus,
+  RotateCcw,
   ScrollText,
   Send,
   Square,
@@ -18,11 +19,20 @@ import { fonts, type FontId } from '../art'
 import { errorText } from '../core/host'
 import { readStamps } from '../core/files'
 import { iconTour } from '../core/examples'
-import { centered, clamp } from '../core/matrix'
+import { centered, clamp, WIDTH } from '../core/matrix'
 import { MAX_TEXT, textMessage } from '../core/project'
 import { MAX_COLUMNS } from '../core/protocol'
-import { playReading, type Progress, type ReaderMode } from '../core/reader'
-import { defaults, duration, MAX_STORY, paginate, scrollMs, stepMs, textPixels } from '../core/text'
+import { lastPosition, liveWindow, playReading, type Progress, type ReaderMode } from '../core/reader'
+import {
+  defaults,
+  duration,
+  excerptAt,
+  MAX_STORY,
+  paginate,
+  scrollMs,
+  stepMs,
+  textPixels,
+} from '../core/text'
 import { Button, Dialog, FileButton, save, Select, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
@@ -52,11 +62,12 @@ function readDraft() {
         Number.isInteger(d.offset) && d.offset >= -5 && d.offset <= 5 ? Number(d.offset) : defaults.offset,
       stamps: readStamps(d.stamps),
       page: Number.isInteger(d.page) ? Math.max(0, Number(d.page)) : 0,
+      position: Number.isInteger(d.position) ? Math.max(0, Number(d.position)) : 0,
       limit: [1024, 3072, MAX_COLUMNS].includes(d.limit) ? Number(d.limit) : MAX_COLUMNS,
       timing: Number.isInteger(d.timing) && d.timing >= 25 && d.timing <= 400 ? Number(d.timing) : 110,
     }
   } catch {
-    return { text: '', speed: 6, ...defaults, page: 0, limit: MAX_COLUMNS, timing: 110 }
+    return { text: '', speed: 6, ...defaults, page: 0, position: 0, limit: MAX_COLUMNS, timing: 110 }
   }
 }
 export function Reader({
@@ -82,6 +93,7 @@ export function Reader({
           ...initial,
           text: seed,
           page: 0,
+          position: 0,
           speed: ed.message.speed,
           font: source.font,
           spacing: source.spacing,
@@ -113,7 +125,17 @@ export function Reader({
   const pages = plan.pages
   const pageIndex = clamp(draft.page, 0, Math.max(0, pages.length - 1))
   const page = pages[pageIndex]
-  const current = useMemo(() => centered(textPixels(page?.text ?? '', style).columns), [page, style])
+  const continuous = mode === 'preview' || mode === 'live'
+  const end = page ? lastPosition(pages, pageIndex, style) : 0
+  const position = continuous ? clamp(draft.position, 0, end) : 0
+  const current = useMemo(() => {
+    if (position) return liveWindow(pages, pageIndex, style, position).advance()!.pixels
+    return centered(textPixels(page?.text ?? '', style).columns)
+  }, [pages, page, pageIndex, style, position])
+  const excerpt = useMemo(
+    () => page && excerptAt(page.text, style, Math.max(0, position - WIDTH + 1)),
+    [page, style, position],
+  )
   const destination = target(b, pin)
   const enabled =
     !!page &&
@@ -139,21 +161,24 @@ export function Reader({
           : 'Start live display'
 
   function change(values: Partial<typeof draft>, clear = true) {
-    setDraft(old => ({ ...old, ...values }))
+    setDraft(old => ({ ...old, ...(values.page === undefined ? {} : { position: 0 }), ...values }))
     if (clear) {
       setError('')
       setStatus(undefined)
     }
   }
+  const latest = useRef(draft)
+  latest.current =
+    running && status?.position !== undefined
+      ? { ...draft, page: status.index, position: status.position }
+      : draft
   useEffect(() => {
-    const persist = () => isSaved(writeSetting(settingsKey, JSON.stringify(draft)))
+    const persist = () => isSaved(writeSetting(settingsKey, JSON.stringify(latest.current)))
     const t = setTimeout(persist, 400)
     return () => {
       clearTimeout(t)
     }
   }, [draft])
-  const latest = useRef(draft)
-  latest.current = draft
   useLayoutEffect(() => {
     const background = (event: Event) => {
       if (document.hidden && job.current) job.current.abort()
@@ -201,11 +226,14 @@ export function Reader({
     setStatus(undefined)
     pause(false)
     let last = pageIndex
+    let cursor = position
+    let checkpoint = performance.now()
     try {
       await playReading(
         {
           pages,
           start: pageIndex,
+          position,
           style,
           speed,
           timing: timing / 100,
@@ -217,17 +245,26 @@ export function Reader({
         controller.signal,
         progress => {
           setStatus(progress)
-          if (last !== progress.index) {
+          if (progress.position !== undefined) cursor = progress.position
+          // Keep the full text out of per-frame storage writes. Checkpoint
+          // while playing and flush the exact current position on close.
+          const now = performance.now()
+          if (last !== progress.index || (continuous && now - checkpoint >= 30000)) {
             last = progress.index
-            change({ page: last }, false)
+            checkpoint = now
+            change({ page: last, position: cursor }, false)
           }
         },
       )
+      if (continuous) change({ page: last }, false)
       if (mode === 'single') setPin('')
     } catch (e) {
+      if (continuous) change({ page: last, position: cursor }, false)
       setError(
         controller.signal.aborted
-          ? 'Stopped at section ' + (last + 1) + '. Restart to replay this section.'
+          ? 'Stopped at section ' +
+              (last + 1) +
+              (continuous ? '. Play again to resume here.' : '. Restart to replay this section.')
           : errorText(e),
       )
       setStatus(undefined)
@@ -254,6 +291,27 @@ export function Reader({
           <span>{pages.length.toLocaleString()} sections</span>
           <span>{pages.length ? '≈ ' + duration(total) : '00:00'} total</span>
         </div>
+        {continuous && page && !running && (
+          <div className="reader-scrub">
+            <Button
+              icon={RotateCcw}
+              label="Restart section"
+              disabled={!position}
+              onClick={() => change({ position: 0 })}
+            />
+            <input
+              type="range"
+              min={0}
+              max={end}
+              value={position}
+              aria-label="Position in section"
+              onChange={e => change({ position: Number(e.target.value) })}
+            />
+            <span>
+              {duration(position * stepMs(speed))} / {duration((end + 1) * stepMs(speed))}
+            </span>
+          </div>
+        )}
         <div className="reader-modes">
           {modeOptions.map(([id, text, I]) => (
             <Button
@@ -389,8 +447,7 @@ export function Reader({
               </div>
               {page && (
                 <div className="section-excerpt">
-                  <b>{page.columns.toLocaleString()} columns</b> · {page.text.slice(0, 118)}
-                  {page.text.length > 118 ? '…' : ''}
+                  <b>{page.columns.toLocaleString()} columns</b> · {excerpt}
                 </div>
               )}
               {!!plan.missing.length && <p className="warning">Replaced by “?” · {plan.missing.join(' ')}</p>}
@@ -435,8 +492,7 @@ export function Reader({
               ) : null}
               {mode === 'preview' ? (
                 <p>
-                  Preview the entire text from the current section. Word breaks and pixel widths determine the
-                  sections.
+                  Drag the timeline to start anywhere in this section. Stop to bookmark the current position.
                 </p>
               ) : (
                 <>

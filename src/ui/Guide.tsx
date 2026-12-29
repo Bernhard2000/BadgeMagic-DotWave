@@ -70,9 +70,9 @@ export function Guide({ close }: { close: () => void }) {
         <details>
           <summary>Read a long text or run a live display</summary>
           <p>
-            <b>Long text</b> opens a UTF-8 file or pasted text. Preview without connecting, send a section, or
-            start a timed USB queue. Section timing is approximate. Test a short section and adjust the delay
-            if needed.
+            <b>Long text</b> opens a UTF-8 file or pasted text. In Preview or Live BLE, drag the timeline to
+            seek. Stop to bookmark the current position. Stored uploads use whole sections. Test a short
+            section and adjust the USB queue delay if needed.
           </p>
           <p>
             Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming

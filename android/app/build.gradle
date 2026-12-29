@@ -22,7 +22,7 @@ android {
         local {
             initWith release
             debuggable false
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.debug
         }
     }
     if (project.hasProperty('testLocalApk')) {
@@ -50,6 +50,7 @@ tasks.register('checkEditor') {
 tasks.matching { it.name.matches('merge(Debug|Local|Release)Assets') }.configureEach { dependsOn 'checkEditor' }
 
 dependencies {
+    implementation 'androidx.core:core:1.16.0'
     testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
     androidTestImplementation 'androidx.test:runner:1.7.0'

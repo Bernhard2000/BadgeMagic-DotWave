@@ -20,6 +20,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
@@ -35,9 +36,10 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private static final String SAVE_DRAFT =
             "window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))";
-    private static final int OPEN = 10, CREATE = 11, BLUETOOTH = 12;
+    private static final int OPEN = 10, CREATE = 11, BLUETOOTH = 12, PHOTO = 13;
     private WebView editor;
     private Bridge bridge;
+    private PhotoCapture photo;
     private ValueCallback<Uri[]> picker;
     private CompletableFuture<Uri> saveDestination;
     private CompletableFuture<Boolean> bluetooth;
@@ -68,6 +70,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
         editor.setWebViewClient(new LocalEditor());
+        photo = new PhotoCapture(this);
         editor.setWebChromeClient(new FilePicker());
         bridge = new Bridge(this);
         editor.addJavascriptInterface(new Object() {
@@ -161,6 +164,15 @@ public final class MainActivity extends Activity {
             String[] types = params.getAcceptTypes();
             boolean images = types.length > 0;
             for (String type : types) images &= type.startsWith("image/");
+            if (images && params.isCaptureEnabled()) {
+                try {
+                    startActivityForResult(photo.start(), PHOTO);
+                    return true;
+                } catch (IOException | RuntimeException unavailable) {
+                    photo.close();
+                    Toast.makeText(MainActivity.this, R.string.choose_saved_image, Toast.LENGTH_LONG).show();
+                }
+            }
             Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(images ? "image/*" : "*/*");
@@ -205,7 +217,13 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
         if (uri != null && !"content".equals(uri.getScheme())) uri = null;
-        if (requestCode == OPEN && picker != null) {
+        if ((requestCode == OPEN || requestCode == PHOTO) && picker != null) {
+            if (requestCode == PHOTO) {
+                uri = photo.finish(resultCode == RESULT_OK);
+                if (uri == null && resultCode == RESULT_OK) {
+                    Toast.makeText(this, R.string.empty_image, Toast.LENGTH_LONG).show();
+                }
+            }
             ValueCallback<Uri[]> callback = picker;
             picker = null;
             callback.onReceiveValue(uri == null ? null : new Uri[]{uri});
@@ -277,6 +295,7 @@ public final class MainActivity extends Activity {
         editor.removeJavascriptInterface("Dotwave");
         ((FrameLayout) editor.getParent()).removeView(editor);
         editor.destroy();
+        photo.close();
         super.onDestroy();
     }
 }

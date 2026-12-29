@@ -15,13 +15,17 @@ BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 ANDROID = ROOT / "android"
 ASSETS = {"index.html", "studio.css", "studio.js", "icon.svg", "NOTICES.txt"}
+# AndroidX contributes optimized bytecode profiles outside the shared editor.
+ANDROID_PROFILES = {"assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"}
 SAMPLES = ("dotwave-clipart.art.json", "eight-little-scenes.dotwave.json", "pixel-parade.txt")
 
 
 def verify_assets(apk, archive):
     with zipfile.ZipFile(apk) as phone, tarfile.open(archive, "r:gz") as desktop:
         android_assets = [
-            name.removeprefix("assets/") for name in phone.namelist() if name.startswith("assets/")
+            name.removeprefix("assets/")
+            for name in phone.namelist()
+            if name.startswith("assets/") and name not in ANDROID_PROFILES
         ]
         linux_assets = [
             name.removeprefix("dotwave-linux/dist/")
@@ -70,8 +74,11 @@ def package():
     version = json.loads((ROOT / "package.json").read_text())["version"]
     if "package: name='app.dotwave'" not in info or f"versionName='{version}'" not in info:
         raise SystemExit("Unexpected Android package name or version.")
-    if "application-debuggable" in info or "android.permission.INTERNET" in info:
-        raise SystemExit("A personal install must be offline and have debugging disabled.")
+    if any(
+        flag in info
+        for flag in ("application-debuggable", "android.permission.INTERNET", "android.permission.CAMERA")
+    ):
+        raise SystemExit("Personal builds must be offline, use the system camera and disable debugging.")
     archive = BUILD / "dotwave-linux.tar.gz"
     verify_assets(apk, archive)
     phone = BUILD / "dotwave-android.apk"

@@ -4,6 +4,8 @@
     <string name="save_failed">Draft not saved</string>
     <string name="close_warning">Cancel to export your work before leaving Dotwave.</string>
     <string name="close_anyway">Close anyway</string>
+    <string name="choose_saved_image">Camera unavailable. Choose a saved image instead.</string>
+    <string name="empty_image">No photo was saved. Try again or choose a saved image.</string>
     <color name="ink">#17191D</color>
     <color name="lime">#C1F86A</color>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">

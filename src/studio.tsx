@@ -454,6 +454,7 @@ function Studio() {
       )}
       {dialog === 'qr' && (
         <Codes
+          camera={badges.info?.platform === 'android'}
           close={close}
           color={color}
           notify={notify}
@@ -465,6 +466,7 @@ function Studio() {
       )}
       {dialog === 'art' && (
         <Library
+          camera={badges.info?.platform === 'android'}
           ed={ed}
           color={color}
           close={close}

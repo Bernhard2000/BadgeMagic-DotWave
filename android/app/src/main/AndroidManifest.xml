@@ -19,6 +19,15 @@
         android:dataExtractionRules="@xml/extraction_rules"
         android:usesCleartextTraffic="false"
         android:theme="@style/AppTheme">
+        <provider
+            android:name=".CaptureProvider"
+            android:authorities="${applicationId}.camera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/capture_paths" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"

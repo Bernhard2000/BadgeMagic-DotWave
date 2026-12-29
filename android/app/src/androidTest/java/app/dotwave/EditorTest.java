@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
@@ -28,11 +29,13 @@ import org.junit.runner.RunWith;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
@@ -325,6 +328,69 @@ public class EditorTest {
             activate(app, ".code-welcome button", "Choose photo");
             assertEquals("image/*", file.open.get(10, TimeUnit.SECONDS).getType());
             await(app, "document.querySelector('[aria-label=\"Decoded text\"]')?.value === 'HELLO'");
+        }
+    }
+
+    @Test public void cameraUsesPrivateJpegForQrAndArtworkAndHandlesCancellation() throws Exception {
+        var target = instrumentation.getTargetContext();
+        ContentResolver resolver = target.getContentResolver();
+        assertEquals(PackageManager.PERMISSION_DENIED, target.checkSelfPermission(Manifest.permission.CAMERA));
+        LinkedBlockingQueue<Intent> captures = new LinkedBlockingQueue<>();
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            ready(app);
+            waitForStartupScan(app);
+            activate(app, ".side-actions button", "QR codes");
+            await(app, "document.querySelector('.code-status.verified')");
+            String encoded = evaluate(app,
+                    "document.querySelector('.code-proof canvas').toDataURL('image/jpeg',0.98).split(',')[1]");
+            byte[] jpeg = Base64.decode(encoded.substring(1, encoded.length() - 1), Base64.DEFAULT);
+            Instrumentation.ActivityMonitor camera = new Instrumentation.ActivityMonitor() {
+                private int count;
+
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                    if (Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) {
+                        captures.add(intent);
+                        return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+                    }
+                    if (!MediaStore.ACTION_IMAGE_CAPTURE.equals(intent.getAction())) return null;
+                    captures.add(intent);
+                    if (++count == 2) return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+                    Uri output = intent.getClipData().getItemAt(0).getUri();
+                    try (OutputStream out = resolver.openOutputStream(output)) {
+                        assertNotNull(out);
+                        out.write(jpeg);
+                    } catch (Exception ex) {
+                        throw new AssertionError(ex);
+                    }
+                    // The output URI supplied by Dotwave must take precedence over this result.
+                    Intent unexpected = new Intent().setData(Uri.parse("content://invalid.example/ignored"));
+                    return new Instrumentation.ActivityResult(Activity.RESULT_OK, unexpected);
+                }
+            };
+            instrumentation.addMonitor(camera);
+            try {
+                activate(app, ".code-tabs button", "Read photo");
+                activate(app, ".code-welcome button", "Take photo");
+                Intent capture = captures.poll(10, TimeUnit.SECONDS);
+                assertNotNull(capture);
+                assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, capture.getAction());
+                assertNotEquals(0, capture.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                Uri output = capture.getClipData().getItemAt(0).getUri();
+                assertEquals("app.dotwave.camera", output.getAuthority());
+                assertEquals(output, capture.getExtras().get(MediaStore.EXTRA_OUTPUT));
+                await(app, "document.querySelector('[aria-label=\"Decoded text\"]')?.value === 'HELLO'");
+                activate(app, "[aria-label='Retake photo']", "");
+                assertNotNull(captures.poll(10, TimeUnit.SECONDS));
+                await(app, "document.querySelector('[aria-label=\"Decoded text\"]')?.value === 'HELLO'");
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                await(app, "!document.querySelector('dialog[open]')");
+                activate(app, ".tab-art", "Clipart");
+                activate(app, "[aria-label='Photograph artwork']", "");
+                assertNotNull(captures.poll(10, TimeUnit.SECONDS));
+                await(app, "document.querySelector('.media-dialog[open]')?.innerText.includes('Import image')");
+            } finally {
+                instrumentation.removeMonitor(camera);
+            }
         }
     }
 

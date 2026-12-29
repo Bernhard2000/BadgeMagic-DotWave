@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bookmark,
+  Camera,
   Download,
   FileDown,
   Film,
@@ -66,6 +67,7 @@ function Artwork({ item, color, stride }: { item: Item; color: string; stride: 4
 
 export function Library({
   ed,
+  camera,
   close,
   color,
   notify,
@@ -73,6 +75,7 @@ export function Library({
   stamp,
 }: {
   ed: Editor
+  camera: boolean
   close: () => void
   color: string
   notify: Notify
@@ -146,10 +149,10 @@ export function Library({
     choose(entries[0].id)
     setError('')
   }
-  async function importFile(file: File) {
+  async function importFile(file: File, title?: string) {
     setBusy(true)
     setError('')
-    const name = cleanName(file.name.replace(/\.[^.]*$/, ''))
+    const name = title || cleanName(file.name.replace(/\.[^.]*$/, ''))
     try {
       if (file.name.toLowerCase().endsWith('.json') || file.type === 'application/json') {
         const data = await readJson(file)
@@ -213,6 +216,16 @@ export function Library({
           >
             Import
           </FileButton>
+          {camera && (
+            <FileButton
+              label="Photograph artwork"
+              icon={Camera}
+              className="outline"
+              accept="image/*"
+              camera
+              open={file => importFile(file, 'Camera drawing')}
+            />
+          )}
         </div>
         <div className="art-tabs">
           {['All', 'Scenes', 'Favorites', 'My art'].map((text, index) => {

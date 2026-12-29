@@ -93,6 +93,8 @@ test('all four code formats verify offline, block oversized content and round-tr
     .getByLabel('Choose photo file')
     .setInputFiles({ name: png.name, buffer: png.data, mimeType: 'image/png' })
   await expect(code.getByLabel('Decoded text')).toHaveValue('00128')
+  await code.getByLabel('Change photo file').dispatchEvent('cancel', { bubbles: true })
+  await expect(code.getByLabel('Decoded text')).toHaveValue('00128')
   await clicks(p, 'Use text')
   await expect(format).toHaveValue('micro')
   await add.click()

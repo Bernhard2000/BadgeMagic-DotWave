@@ -6,6 +6,12 @@ The personal build has debugging disabled and uses the building machine's Androi
 
 The editor runs offline. You can design, preview, scan a QR image from your files and export projects without a badge. Android's system picker handles imports and exports. Save a copy of important projects before clearing app data or uninstalling.
 
+## Use the phone's camera
+
+Select **QR codes → Read photo → Take photo**. Hold the phone square to the badge, let it focus and try a lower badge brightness if adjacent dots blend together. If the reader needs help, turn on **Calibrate LED badge** and move the four handles to the outer corners of the entire 44 × 11 grid. You can also use the camera button in **Clipart** to crop and trace an object into a drawing.
+
+Dotwave delegates capture to the [system camera](https://developer.android.com/media/camera/camera-intents). It requests no camera or storage permission. A [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider) shares one temporary output URI for the shot. Dotwave revokes that grant when the camera returns. The file stays in private cache until the next capture or activity destruction. A new launch cleans up abandoned captures older than a day. Choose a saved image if the device has no camera app.
+
 ## Build and verify
 
 Use Node.js with npm, JDK 17 or 21, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_HOME` to your SDK directory or set `sdk.dir` in `android/local.properties`. From the repository root, run
@@ -24,6 +30,8 @@ To build both platforms, use `npm run package` from the repository root after in
 For Android integration tests, run `./gradlew -PtestLocalApk :app:connectedLocalAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker.
 
 A persistence test saves a named project, edits the working draft and recreates the activity. It checks that both versions can be recovered, that opening a project can be undone and that deleting one copy removes it from the list.
+
+The camera test substitutes an activity monitor for the camera app. It writes a generated JPEG through the real private content URI, verifies QR decoding, cancels a retake and checks the art importer. Physical focusing, exposure and LED scan performance need a phone and badge.
 
 On Android 10 or later, two more tests exercise the editor's file actions. One exports a project, edits the draft and reopens the export. The other verifies a digital QR scan with the bundled WebAssembly reader, saves a PNG and decodes that PNG through the photo picker. A test monitor supplies the picker decisions using temporary pending MediaStore documents. These tests cover the app's Android document intents, content streams and WebView file inputs. They do not operate the system picker's own screen or scan a physical display. Each test deletes its temporary document.
 

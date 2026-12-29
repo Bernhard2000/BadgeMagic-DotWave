@@ -257,6 +257,9 @@ export function Dialog({
       aria-labelledby={id}
       className={(wide ? 'wide ' : '') + className}
       onCancel={e => {
+        // File inputs also dispatch a bubbling cancel when their picker or the
+        // system camera is dismissed. Leave this dialog and its draft intact.
+        if (e.target !== e.currentTarget) return
         e.stopPropagation()
         e.preventDefault()
         if (!locked) close()
@@ -363,6 +366,7 @@ export async function save(name: string, blob: Blob, notify: Notify) {
 export function FileButton({
   label,
   accept,
+  camera,
   open,
   icon,
   className = '',
@@ -370,6 +374,7 @@ export function FileButton({
 }: {
   label: string
   accept: string
+  camera?: boolean
   open: (file: File) => void
   icon?: LucideIcon
   className?: string
@@ -382,6 +387,7 @@ export function FileButton({
         type="file"
         ref={ref}
         accept={accept}
+        capture={camera ? 'environment' : undefined}
         hidden
         aria-label={label.endsWith(' file') ? label : label + ' file'}
         onChange={e => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
   Blend,
+  Camera,
   CheckCircle2,
   Download,
   ImagePlus,
@@ -30,6 +31,7 @@ import { Matrix } from './Matrix'
 import './codes.css'
 
 type Props = {
+  camera: boolean
   close: () => void
   add: (name: string, frame: number[]) => void
   notify: Notify
@@ -126,7 +128,7 @@ function Maker({
   full,
   add,
   notify,
-}: Omit<Props, 'close'> & {
+}: Omit<Props, 'close' | 'camera'> & {
   kind: CodeKind
   setKind: (value: CodeKind) => void
   text: string
@@ -369,7 +371,15 @@ function Outline({
   )
 }
 
-function Reader({ color, reuse }: { color: string; reuse: (result: Result) => void }) {
+function Reader({
+  color,
+  reuse,
+  camera,
+}: {
+  color: string
+  reuse: (result: Result) => void
+  camera: boolean
+}) {
   const [photo, setPhoto] = useState<ImageData>()
   const [points, setPoints] = useState<Corners>()
   const [threshold, setThreshold] = useState<number>()
@@ -408,12 +418,24 @@ function Reader({ color, reuse }: { color: string; reuse: (result: Result) => vo
             <ScanQrCode size={44} strokeWidth={1.4} aria-hidden />
             <strong>{loading ? 'Opening photo…' : 'Read a code from a photo'}</strong>
             <p>Choose an image of a badge or a code. The photo stays on this device.</p>
+            {camera && (
+              <FileButton
+                label="Take photo"
+                icon={Camera}
+                accept="image/*"
+                open={load}
+                camera
+                className="primary"
+              >
+                Take photo
+              </FileButton>
+            )}
             <FileButton
               label="Choose photo"
               icon={ImagePlus}
               accept="image/*"
               open={load}
-              className="primary"
+              className={camera ? 'outline' : 'primary'}
             >
               Choose photo
             </FileButton>
@@ -516,6 +538,16 @@ function Reader({ color, reuse }: { color: string; reuse: (result: Result) => vo
         )}
       </section>
       <footer>
+        {photo && camera && (
+          <FileButton
+            label="Retake photo"
+            icon={Camera}
+            accept="image/*"
+            open={load}
+            camera
+            className="outline"
+          />
+        )}
         {photo && (
           <FileButton label="Change photo" icon={ImagePlus} accept="image/*" open={load} className="outline">
             Change photo
@@ -531,7 +563,7 @@ function Reader({ color, reuse }: { color: string; reuse: (result: Result) => vo
   )
 }
 
-export function Codes({ close, ...props }: Props) {
+export function Codes({ close, camera, ...props }: Props) {
   const [reader, setReader] = useState(false)
   const [kind, setKind] = useState<CodeKind>('rect')
   const [text, setText] = useState('HELLO')
@@ -555,7 +587,7 @@ export function Codes({ close, ...props }: Props) {
     <Dialog wide close={close} title="QR codes" icon={QrCode} className="codes">
       {tabs}
       {reader ? (
-        <Reader color={props.color} reuse={reuse} />
+        <Reader color={props.color} reuse={reuse} camera={camera} />
       ) : (
         <Maker
           {...props}

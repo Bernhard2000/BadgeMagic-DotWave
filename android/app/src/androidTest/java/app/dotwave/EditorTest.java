@@ -137,6 +137,58 @@ public class EditorTest {
         }
     }
 
+    @Test public void pausedLongTextRestoresTheSameLedFrameAfterRecreation() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            ready(app);
+            String saved = evaluate(app, "localStorage.getItem('dw.reader')");
+            String frame = """
+                    (() => {
+                      const board = document.querySelector('.reader-display canvas')
+                      const {data} = board.getContext('2d').getImageData(0,0,board.width,board.height)
+                      const pitch = board.width / 44
+                      let pixels = ''
+                      for (let y = 0; y < 11; y++) for (let x = 0; x < 44; x++) {
+                        const i = ((y + .5) * pitch * board.width + (x + .5) * pitch) * 4
+                        pixels += data[i] > 170 ? '1' : '0'
+                      }
+                      return pixels
+                    })()
+                    """;
+            try {
+                evaluate(app, "localStorage.removeItem('dw.reader')");
+                activate(app, "button", "Long text");
+                activate(app, ".reader button", "Try a sample");
+                await(app, "document.querySelector('.reader-stats')?.innerText.includes('4 sections')");
+                evaluate(app, "document.querySelector('[aria-label=\"Next section\"]').click()");
+                await(app, "document.querySelector('[aria-label=\"Section number\"]')?.value === '2'");
+                evaluate(app, """
+                        (() => {
+                          const pos = document.querySelector('.reader-scrub input')
+                          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(pos, '1400')
+                          pos.dispatchEvent(new Event('input',{bubbles:true}))
+                        })()
+                        """);
+                activate(app, ".reader footer button", "Play preview");
+                await(app, "document.querySelector('.reader-running progress')?.value > .24");
+                activate(app, ".reader footer button", "Pause");
+                await(app, "document.querySelector('.reader-running')?.innerText.includes('Paused')");
+                String pixels = evaluate(app, frame);
+                assertTrue(pixels.contains("1"));
+                app.recreate();
+                ready(app);
+                activate(app, "button", "Long text");
+                await(app, "document.querySelector('[aria-label=\"Section number\"]')?.value === '2'");
+                await(app, "Number(document.querySelector('.reader-scrub input')?.value) > 1400");
+                assertEquals(pixels, evaluate(app, frame));
+            } finally {
+                evaluate(app, "document.querySelector('.reader [aria-label=\"Close\"]')?.click()");
+                await(app, "!document.querySelector('.reader')");
+                evaluate(app, "null".equals(saved) ? "localStorage.removeItem('dw.reader')"
+                        : "localStorage.setItem('dw.reader'," + saved + ")");
+            }
+        }
+    }
+
     @Test public void savesBeforeLeavingAndKeepsNamedCopiesSeparate() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             ready(app);

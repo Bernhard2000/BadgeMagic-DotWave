@@ -31,6 +31,8 @@ For Android integration tests, run `./gradlew -PtestLocalApk :app:connectedLocal
 
 A persistence test saves a named project, edits the working draft and recreates the activity. It checks that both versions can be recovered, that opening a project can be undone and that deleting one copy removes it from the list.
 
+The long-text test seeks into the second section, starts playback and pauses it. It recreates the activity while paused and checks that every LED in the restored preview matches the paused frame.
+
 The camera test substitutes an activity monitor for the camera app. It writes a generated JPEG through the real private content URI, verifies QR decoding, cancels a retake and checks the art importer. Physical focusing, exposure and LED scan performance need a phone and badge.
 
 On Android 10 or later, two more tests exercise the editor's file actions. One exports a project, edits the draft and reopens the export. The other verifies a digital QR scan with the bundled WebAssembly reader, saves a PNG and decodes that PNG through the photo picker. A test monitor supplies the picker decisions using temporary pending MediaStore documents. These tests cover the app's Android document intents, content streams and WebView file inputs. They do not operate the system picker's own screen or scan a physical display. Each test deletes its temporary document.

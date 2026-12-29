@@ -24,7 +24,10 @@ export type Chunk = {
   last: boolean
 }
 export const CHUNK_MS = 5 * 60_000
-export const AHEAD_MS = 3 * 3_600_000
+/** The system may close a hidden editor at any time. Hand over as much as possible, up to a full evening. */
+export const AHEAD_MS = 12 * 3_600_000 - CHUNK_MS
+/** Fast playlists change up to 40 times per second. Hosts hold 600,000 waiting changes. */
+export const MAX_WAITING = 400_000
 
 export function render(program: Program, from: number, to: number): Chunk {
   const { grid, anchor, end } = program
@@ -69,6 +72,7 @@ export class Session {
   private program: Program | undefined
   private queued = 0
   private last = false
+  private chunks: { to: number; count: number }[] = []
   private revision = 0
   private filling = false
   private timer: ReturnType<typeof setInterval> | undefined
@@ -183,6 +187,8 @@ export class Session {
         const now = this.io.now()
         if (queued >= now + AHEAD_MS) break
         const replace = queued <= now
+        this.chunks = replace ? [] : this.chunks.filter(chunk => chunk.to > now)
+        if (this.chunks.reduce((sum, chunk) => sum + chunk.count, 0) > MAX_WAITING) break
         const from = replace ? now : queued
         if (program.end !== undefined && from >= program.end) {
           this.last = true
@@ -192,6 +198,7 @@ export class Session {
         await this.io.showQueue({ ...chunk, replace })
         if (revision !== this.revision) continue
         this.queued = chunk.to
+        this.chunks.push({ to: chunk.to, count: chunk.times.length })
         this.last = chunk.last
         // Let the page draw between chunks. Hidden pages throttle timers, so work through.
         if (!this.io.hidden()) await new Promise(resolve => setTimeout(resolve, 0))

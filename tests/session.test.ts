@@ -2,7 +2,15 @@ import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import type { ShowStatus } from '../src/core/host'
 import { blank, type Pixels } from '../src/core/matrix'
-import { AHEAD_MS, CHUNK_MS, render, Session, type Program, type SessionIO } from '../src/core/session'
+import {
+  AHEAD_MS,
+  CHUNK_MS,
+  MAX_WAITING,
+  render,
+  Session,
+  type Program,
+  type SessionIO,
+} from '../src/core/session'
 import { createShow, defaultParty } from '../src/core/show'
 
 function unpack(frames: string): Pixels[] {
@@ -81,13 +89,13 @@ test('a session stays hours ahead, tops up, replaces on change and stops', async
   assert.equal(h.queued.length, AHEAD_MS / CHUNK_MS)
   assert.deepEqual(
     h.queued.map(c => c.replace),
-    [true, ...Array(35).fill(false)],
+    [true, ...Array(AHEAD_MS / CHUNK_MS - 1).fill(false)],
   )
   for (let i = 1; i < h.queued.length; i++) assert.equal(h.queued[i].from, h.queued[i - 1].to)
   // An hour in a throttled background tab is caught up in a single wake-up.
   h.advance(3_600_000)
   await settle()
-  assert.equal(h.queued.length, 48)
+  assert.equal(h.queued.length, AHEAD_MS / CHUNK_MS + 12)
   h.report({ state: 'reconnecting', title: '', tag: '', until: 0, error: 'Out of range' })
   await settle()
   assert.equal(session.state.phase, 'reconnecting')
@@ -128,4 +136,22 @@ test('failures are reported and a running show is found again after a reload', a
   await settle()
   assert.equal(session.state.phase, 'idle')
   assert.match(session.state.error, /editor/)
+})
+
+test('an evening is handed over completely, while busy playlists respect the host limit', async () => {
+  const h = harness()
+  const session = new Session(h.io, 1000)
+  const target = 1_000_000 + 9 * 3_600_000
+  await session.start(badge, 'Badge', { ...counter(60_000), end: target })
+  assert.equal(h.queued.at(-1)!.to, target)
+  assert.equal(h.queued.at(-1)!.last, true)
+  await session.stop()
+
+  const busy = harness()
+  const loop = new Session(busy.io, 1000)
+  let n = 0
+  await loop.start(badge, 'Badge', { ...counter(25), at: () => blank().fill(n++ % 2) })
+  const cues = (busy.queued.at(-1)!.to - 1_000_000) / 25
+  assert.ok(cues > MAX_WAITING && cues < 600_000, String(cues))
+  await loop.stop()
 })

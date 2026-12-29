@@ -287,6 +287,12 @@
   display: block;
   margin-top: 8px;
 }
+.codes footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--panel);
+}
 .codes footer:empty {
   display: none;
 }
@@ -304,7 +310,7 @@
   .codes .code-maker,
   .codes .code-adjust {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: 12px;
   }
   .codes .code-maker,
   .codes .code-reader {
@@ -312,7 +318,12 @@
   }
   .codes .code-settings,
   .codes .code-reader {
-    gap: 12px;
+    gap: 10px;
+  }
+  .codes .code-settings textarea.field {
+    min-height: 60px;
+    margin-bottom: 4px;
+    padding-block: 7px;
   }
   .codes .code-row .button,
   .codes footer .button {
@@ -326,8 +337,8 @@
     height: 40px;
   }
   .codes .code-output {
-    gap: 11px;
-    padding: 14px;
+    gap: 9px;
+    padding: 12px;
   }
   .codes .code-proof canvas {
     max-height: 220px;

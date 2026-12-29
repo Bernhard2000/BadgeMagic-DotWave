@@ -73,6 +73,7 @@ for (const [width, height] of [
     await p.keyboard.press('Escape')
     await clicks(p, 'QR codes')
     await check('code editor')
+    await expect(p.locator('.codes footer')).toBeInViewport({ ratio: 0.99 })
     await p.keyboard.press('Escape')
     await clicks(p, 'Long text')
     await check('long text')

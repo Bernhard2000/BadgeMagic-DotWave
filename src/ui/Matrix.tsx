@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type KeyboardEvent } from 'react'
 import { Check, Maximize, Minimize, Pause, Play, RotateCcw, Sun, ZoomIn, ZoomOut } from 'lucide-react'
 import { blank, clamp, draw, HEIGHT, type Brush, type Pixels, type Point } from '../core/matrix'
 import { playback, period } from '../core/motion'
@@ -57,7 +57,9 @@ export function Matrix({
   const w = columns.length,
     scale = mini ? 8 : 40
   const editable = !!(brush && onEdit)
-  useEffect(() => {
+  // The Android WebView can display the editor before passive effects run.
+  // Commit the pixels with the canvas to avoid a blank first paint.
+  useLayoutEffect(() => {
     const c = ref.current!.getContext('2d')!
     c.setTransform(scale, 0, 0, scale, 0, 0)
     c.clearRect(0, 0, w, HEIGHT)

@@ -1,5 +1,21 @@
 import { button, clicks, draft, expect, exportProject, open, test } from './editor'
 
+test('the first editor paint already contains its LED preview', async ({ editor: p }) => {
+  await p.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const board = document.querySelector<HTMLCanvasElement>('.board canvas')
+      if (!board) return
+      observer.disconnect()
+      // The top-left LED, on or off, should have an opaque center.
+      const alpha = board.getContext('2d')!.getImageData(20, 20, 1, 1).data[3]
+      document.documentElement.dataset.ledAlpha = String(alpha)
+    })
+    observer.observe(document, { childList: true, subtree: true })
+  })
+  await open(p)
+  await expect(p.locator('html')).toHaveAttribute('data-led-alpha', '255', { timeout: 500 })
+})
+
 test('a native close can flush both drafts and veto a close when storage is full', async ({ editor: p }) => {
   await open(p)
   await p.locator('#message').fill('NEW MESSAGE')

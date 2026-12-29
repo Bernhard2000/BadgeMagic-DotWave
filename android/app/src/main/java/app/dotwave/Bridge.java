@@ -143,7 +143,7 @@ final class Bridge {
     private Object perform(String id, String op, JSONObject request) throws Exception {
         if (op.equals("liveFrame")) {
             if (live == null) throw new IOException("Live session ended. Connect again.");
-            live.command(BadgeProgram.frame(text(request, "data")));
+            live.frame(text(request, "data"));
             resetIdleTimeout();
             return true;
         }

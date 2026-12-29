@@ -1,38 +1,7 @@
-export interface Scene {
-  id: string
-  name: string
-  frames: number[][]
-}
+import { put, scene, stamp, twinkle } from './canvas'
+import { party } from './party'
 
-type Frame = number[]
-
-function scene(id: string, name: string, count: number, draw: (frame: Frame, t: number) => void): Scene {
-  const frames = Array.from({ length: count }, (_, t) => {
-    const frame = Array<number>(44).fill(0)
-    draw(frame, t)
-    return frame
-  })
-  return { id, name, frames }
-}
-
-// Sprites may slide off either edge. A dot leaves the scenery underneath intact.
-function put(frame: Frame, x: number, y: number) {
-  if (x >= 0 && x < 44 && y >= 0 && y < 11) frame[x] |= 1 << y
-}
-
-function stamp(frame: Frame, x: number, y: number, art: string) {
-  for (const [dy, row] of art.split('/').entries()) {
-    for (let dx = 0; dx < row.length; dx++) {
-      if (row[dx] === '#') put(frame, x + dx, y + dy)
-    }
-  }
-}
-
-function twinkle(frame: Frame, x: number, y: number, time: number) {
-  const phase = time % 8
-  if (phase === 0) stamp(frame, x - 1, y - 1, '.#./###/.#.')
-  else if (phase < 6) put(frame, x, y)
-}
+export type { Scene } from './canvas'
 
 const skyline = scene('skyline', 'Midnight skyline', 8, (frame, t) => {
   stamp(frame, 29, 0, '..###/.##/##/##...#/.####')
@@ -427,4 +396,5 @@ export const scenes = [
   open,
   flight,
   garden,
+  ...party,
 ]

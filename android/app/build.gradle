@@ -28,12 +28,14 @@ android {
 
 tasks.register('checkEditor') {
     doLast {
-        if (!new File(editor, 'index.html').isFile()) {
+        def assets = ['index.html', 'studio.js', 'studio.css', 'icon.svg', 'NOTICES.txt']
+        if (assets.any { !new File(editor, it).isFile() }) {
             throw new GradleException('Build Dotwave at the repository root with npm ci && npm run build first.')
         }
     }
 }
-tasks.named('preBuild').configure { dependsOn 'checkEditor' }
+// Native tests and lint also work while the shared editor is being developed.
+tasks.matching { it.name.matches('merge(Debug|Release)Assets') }.configureEach { dependsOn 'checkEditor' }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

@@ -1,0 +1,28 @@
+# Dotwave on Android
+
+Install the debug APK on Android 8.0 or later with a current Android System WebView. The editor runs offline. You can design, preview, scan a QR image from your files and export projects without a badge. Android's system picker handles imports and exports. Save a copy of important projects before clearing app data or uninstalling.
+
+## Build and verify
+
+Use Node.js with npm, JDK 17 or 21, Android SDK Platform 36 and Build Tools 36.0.0. Set `ANDROID_HOME` to your SDK directory or set `sdk.dir` in `android/local.properties`. From the repository root, run
+
+```sh
+npm ci
+npm run build
+cd android
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+```
+
+The APK is at `android/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. Rebuild the editor before rebuilding the APK whenever the shared source changes. The Gradle wrapper downloads its dependencies on the first build. The installed app has no Internet permission.
+
+For a separate smoke test, run `./gradlew :app:connectedDebugAndroidTest` from `android/` with a disposable emulator connected. This installs the app and test APK and exercises the packaged WebView and native bridge. The unit tests cover payload bounds, packet order, cancellation, PIN formatting and live frames. Neither suite writes to a badge.
+
+## Connect a badge
+
+- **USB** — Use a USB host capable phone and a data cable or OTG adapter. Scan for the `0416:5020` HID badge with a 64-byte interrupt OUT endpoint. Android asks for device access when you choose to send. If the badge disappears, reconnect it and scan again.
+- **Bluetooth LE** — Turn on Bluetooth and put the badge in transfer mode. Allow Nearby devices on Android 12 or later. Android 8–11 requires Location permission for BLE scans and may also require the system Location switch. Check the address after the five-second scan. A badge can appear by name or by advertising the F055 service. Dotwave checks the actual GATT service before use.
+- **PIN** — Only enter a code if your badge displays one. On compatible FOSSASIA badges, Dotwave sends those four digits once per connection. It does not retry a rejected code.
+- **Stored program** — Sending replaces the badge's stored messages. Keep the app open and the badge connected. Large Bluetooth transfers can take over a minute. If interrupted, resend the full program. Check the display after completion. Transfer progress measures acknowledged packets, not playback.
+- **Live display** — This requires F055, F056 status notifications, F057 writes and an ATT MTU of at least 92. Each command waits for its acknowledgement. Dotwave attempts to leave live mode on stop, when the activity leaves the screen, or after 15 seconds without a frame. An unsupported badge returns an error. Live mode never writes a replacement program.
+
+See the [FOSSASIA BLE protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md) and [Dotwave host contract](bridge.md) for packet details. Dotwave has no firmware update path.

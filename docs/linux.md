@@ -4,7 +4,7 @@ Run `./dotwave` from the extracted `dotwave-linux` directory. The editor runs of
 
 ## Requirements
 
-Use Python 3.10 or later with PyQt6, Qt WebEngine and Qt WebChannel. Bluetooth uses BlueZ and Python GObject with Gio. USB uses the kernel's hidraw driver directly.
+Use Python 3.10 or later with PyQt6, Qt WebEngine and Qt WebChannel. Bluetooth uses BlueZ and Python GObject with Gio. Normal USB transfers use the kernel's hidraw driver directly. The optional firmware installer also needs [libusb 1.0.23 or later](https://libusb.sourceforge.io/api-1.0/group__libusb__dev.html) and the bundled adapter for your CPU architecture.
 
 On openSUSE Tumbleweed with Python 3.13, the packages are
 
@@ -71,7 +71,28 @@ Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfe
 
 - Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take over a minute. Keep the badge nearby.
 - If the badge explicitly shows a [four-digit PIN](https://github.com/fossasia/badgemagic-firmware/blob/master/src/BLEsecurity.md), enter it for that connection. Dotwave sends it once on compatible FOSSASIA badges. Leave it blank on standard badges.
-- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. It exits live mode after 15 seconds without a frame and attempts to restore playback when the window closes. Live mode never falls back to writing a stored program. The app has no firmware flashing feature.
+- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. It exits live mode after 15 seconds without a frame and attempts to restore playback when the window closes. Live mode never falls back to writing a stored program or installing firmware.
+
+## Identify the installed firmware
+
+Use **Firmware** with the badge connected normally, or run `./dotwave --diagnose`. Both read USB descriptors without opening a device for writing. The normal badge ID is `0416:5020`.
+
+- `wch.cn CH583` suggests stock firmware. Without a reported version, Dotwave cannot identify the exact build. The product string alone cannot tell you the chip or board revision.
+- `FOSSASIA` or `LED Badge Magic` suggests open firmware. Dotwave displays the version after `fw:` when present, for example `v0.2-0-g8`. It does not expose the full serial number.
+- In ISP mode the badge runs its USB bootloader. The bootloader revision is separate from the installed application version.
+
+## Install the optional open firmware
+
+**Installation erases the current firmware and may make the badge unusable.** Dotwave cannot back up or restore the original firmware. If you only want to change the displayed messages, use a normal USB or Bluetooth transfer.
+
+1. Check the [board identification guide](https://github.com/fossasia/badgemagic-firmware/blob/master/CH582.md) before selecting an image. Match the connector, generation, key count and, where applicable, the KEY2 position. Stop if uncertain. Dotwave only offers the seven full [FOSSASIA v0.2 release images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) embedded in the native installer. A message-program `.bin` is never an installation image.
+2. Keep the computer powered, awake and connected throughout the install. Stop any live display and disconnect other WCH bootloaders. Review the risk acknowledgements and prepare the selection before connecting in ISP mode. The bootloader can time out in about ten seconds. Follow the [FOSSASIA ISP instructions](https://github.com/fossasia/badgemagic-firmware#installation) for your hardware.
+3. Scan for exactly one `4348:55e0` USB bootloader. A locked device needs temporary read/write access to its specific `/dev/bus/usb` node. The normal hidraw rule does not cover this device. Review the command shown in the app, then run it in a terminal if you choose to grant access. It uses `sudo` and `setfacl` from the `acl` package and checks the USB IDs, port, attachment and device numbers first. Dotwave never runs it. If the badge reconnects, scan again and use the new command. Do not run Dotwave as root.
+4. An optional probe identifies the chip and bootloader and reads a settings marker. This does not erase, program or reset the badge. Treat the marker only as a hint. It may be absent or stale on a previously flashed device.
+5. Check the exact variant, type `FLASH` and choose Install. Recheck the target and variant in the Linux confirmation dialog. **No** is the default. The installer requires a CH582 with bootloader `02.40` and verifies the bundled image before resetting the chip configuration and writing firmware. Dotwave requests a system sleep inhibitor from logind when available and warns if that fails. Once approved, installation cannot be cancelled. Leave the badge connected until verification finishes.
+6. Reconnect normally and check the reported firmware. A reset can disconnect the USB interface before the final acknowledgement. If installation failed after writing began, the badge may need recovery in ISP mode. Review the error and board choice before attempting another install. Dotwave never retries automatically.
+
+An editor-only build can still identify normal badges and send messages. To include the installer when building from source, install Rust with Cargo and run `python3 scripts/firmware.py --platform linux` before `./dotwave --package` or `./dotwave --install`. This build step fetches and verifies the release images. The editor itself runs offline. Both commands include `build/native/linux/libdotwave_isp.so` when available. Installing an editor-only update removes an older installed adapter.
 
 ## Build and verify a Linux archive
 
@@ -83,6 +104,7 @@ python3 linux/smoke.py
 python3 linux/smoke.py --editor dist
 python3 linux/smoke_draft.py
 python3 linux/smoke_transfer.py
+python3 linux/smoke_firmware.py
 python3 linux/smoke_package.py
 ./dotwave --package
 ```
@@ -95,4 +117,6 @@ For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` w
 
 The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.
 
-The package check builds a separate archive in a temporary directory, extracts it, installs it under a temporary desktop profile and repeats the transfer check using the installed Python modules and web assets. If `desktop-file-validate` is available, the test also checks the menu entry.
+The firmware check exercises the real Qt bridge and native confirmation dialog with simulated USB and installer calls. It checks refusal, progress, closing the window, competing operations and cleanup. The Python suite also tests the real native adapter when built, using simulated identification, configuration and marker responses. No physical badge is used.
+
+The package check verifies the optional adapter layout and an editor-only update. It builds a separate archive in a temporary directory, extracts it, installs it under a temporary desktop profile and repeats the transfer check using the installed Python modules and web assets. If `desktop-file-validate` is available, the test also checks the menu entry.

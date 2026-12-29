@@ -9,6 +9,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+INSTALLER = Path("build/native/linux/libdotwave_isp.so")
 
 
 def verify(work):
@@ -22,6 +23,16 @@ def verify(work):
     shutil.copy2(ROOT / "docs/linux.md", source / "docs")
     subprocess.run([source / "dotwave", "--package"], cwd=work, check=True)
     package = source / "build/dotwave-linux.tar.gz"
+    with tarfile.open(package) as archive:
+        assert f"dotwave-linux/{INSTALLER}" not in archive.getnames()
+    # Test the package layout even when only the editor is built. Tests never
+    # load the placeholder as a shared library.
+    (source / INSTALLER).parent.mkdir(parents=True)
+    if (ROOT / INSTALLER).is_file():
+        shutil.copy2(ROOT / INSTALLER, source / INSTALLER)
+    else:
+        (source / INSTALLER).write_bytes(b"installer fixture")
+    subprocess.run([source / "dotwave", "--package"], cwd=work, check=True)
     with tarfile.open(package) as archive:
         for member in archive:
             path = Path(member.name)
@@ -39,6 +50,13 @@ def verify(work):
     launcher = work / "dotwave-linux/dotwave"
     subprocess.run([launcher, "--install"], cwd=work, env=env, check=True)
     installed = data / "dotwave"
+    assert (installed / INSTALLER).read_bytes() == (source / INSTALLER).read_bytes()
+    assert (installed / "linux/isp_usb.py").is_file()
+    assert (installed / "linux/firmware.py").is_file()
+    # An editor-only update must not keep an old installation module alive.
+    (source / INSTALLER).unlink()
+    subprocess.run([source / "dotwave", "--install"], cwd=work, env=env, check=True)
+    assert not (installed / INSTALLER).exists()
     desktop = data / "applications/dotwave.desktop"
     assert f'Exec="{installed}/dotwave"' in desktop.read_text()
     if shutil.which("desktop-file-validate"):

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { icons, fonts, glyph, scenes } from '../src/art'
+import { additionalEmoji, icons, fonts, glyph, scenes } from '../src/art'
+import { defaults, textPixels, token } from '../src/core/text'
 
 function checkPixels(pixels: number[]) {
   assert.ok(pixels.some(Boolean))
@@ -34,9 +35,24 @@ test('inline icons have unique IDs and fit the badge without side bearings', () 
   preview(icons, 4)
 })
 
+test('all built-in icons survive text insertion, including emoji and colon shortcuts', () => {
+  const values = Object.values(additionalEmoji)
+  assert.equal(new Set(values).size, values.length)
+  for (const [id, value] of Object.entries(additionalEmoji)) {
+    assert.equal([...value].length, 1, id)
+    assert.ok(icons.some(icon => icon.id === id), id)
+  }
+  for (const { id, pixels } of icons) {
+    for (const text of [token(id), `:${id}:`]) {
+      assert.deepEqual(textPixels(text, defaults), { columns: pixels, missing: [] }, id)
+    }
+  }
+})
+
 test('all four faces render ASCII and European names with clear margins', () => {
-  const latin = Array.from({length: 95}, (_, i) => String.fromCodePoint(i + 161)).join('') + 'ÄÖÜäöüßẞÇáàãâçëïîìéèêÑñôòóøúůšřłŠžŒæåÞÍÅČĘŸ€£°·→♥…'
-  const ascii = Array.from({length: 94}, (_, i) => String.fromCodePoint(i + 33)).join('')
+  const latin = Array.from({ length: 95 }, (_, i) => String.fromCodePoint(i + 161)).join('')
+    + 'ẞůšřłŠžŒČĘŸ€→♥…'
+  const ascii = Array.from({ length: 94 }, (_, i) => String.fromCodePoint(i + 33)).join('')
   for (const { id, height } of fonts) {
     for (const char of ascii + latin) {
       const pixels = glyph(char, id)
@@ -60,7 +76,7 @@ test('all four faces render ASCII and European names with clear margins', () => 
 })
 
 test('each animation uses even groups of complete 44-column frames', () => {
-  assert.ok(scenes.length >= 6)
+  assert.ok(scenes.length >= 16)
   assert.equal(new Set(scenes.map(scene => scene.id)).size, scenes.length)
   for (const { frames } of scenes) {
     assert.equal(frames.length % 2, 0)

@@ -70,7 +70,7 @@ const wave = scene('wave', 'Crossing waves', 12, (frame, t) => {
 
 const orbit = scene('orbit', 'Escape velocity', 12, (frame, t) => {
   for (const [x, y] of [[3, 8], [11, 1], [16, 10], [26, 0], [32, 9], [38, 2], [45, 6]]) {
-    const px = (x + 48 - 2 * t) % 48
+    const px = (x + 48 - 4 * t) % 48
     if (px > 8 && px < 40 && y > 1 && y < 9) continue
     put(frame, px, y)
     if (y === 2 || y === 8) put(frame, px + 1, y)
@@ -179,4 +179,132 @@ const bloom = scene('bloom', 'Fireworks', 12, (frame, t) => {
   }
 })
 
-export const scenes = [skyline, wave, orbit, reef, pulse, dance, road, bloom]
+const ride = scene('ride', 'Forest ride', 12, (frame, t) => {
+  // Two banks of pines slide behind the rider. The smaller trees move at half speed.
+  for (let x = 0; x < 44; x++) {
+    if (x >= 13 && x < 30) continue
+    const big = (x + 2 * t) % 24
+    const small = (x + t) % 12
+    if (big < 9) {
+      const d = Math.abs(big - 4)
+      for (let y = d; y <= 3; y++) put(frame, x, y)
+      for (let y = d + 3; y <= 7; y++) put(frame, x, y)
+      if (d === 0) put(frame, x, 8)
+    } else if (small < 5) {
+      const d = Math.abs(small - 2)
+      for (let y = d + 4; y <= 6; y++) put(frame, x, y)
+      if (!d) put(frame, x, 7)
+    }
+  }
+  stamp(frame, 15, 0, '.......##/.......##/....###/...##..####/....#....#')
+  for (const x of [15, 23]) {
+    stamp(frame, x, 5, '.###/#...#/#...#/.###')
+    put(frame, x + [1, 2, 3, 2][t % 4], t % 4 < 2 ? 6 : 7)
+  }
+  stamp(frame, 19, 5, ['.##..#/...##/.###', '###..#/..#.#/..###', '##...#/.#.##/..##'][t % 3])
+  for (let x = 0; x < 44; x++) if ((x + 2 * t) % 6 < 4) put(frame, x, 10)
+})
+
+const beats = scene('beats', 'Sound check', 12, (frame, t) => {
+  stamp(frame, 16, 1, '...######/..#......#/.#........#/#..........#/#..........#/###......###/###......###/###......###/.##......##')
+  const heights = [4, 6, 8, 9, 7, 5, 6, 3, 2, 3, 5, 3]
+  for (let i = 0; i < 5; i++) {
+    const h = heights[(2 * i + t) % heights.length]
+    for (const x of [3 * i, 42 - 3 * i]) {
+      for (let y = 10; y > 10 - h; y--) stamp(frame, x, y, '##')
+      stamp(frame, x, 9 - h, '##')
+    }
+  }
+  stamp(frame, 20, 3 + t % 2, '.##/..#/###/##')
+})
+
+const cafe = scene('cafe', 'Coffee break', 8, (frame, t) => {
+  stamp(frame, 5, 4, '##############/#..........#..#/#...##.##..#..#/.#...###..####/..#...#..#/...######')
+  stamp(frame, 3, 10, '################')
+  stamp(frame, 26, 4, '...######/..##..####/.##.###.###/########..##/###.##.#####/.##########/..########')
+  for (const [x, phase] of [[7, 1], [10, 4], [13, 6]]) {
+    for (let y = 0; y < 3; y++) {
+      const j = (y + phase + t) % 8
+      if (j !== 0) put(frame, x + Math.round(Math.sin(j * Math.PI / 4)), y)
+    }
+  }
+  twinkle(frame, 23, 3, t)
+  twinkle(frame, 38, 1, t + 5)
+})
+
+const nap = scene('nap', 'Cat nap', 12, (frame, t) => {
+  const y = t < 6 ? 4 : 5
+  stamp(frame, 9, y, '#.......#/##.....##/#########/##..#..##/####.####/.#######')
+  stamp(frame, 17, y + 1, '..#######/.#########/.##########/.##########/###########')
+  stamp(frame, 27, y - 1, t < 6 ? '...##/....#/....#/...##/..##/###' : '....##/.....#/....##/...##/..##/###')
+  for (const [x, phase] of [[2, 0], [20, 4], [37, 8]]) {
+    const age = (phase + t) % 12
+    if (age < 10) stamp(frame, x + Math.floor(age / 4), (x === 20 ? 2 : 5) - Math.floor(age / 3), '###/.#./###')
+  }
+})
+
+const chalet = scene('chalet', 'First snow', 12, (frame, t) => {
+  stamp(frame, 13, 2, '.......##...##/......####..##/.....######.##/....##########/...############/....#..##....#/....#..##.##.#/....#..##.##.#')
+  for (const [x, y] of [[0, 3], [8, 1], [30, 2], [37, 4]]) {
+    stamp(frame, x, y, '...#/..###/.#####/..###/.#####/#######/...#/...#')
+  }
+  stamp(frame, 0, 10, '#########..######################..#########')
+  for (const [x, phase] of [[1, 0], [5, 6], [8, 3], [14, 8], [19, 4], [22, 10], [28, 1], [31, 7], [36, 3], [40, 8], [42, 0]]) {
+    const y = (phase + t) % 12
+    put(frame, x + Math.round(Math.sin(y / 2)), y)
+  }
+  put(frame, 25 + t % 3, 0)
+})
+
+const open = scene('open', 'Open sign', 8, (frame, t) => {
+  for (const [x, art] of [
+    [7, '.####/##..##/##..##/##..##/##..##/##..##/.####'],
+    [15, '#####/##..##/##..##/#####/##/##/##'],
+    [23, '#####/##/##/####/##/##/#####'],
+    [30, '##..##/###.##/###.##/######/##.###/##.###/##..##'],
+  ] as const) stamp(frame, x, 2, art)
+  for (let x = 0; x < 44; x++) {
+    if ((x + t) % 4 < 2) put(frame, x, 0)
+    if ((x - t + 8) % 4 < 2) put(frame, x, 10)
+  }
+  twinkle(frame, 3, 5, t)
+  twinkle(frame, 40, 5, t + 4)
+})
+
+const flight = scene('flight', 'Balloon ride', 12, (frame, t) => {
+  const y = [1, 1, 0, 0, 0, 1, 1, 1, 2, 2, 2, 1][t]
+  stamp(frame, 17, y, '..#####/.##.#.##/##.###.##/##.###.##/.##.#.##/..#####/...#.#/...#.#/...###')
+  for (const [start, height] of [[1, 1], [15, 6], [32, 3], [45, 0]]) {
+    const left = (start + 48 - 4 * t) % 48
+    for (let i = 0; i < 8; i++) {
+      const x = (left + i) % 48
+      if (x < 15 || x > 27) {
+        put(frame, x, height + 2)
+        if (i > 0 && i < 7) put(frame, x, height + 1)
+        if (i > 1 && i < 5) put(frame, x, height)
+      }
+    }
+  }
+  for (let x = 0; x < 44; x++) {
+    if (x < 15 || x > 27) put(frame, x, 9 + Math.round(Math.sin((x + t) * Math.PI / 6)))
+  }
+})
+
+const garden = scene('garden', 'Fireflies', 12, (frame, t) => {
+  for (const [x, y] of [[1, 4], [11, 6], [20, 2], [29, 5], [38, 4]]) {
+    stamp(frame, x, y, '.###/#.#.#/.###')
+    for (let h = y + 3; h < 11; h++) put(frame, x + 2, h)
+    stamp(frame, x, 8, '#...#/.#.#')
+  }
+  for (const [x, y, phase] of [[7, 1, 0], [15, 3, 5], [26, 2, 3], [36, 2, 8]]) {
+    const age = (phase + t) % 12
+    const dx = Math.round(2 * Math.cos(age * Math.PI / 6))
+    const dy = Math.round(Math.sin(age * Math.PI / 3))
+    if (age < 7) twinkle(frame, x + dx, y + dy, age + 5)
+  }
+})
+
+export const scenes = [
+  skyline, wave, orbit, reef, pulse, dance, road, bloom,
+  ride, beats, cafe, nap, chalet, open, flight, garden,
+]

@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import platform
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -97,6 +96,43 @@ def cargo(env, command, *args, offline=False):
     subprocess.run([*params, *args], cwd=SOURCE, check=True, env=env)
 
 
+def release_flags(env, *extra):
+    # Rust records source locations for failures even after symbols are stripped.
+    # Encode arguments separately so paths containing spaces remain one argument.
+    flags = (
+        env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+        if env.get("CARGO_ENCODED_RUSTFLAGS")
+        else env.get("RUSTFLAGS", "").split()
+    )
+    paths = [
+        (Path.home(), "/build/home"),
+        (ROOT, "/build/dotwave"),
+        (Path(env.get("CARGO_HOME", Path.home() / ".cargo")).resolve(), "/build/cargo"),
+        (Path(env.get("RUSTUP_HOME", Path.home() / ".rustup")).resolve(), "/build/rustup"),
+    ]
+    flags.extend(f"--remap-path-prefix={src}={dest}" for src, dest in paths)
+    return {**env, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join([*flags, *extra])}
+
+
+def publish_library(source, folder, ndk=None):
+    if ndk:
+        output = subprocess.check_output([ndk / "llvm-readelf", "-lW", source], text=True)
+        alignment = [
+            int(line.split()[-1], 0) for line in output.splitlines() if line.lstrip().startswith("LOAD ")
+        ]
+        if not alignment or min(alignment) < 16384:
+            raise SystemExit(f"Android library needs 16 KiB LOAD segment alignment: {source}")
+    content = source.read_bytes()
+    if any(os.fsencode(path) + b"/" in content for path in (ROOT, Path.home()) if len(path.parts) > 1):
+        raise SystemExit("Local build path found in release library. Check Rust path mappings.")
+    folder.mkdir(parents=True, exist_ok=True)
+    # A running editor may still have the previous library mapped. Never truncate it in place.
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as staged:
+        staged.write(content)
+        os.fchmod(staged.fileno(), 0o644)
+    Path(staged.name).replace(folder / LIB)
+
+
 def build(args):
     images(args.offline)
     if args.images:
@@ -115,10 +151,9 @@ def build(args):
     if args.platform != "android":
         if not sys.platform.startswith("linux"):
             raise SystemExit("Build the Linux adapter on a Linux host.")
-        cargo(env, "build", "--release", "--lib", offline=args.offline)
+        cargo(release_flags(env), "build", "--release", "--lib", offline=args.offline)
         folder = OUTPUT / "linux"
-        folder.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(target_dir / "release" / LIB, folder / LIB)
+        publish_library(target_dir / "release" / LIB, folder)
         print("Linux", platform.machine(), folder / LIB, flush=True)
     if args.platform != "linux":
         directory = ndk_bin()
@@ -126,22 +161,18 @@ def build(args):
             if args.abi and abi not in args.abi:
                 continue
             compiler = str(directory / (cc + "26-clang"))
-            opts = env.copy()
+            opts = release_flags(env, "-C", "link-arg=-Wl,-z,max-page-size=16384")
             suffix = target.replace("-", "_")
             opts.update(
                 {
                     "CC_" + suffix: compiler,
                     "AR_" + suffix: str(directory / "llvm-ar"),
                     "CARGO_TARGET_" + suffix.upper() + "_LINKER": compiler,
-                    "CARGO_TARGET_"
-                    + suffix.upper()
-                    + "_RUSTFLAGS": "-C link-arg=-Wl,-z,max-page-size=16384",
                 }
             )
             cargo(opts, "build", "--release", "--lib", "--target", target, offline=args.offline)
             folder = OUTPUT / "android" / abi
-            folder.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(target_dir / target / "release" / LIB, folder / LIB)
+            publish_library(target_dir / target / "release" / LIB, folder, directory)
             print("Android", abi, folder / LIB, flush=True)
     subprocess.run(
         [sys.executable, ROOT / "scripts/firmware_notices.py", "--platform", args.platform],

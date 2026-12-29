@@ -18,6 +18,7 @@ BUNDLE = (
     "linux/bluez.py",
     "linux/window.py",
     "linux/worker.py",
+    "linux/terminal.py",
     "dist/index.html",
     "dist/icon.svg",
     "dist/studio.js",
@@ -76,14 +77,27 @@ def main():
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--diagnose", action="store_true", help="check USB access without writing")
     parser.add_argument("--ble", action="store_true", help="include Bluetooth discovery with --diagnose")
+    actions.add_argument(
+        "--inspect", type=Path, metavar="FILE", help="preview a .bin export without hardware"
+    )
+    actions.add_argument(
+        "--send-usb", type=Path, metavar="FILE", help="review a .bin export and confirm a USB write"
+    )
+    parser.add_argument("--device", metavar="/dev/hidrawN", help="select one detected badge for --send-usb")
     actions.add_argument("--install", action="store_true", help="install for the current desktop user")
     actions.add_argument("--package", action="store_true", help="create build/dotwave-linux.tar.gz")
     args = parser.parse_args()
     if args.ble and not args.diagnose:
         parser.error("--ble requires --diagnose")
+    if args.device is not None and not args.send_usb:
+        parser.error("--device requires --send-usb")
     if args.diagnose:
         diagnose(args.ble)
         return 0
+    if args.inspect or args.send_usb:
+        from terminal import review
+
+        return review(args.inspect or args.send_usb, args.send_usb is not None, args.device)
     if not all((ROOT / path).is_file() for path in BUNDLE if path.startswith("dist/")):
         sys.exit("Build the editor first. Run npm ci && npm run build from the project directory.")
     if args.install:
@@ -107,5 +121,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, RuntimeError) as error:
+    except (OSError, RuntimeError, ValueError) as error:
         sys.exit(str(error))

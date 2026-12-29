@@ -54,6 +54,17 @@ Cancellation prevents further reports. A USB report already in progress can fini
 
 If no interface appears, check the cable and try a direct USB port. Dotwave looks for a USB HID interface with unnumbered 64-byte output reports. A charging cable, a different USB protocol or a sandbox without device access can prevent detection.
 
+## Check or send a binary from a terminal
+
+Use **Send to badge → Binary** in either app to save a program. The sample pack also contains `hello.bin`, the three-message demo with the animated skyline. In a source checkout, `npm run examples` creates it in `build/`. The following commands need only Python 3.10+ and the supplied Linux files.
+
+```sh
+./dotwave --inspect build/hello.bin
+./dotwave --send-usb build/hello.bin --device /dev/hidraw1
+```
+
+Use the path from `./dotwave --diagnose`, or omit `--device` when exactly one badge is attached. **Inspect** validates the unpadded binary, displays the first 44 stored columns of each message and reports the number of USB packets without scanning for devices. **Send** also checks access, shows the USB target and waits for you to type `SEND` before replacing the entire stored program. The writer rechecks the device identity after confirmation. It does not change permissions. A successful write means Linux accepted the reports. Check the display on the badge.
+
 ## Connect over Bluetooth
 
 Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfer mode. Close other apps connected to it. Run `./dotwave --diagnose --ble` to scan for five seconds without connecting. The app searches via the first powered adapter for names including LSLED, VBLAB and LED Badge Magic, or a FOSSASIA F055 advertisement. Verify the address before sending.

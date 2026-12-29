@@ -39,7 +39,13 @@ def decode(data, limit):
 
 
 def program(data, kind):
-    raw = decode(data, MAX_PROGRAM)
+    return prepare_program(decode(data, MAX_PROGRAM), kind)
+
+
+def prepare_program(raw, kind):
+    """Validate an unpadded editor export, then apply transport-specific padding."""
+    if len(raw) > MAX_PROGRAM:
+        raise ValueError(f"Data exceeds {MAX_PROGRAM:,} bytes.")
     if len(raw) < 64 or not raw.startswith(b"wang\0") or raw[5] not in (0, 16, 32, 64):
         raise ValueError("Invalid badge header or brightness.")
     sizes = struct.unpack_from(">8H", raw, 16)

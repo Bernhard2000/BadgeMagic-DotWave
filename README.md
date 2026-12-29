@@ -71,7 +71,7 @@ Dotwave checks the encoded image with an offline decoder before enabling **Add m
 
 ## Examples, builds and tests
 
-`npm run examples` generates three files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack.
+`npm run examples` generates four files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack. On Linux, preview the three-message demo with `./dotwave --inspect build/hello.bin`. The [terminal sender](docs/linux.md#check-or-send-a-binary-from-a-terminal) can also transfer a binary exported by either app.
 
 ```sh
 npm run format:check

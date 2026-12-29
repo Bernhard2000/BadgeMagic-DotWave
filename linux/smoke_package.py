@@ -47,6 +47,18 @@ def verify(work):
     for name in ("docs/linux.md", "linux/70-dotwave.rules", "dist/NOTICES.txt", "dist/icon.svg"):
         assert (installed / name).read_bytes() == (ROOT / name).read_bytes()
 
+    # File inspection is available from the installed launcher with plain Python.
+    raw = bytearray(75)
+    raw[:6] = b"wang\0\0"
+    raw[17] = 1
+    raw[64] = 128
+    program = work / "one pixel.bin"
+    program.write_bytes(raw)
+    preview = subprocess.check_output(
+        [installed / "dotwave", "--inspect", program], cwd=work, env=env, text=True
+    )
+    assert "█·······" in preview and "2 USB reports" in preview
+
     # Copy just the test runner. Every application module must resolve out of
     # the fresh install, without the checkout or node_modules on its path.
     test = shutil.copy2(ROOT / "linux/smoke_transfer.py", work)

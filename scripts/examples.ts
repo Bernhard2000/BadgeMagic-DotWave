@@ -8,6 +8,13 @@ import { encode } from '../src/core/protocol'
 import { defaults, paginate } from '../src/core/text'
 
 await mkdir('build', { recursive: true })
+const demo = newProject(true)
+const greeting = encode(
+  demo.messages.map(message => compile(message, demo.stride).slot),
+  demo.brightness,
+  new Date(2026, 11, 29, 0, 0, 0),
+)
+await writeFile('build/hello.bin', greeting)
 const library = designs().map(({ id, name, frames, speed }) => ({ id, name, frames, speed }))
 const json = await pack(library).text()
 parseLibrary(JSON.parse(json))

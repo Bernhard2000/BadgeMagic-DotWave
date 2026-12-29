@@ -17,7 +17,7 @@ ANDROID = ROOT / "android"
 ASSETS = {"index.html", "studio.css", "studio.js", "icon.svg", "NOTICES.txt"}
 # AndroidX contributes optimized bytecode profiles outside the shared editor.
 ANDROID_PROFILES = {"assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"}
-SAMPLES = ("dotwave-clipart.art.json", "eight-little-scenes.dotwave.json", "pixel-parade.txt")
+SAMPLES = ("dotwave-clipart.art.json", "eight-little-scenes.dotwave.json", "pixel-parade.txt", "hello.bin")
 
 
 def verify_assets(apk, archive):

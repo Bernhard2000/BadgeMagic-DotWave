@@ -265,30 +265,58 @@ function source(images: Raster[], speed: number, width: number, height: number):
   return {width, height, speed, suggested, count, render}
 }
 
-export async function openArt(file: File): Promise<MediaSource> {
+async function preflight(file: File) {
   if (!file.size || file.size > maxFile) throw new Error('Choose a non-empty image up to 16 MiB.')
   const buffer = await file.arrayBuffer()
   const data = new Uint8Array(buffer)
   const id = String.fromCharCode(...data.subarray(0,6))
   if (id === 'GIF87a' || id === 'GIF89a') {
     checkGif(data)
-    const {images, speed} = decodeGif(buffer)
-    return source(images, images.length === 1 ? 7 : speed, images[0].width, images[0].height)
+    return buffer
   }
   checkStill(data)
+  return null
+}
+
+async function bitmap(file: File, scan: boolean) {
   const image = await createImageBitmap(file).catch(() => { throw new Error('This image could not be decoded.') })
   try {
     const { width, height } = image
     checkSize(width, height)
-    const ratio = height === HEIGHT ? 1 : Math.min(1, 2048/Math.max(width,height))
+    const ratio = !scan && height === HEIGHT ? 1 : Math.min(1, 2048/Math.max(width,height))
     const w = Math.max(1,Math.round(width*ratio)), h = Math.max(1,Math.round(height*ratio))
     const ctx = surface(w,h)
+    if (scan) {
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0,0,w,h)
+    }
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(image, 0, 0, w, h)
-    return source([ctx.getImageData(0,0,w,h)], 7, width, height)
+    return {image: ctx.getImageData(0,0,w,h), width, height}
   } finally {
     image.close()
   }
+}
+
+export async function openPhoto(file: File): Promise<ImageData> {
+  const gif = await preflight(file)
+  if (gif) {
+    const view = new DataView(gif)
+    checkSize(view.getUint16(6,true), view.getUint16(8,true))
+  }
+  // createImageBitmap reads the first frame. A white backdrop keeps dark QR
+  // modules visible when their original margins were transparent.
+  return (await bitmap(file, true)).image
+}
+
+export async function openArt(file: File): Promise<MediaSource> {
+  const gif = await preflight(file)
+  if (gif) {
+    const {images, speed} = decodeGif(gif)
+    return source(images, images.length === 1 ? 7 : speed, images[0].width, images[0].height)
+  }
+  const {image, width, height} = await bitmap(file, false)
+  return source([image], 7, width, height)
 }
 
 export function exportArt(frames: Pixels[], format: Format, speed: number): Blob {

@@ -15,7 +15,7 @@ cd android
 
 The APK is at `android/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. Rebuild the editor before rebuilding the APK whenever the shared source changes. The Gradle wrapper downloads its dependencies on the first build. The installed app has no Internet permission.
 
-For a separate smoke test, run `./gradlew :app:connectedDebugAndroidTest` from `android/` with a disposable emulator connected. This installs the app and test APK and exercises the packaged WebView and native bridge. The unit tests cover payload bounds, packet order, cancellation, PIN formatting, live frames, and Bluetooth acknowledgements and disconnects. Neither suite writes to a badge.
+For the Android integration tests, run `./gradlew :app:connectedDebugAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker. The unit tests cover payload bounds, packet order, cancellation, PIN formatting, live frames, and Bluetooth acknowledgements and disconnects. Neither suite writes to a badge.
 
 ## Connect a badge
 

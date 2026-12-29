@@ -7,6 +7,7 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
+  Cpu,
   Download,
   FilePlus2,
   FolderOpen,
@@ -38,6 +39,7 @@ import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
 import { Projects } from './ui/Projects'
+import { Firmware } from './ui/Firmware'
 import { Guide } from './ui/Guide'
 import { Codes } from './ui/Codes'
 import { Library } from './ui/Library'
@@ -79,7 +81,7 @@ function Studio() {
   const [brush, setBrush] = useState<Brush>(defaultBrush)
   const [onion, setOnion] = useState(false)
   const [dialog, setDialog] = useState<
-    'art' | 'qr' | 'reader' | 'send' | 'device' | 'export' | 'live' | 'projects' | 'help' | null
+    'art' | 'qr' | 'reader' | 'send' | 'device' | 'export' | 'live' | 'projects' | 'help' | 'firmware' | null
   >(null)
   const close = () => setDialog(null)
   const color = colors[hue]
@@ -308,6 +310,7 @@ function Studio() {
             { text: 'Export artwork', icon: ImageDown, run: exportClip, shortcut: 'Ctrl E' },
             null,
             { text: 'Load demo', icon: Layers3, run: () => reset(true) },
+            { text: 'Badge firmware', icon: Cpu, run: () => setDialog('firmware') },
             { text: 'Guide & shortcuts', icon: HelpCircle, run: () => setDialog('help'), shortcut: '?' },
           ]}
         >
@@ -431,9 +434,18 @@ function Studio() {
           b={badges}
           ed={ed}
           send={dialog === 'send'}
+          firmware={() => setDialog('firmware')}
           color={color}
           close={close}
           notify={notify}
+        />
+      )}
+      {dialog === 'firmware' && (
+        <Firmware
+          close={() => {
+            close()
+            if (badges.kind === 'usb' && badges.info?.platform !== 'web') void badges.scan('usb')
+          }}
         />
       )}
       {dialog === 'reader' && (

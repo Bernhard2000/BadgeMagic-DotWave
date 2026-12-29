@@ -1,0 +1,391 @@
+dialog.firmware {
+  width: min(568px, calc(100vw - 28px));
+}
+.firmware section:focus {
+  outline: none;
+}
+.firmware section,
+.fw-identities {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.firmware h3 {
+  font-size: 18px;
+  line-height: 1.25;
+  font-weight: 690;
+  letter-spacing: -0.4px;
+  margin: 0;
+}
+.firmware p {
+  margin: 0;
+  line-height: 1.48;
+  font-size: 13px;
+}
+.firmware small {
+  display: block;
+}
+.firmware b {
+  font-weight: 655;
+}
+.fw-caption {
+  font: 500 11px var(--mono);
+  letter-spacing: 1px;
+  color: var(--lime);
+  text-transform: uppercase;
+}
+.fw-row,
+.fw-badge,
+.fw-release,
+.fw-check,
+.fw-confirm,
+.fw-caution,
+.fw-file,
+.fw-choices,
+.fw-probe summary,
+.fw-meter b {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fw-row,
+.fw-confirm,
+.fw-meter b {
+  justify-content: space-between;
+}
+.fw-row h3 {
+  font-size: 15px;
+}
+.fw-badge,
+.fw-release,
+.fw-file,
+.fw-report,
+.fw-caution,
+.fw-error {
+  border-radius: 12px;
+  padding: 15px;
+  background: var(--input);
+  overflow-wrap: anywhere;
+}
+.fw-identities:empty {
+  display: none;
+}
+.fw-badge {
+  border: 1px solid var(--line);
+  gap: 14px;
+}
+.fw-badge b {
+  font-size: 15px;
+}
+.fw-badge p,
+.fw-badge button,
+.fw-report p,
+.fw-caution p,
+.fw-center p {
+  margin-top: 5px;
+}
+.fw-badge small {
+  font: 500 11px var(--mono);
+  margin-top: 3px;
+}
+.fw-indicator {
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  background: #c1f86a12;
+  color: var(--lime);
+}
+.fw-indicator.muted {
+  color: var(--muted);
+  background: #292a2f;
+}
+.firmware .fw-explain,
+.fw-instructions p,
+.fw-help p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.fw-release {
+  gap: 20px;
+  border: 1px solid #404636;
+  background: linear-gradient(115deg, #22271f, #20211f);
+}
+.fw-release h3 {
+  margin: 5px 0;
+}
+.fw-display {
+  width: 37%;
+  background: #090b0c;
+  flex-shrink: 0;
+  padding: 10px 9px;
+  border-radius: 10px;
+  border: 1px solid #44473e;
+  box-shadow:
+    0 6px 12px #0005,
+    inset 0 0 0 3px #191b18;
+}
+.fw-display .matrix {
+  width: 100%;
+  display: block;
+}
+.fw-probe {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.fw-probe summary,
+.fw-help summary,
+.fw-file summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 610;
+}
+.fw-probe summary {
+  min-height: 32px;
+  gap: 8px;
+}
+.fw-probe summary::-webkit-details-marker {
+  display: none;
+}
+.fw-probe summary svg:first-child {
+  color: var(--lime);
+}
+.fw-probe summary svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.fw-probe[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.fw-probe[open] > :not(summary),
+.fw-help[open] > :not(summary),
+.fw-instructions p + p {
+  margin-top: 10px;
+}
+.fw-instructions b {
+  color: #d5d8df;
+}
+.fw-instructions {
+  border-left: 2px solid #43474a;
+  padding-left: 13px;
+}
+.fw-help summary {
+  color: #d9dce6;
+  padding: 5px 0;
+}
+.firmware fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.firmware legend {
+  font-size: 13px;
+  font-weight: 625;
+  margin: 0 0 7px;
+  padding: 0;
+}
+.fw-choices {
+  gap: 8px;
+}
+.fw-choices .button {
+  background: var(--input);
+  border: 1px solid var(--line);
+  flex: 1;
+  min-width: 0;
+  min-height: 43px;
+  gap: 4px;
+  padding: 10px 4px;
+  flex-direction: column;
+  font-size: 13px;
+}
+.fw-choices .button[aria-pressed='true'] {
+  background: #c1f86a0c;
+  border-color: #94b963;
+  color: var(--lime);
+}
+.fw-port {
+  display: block;
+  width: 29px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 9px;
+  position: relative;
+  margin: 3px 0;
+}
+.fw-port.micro {
+  border-radius: 3px 3px 6px 6px;
+  width: 24px;
+}
+.fw-port:before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  background: currentColor;
+}
+.fw-file,
+.fw-caution {
+  align-items: flex-start;
+  font-size: 13px;
+  padding: 13px;
+}
+.fw-file svg,
+.fw-center > svg {
+  color: var(--lime);
+}
+.fw-file summary {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.firmware code {
+  font: 500 12px/1.5 var(--mono);
+  display: block;
+  user-select: all;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.fw-check,
+.fw-confirm {
+  font-size: 13px;
+  cursor: pointer;
+  min-height: 36px;
+}
+.fw-check input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+}
+.fw-confirm .field {
+  width: 106px;
+  min-width: 0;
+  font: 500 15px var(--mono);
+  letter-spacing: 2px;
+  text-align: center;
+}
+.fw-caution {
+  color: #ffb171;
+  background: #ffb1710d;
+  border: 1px solid #604732;
+}
+.fw-caution p {
+  color: #ebcdb3;
+}
+.fw-error {
+  background: #4b242651;
+}
+.fw-error p {
+  color: #ffada4;
+}
+.fw-error p + p {
+  margin-top: 8px;
+}
+.fw-center {
+  padding: 16px 6px 26px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.fw-center > svg {
+  margin: 0 auto 15px;
+}
+.fw-center p {
+  margin-top: 12px;
+}
+.fw-meter {
+  display: grid;
+  gap: 10px;
+  padding-top: 20px;
+}
+.fw-meter span {
+  color: var(--lime);
+  font: 500 13px var(--mono);
+}
+.fw-meter progress {
+  width: 100%;
+  height: 8px;
+}
+.firmware footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  z-index: 2;
+}
+@media (max-width: 520px) {
+  dialog.firmware {
+    width: calc(100vw - 14px);
+  }
+  .fw-release {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    position: relative;
+  }
+  .fw-release .fw-display {
+    position: absolute;
+    width: 37%;
+    right: 12px;
+    top: 12px;
+    padding: 6px;
+    max-width: 144px;
+  }
+  .fw-release p {
+    margin-top: 12px;
+  }
+  .fw-release h3 {
+    font-size: 16px;
+  }
+  .fw-badge {
+    align-items: flex-start;
+    padding: 12px;
+    gap: 10px;
+  }
+  .fw-indicator {
+    width: 35px;
+    height: 35px;
+  }
+  .fw-indicator svg {
+    width: 18px;
+  }
+  .firmware .button {
+    min-height: 42px;
+  }
+  .firmware footer .button {
+    font-size: 13px;
+    gap: 6px;
+    padding: 0 10px;
+  }
+}
+@media (max-width: 365px) {
+  .fw-release .fw-display {
+    width: 32%;
+    top: 16px;
+  }
+  .fw-choices .button {
+    font-size: 12px;
+  }
+  .firmware footer .button {
+    padding: 0 7px;
+  }
+}
+.fw-radio {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fw-probe [role='status'] b {
+  color: var(--lime);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fw-probe [role='status']:empty {
+  display: none;
+}

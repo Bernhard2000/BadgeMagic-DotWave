@@ -68,6 +68,24 @@ export function Guide({ close }: { close: () => void }) {
           </p>
         </details>
         <details>
+          <summary>Check firmware or install an update</summary>
+          <p>
+            Open <b>Connect badge → Firmware</b> to check USB details or read the Bluetooth firmware version.
+            Stock badges may report no version. Check the original build marker before installing anything if
+            the unit still has its factory settings.
+          </p>
+          <p>
+            The optional USB installer contains seven FOSSASIA v0.2 variants for CH582M badges. Check the 44 ×
+            11 display, chip marking, board generation and buttons yourself. A stock USB product name cannot
+            confirm compatibility. The wrong image can permanently disable the badge.
+          </p>
+          <p>
+            Prepare the selection first. Enter the USB bootloader, scan USB, and confirm the exact image in
+            the native prompt. Keep the app open and the cable connected through verification. To check the
+            running version after restart, use <b>Check version</b>.
+          </p>
+        </details>
+        <details>
           <summary>Read a long text or run a live display</summary>
           <p>
             <b>Long text</b> opens a UTF-8 file or pasted text. In Preview or Live BLE, drag the timeline to

@@ -4,6 +4,7 @@ import {
   Check,
   ChevronsLeftRight,
   Copy,
+  Cpu,
   Download,
   RefreshCw,
   Send,
@@ -220,6 +221,7 @@ export function DeviceDialog({
   ed,
   b,
   send,
+  firmware,
   close,
   notify,
   color,
@@ -227,6 +229,7 @@ export function DeviceDialog({
   ed: Editor
   b: Badges
   send: boolean
+  firmware: () => void
   close: () => void
   notify: Notify
   color: string
@@ -394,6 +397,11 @@ export function DeviceDialog({
         </div>
       )}
       <footer>
+        {!send && (
+          <Button icon={Cpu} className="outline" onClick={firmware} disabled={b.busy}>
+            Firmware
+          </Button>
+        )}
         {send && !success && !writing && (
           <Button
             icon={Download}

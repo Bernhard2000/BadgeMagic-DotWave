@@ -1,10 +1,11 @@
+import type { FirmwareStatus, Image, Probe, Progress, Receipt } from './firmware'
 export type Kind = 'usb' | 'ble'
 export type Device = { id: string; name: string; detail: string; writable: boolean }
 export type Target = { kind: Kind; deviceId: string; pin?: string }
 export type HostInfo = { platform: 'linux' | 'android' | 'web'; version: string }
 type Bridge = { postMessage: (json: string) => void }
 type Channel = { objects: { Dotwave: Bridge } }
-type Reply = { id: string; error?: string; progress?: number; result?: unknown }
+type Reply = { id: string; error?: string; progress?: number; stage?: string; result?: unknown }
 declare global {
   interface Window {
     qt?: { webChannelTransport: unknown }
@@ -51,7 +52,7 @@ function bridge() {
 }
 
 type Request = { op: string; [key: string]: unknown }
-async function request<T>(params: Request, signal?: AbortSignal, progress?: (p: number) => void): Promise<T> {
+async function request<T>(params: Request, signal?: AbortSignal, progress?: Progress): Promise<T> {
   const host = await bridge()
   if (!host) throw new Error('Open the Dotwave Linux or Android app to use a badge.')
   if (signal?.aborted) throw abortError()
@@ -67,7 +68,9 @@ async function request<T>(params: Request, signal?: AbortSignal, progress?: (p: 
       clearTimeout(timer)
     }
     const timer =
-      params.op === 'save'
+      // Only the native worker knows when USB is released. Never unlock the
+      // installer on a renderer timer while the device is being programmed.
+      params.op === 'save' || params.op === 'firmwareFlash'
         ? undefined
         : setTimeout(
             () => {
@@ -79,7 +82,7 @@ async function request<T>(params: Request, signal?: AbortSignal, progress?: (p: 
           )
     signal?.addEventListener('abort', cancel, { once: true })
     waiting.set(id, response => {
-      if (response.progress !== undefined) return progress?.(response.progress)
+      if (response.progress !== undefined) return progress?.(response.progress, response.stage)
       finish()
       if (signal?.aborted) reject(abortError())
       else if (response.error) reject(new Error(response.error))
@@ -112,6 +115,13 @@ export const host = {
   async info(): Promise<HostInfo> {
     return (await bridge()) ? request({ op: 'info' }) : { platform: 'web', version: '1.0.0' }
   },
+  firmwareStatus: (requestAccess = false) =>
+    request<FirmwareStatus>({ op: 'firmwareStatus', ...(requestAccess ? { requestAccess: true } : {}) }),
+  firmwareBle: (deviceId: string) => request<{ version: string }>({ op: 'firmwareBle', deviceId }),
+  probe: (deviceId: string, progress: Progress) =>
+    request<Probe>({ op: 'firmwareProbe', deviceId }, undefined, progress),
+  install: (deviceId: string, { variant, sha256 }: Image, confirm: string, progress: Progress) =>
+    request<Receipt>({ op: 'firmwareFlash', deviceId, variant, sha256, confirm }, undefined, progress),
   scan: (kind: Kind) => request<Device[]>({ op: 'scan', kind }),
   write: (target: Target, bytes: Uint8Array, signal: AbortSignal, progress: (p: number) => void) =>
     request<{ bytes: number }>({ op: 'write', ...target, data: bytes64(bytes) }, signal, progress),

@@ -1,0 +1,241 @@
+import { type Page } from '@playwright/test'
+import { button, calls, clicks, expect, open, test } from './editor'
+import { release, selectImage, type FirmwareStatus } from '../../src/core/firmware'
+
+declare global {
+  interface Window {
+    testUsb: FirmwareStatus
+  }
+}
+
+const loader = { id: 'isp-attached', name: 'WCH bootloader', detail: '4348:55e0', writable: true }
+const boot: FirmwareStatus = { available: true, badges: [], loaders: [loader] }
+const normal: FirmwareStatus = {
+  available: true,
+  badges: [{ name: 'wch.cn CH583', detail: '0416:5020', family: 'stock' }],
+  loaders: [],
+}
+
+async function setup(p: Page, initial = normal) {
+  await p.addInitScript(status => {
+    window.testUsb = status
+    window.testCalls = []
+    window.Dotwave = {
+      postMessage(json) {
+        const msg = JSON.parse(json)
+        window.testCalls.push(msg)
+        const { id, op } = msg
+        const send = (result: unknown) => window.dotwaveReceive!({ id, result })
+        setTimeout(() => {
+          switch (op) {
+            case 'info':
+              return send({ platform: 'linux', version: '1.0' })
+            case 'scan':
+              return send(
+                msg.kind === 'usb'
+                  ? []
+                  : [{ id: 'wireless', name: 'LED Badge Magic', detail: 'Test radio', writable: true }],
+              )
+            case 'firmwareStatus':
+              return send(window.testUsb)
+            case 'firmwareBle':
+              return send({ version: 'v0.2-0-g8e11ff4' })
+            case 'firmwareProbe':
+              return send({ chip: 'CH582', bootloader: '02.40', marker: 'B' })
+            case 'firmwareFlash':
+              return window.dotwaveReceive!({ id, progress: 0.63, stage: 'Verifying firmware' })
+            default:
+              return window.dotwaveReceive!({ id, error: 'Unexpected operation' })
+          }
+        }, 10)
+      },
+    }
+  }, initial)
+  await open(p)
+  await clicks(p, 'Connect badge')
+  await clicks(p, 'Firmware')
+  await expect(p.getByRole('dialog', { name: 'Badge firmware' })).toBeVisible()
+  await expect(button(p, 'Scan USB')).toBeEnabled()
+}
+
+async function choose(p: Page) {
+  await clicks(p, 'Prepare install')
+  await expect(button(p, 'Review')).toBeDisabled()
+  await p.getByRole('button', { name: /USB-C.*Gen 2/ }).click()
+  await clicks(p, '2 buttons')
+  await expect(p.getByRole('checkbox')).toBeDisabled()
+  await clicks(p, 'KEY2 at top')
+  await expect(p.getByText('badgemagic-v0.2-usb-c-gen2-2key-key2-top.bin')).toBeVisible()
+  await p.getByRole('checkbox').check()
+  await clicks(p, 'Standard')
+  await expect(p.getByRole('checkbox')).not.toBeChecked()
+  await p.getByRole('checkbox').check()
+  await clicks(p, 'Review')
+}
+
+async function ready(p: Page) {
+  await choose(p)
+  await expect(button(p, 'Install')).toBeDisabled()
+  await expect(p.getByLabel('Type FLASH to confirm')).toBeDisabled()
+  await p.getByRole('checkbox').check()
+  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
+  await expect(button(p, 'Install')).toBeDisabled()
+  await clicks(p, 'Scan USB')
+  await expect(button(p, 'Install')).toBeEnabled()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
+}
+
+test('firmware status is read only, hides the chip UID, and separates wired and wireless version checks', async ({
+  editor: p,
+}) => {
+  await setup(p)
+  await expect(p.getByText('Likely stock firmware', { exact: false })).toBeVisible()
+  expect(await calls(p, 'firmwareStatus')).toHaveLength(1)
+  await p.getByText('Check the original build').click()
+  await expect(button(p, 'Read build marker')).toBeDisabled()
+  await p.getByText('Read a Bluetooth version').click()
+  await clicks(p, 'Scan Bluetooth')
+  await clicks(p, 'Read version')
+  await expect(p.getByText('Firmware revision · v0.2-0-g8e11ff4')).toBeVisible()
+  expect(await calls(p, 'firmwareBle')).toMatchObject([{ deviceId: 'wireless' }])
+  await p.evaluate(status => (window.testUsb = status), boot)
+  await clicks(p, 'Scan USB')
+  await clicks(p, 'Read build marker')
+  await expect(p.getByText(/Settings resemble stock build B/)).toBeVisible()
+  await expect(p.getByText('CH582 · Bootloader 02.40')).toBeVisible()
+  expect(await calls(p, 'firmwareProbe')).toMatchObject([{ deviceId: loader.id }])
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
+  expect(await calls(p, 'write')).toHaveLength(0)
+})
+
+test('normal Android USB status only requests permission on explicit action and handles an absent installer', async ({
+  editor: p,
+}) => {
+  const status: FirmwareStatus = {
+    available: false,
+    reason: 'Installer is missing',
+    loaders: [],
+    badges: [{ ...normal.badges[0], canRequestAccess: true }],
+  }
+  await setup(p, status)
+  await expect(button(p, 'Prepare install')).toBeDisabled()
+  await expect(p.getByText('Installer is missing')).toBeVisible()
+  expect((await calls(p, 'firmwareStatus'))[0]).not.toHaveProperty('requestAccess')
+  await p.evaluate(() => {
+    window.testUsb.badges = [
+      { name: 'LED Badge Magic', detail: '0416:5020', family: 'open', version: 'v0.2-0-g8' },
+    ]
+  })
+  await clicks(p, 'Read USB version')
+  await expect(p.getByText('FOSSASIA firmware · v0.2-0-g8')).toBeVisible()
+  expect((await calls(p, 'firmwareStatus'))[1]).toHaveProperty('requestAccess', true)
+})
+
+test('only an exact image and a fresh scan can start an install, with no exit or retries in flight', async ({
+  editor: p,
+}) => {
+  await setup(p, boot)
+  await ready(p)
+  await p.getByLabel('Type FLASH to confirm').fill('FlasH')
+  await expect(button(p, 'Install')).toBeDisabled()
+  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
+  await clicks(p, 'Install')
+  await expect(p.getByText(/Verifying firmware/)).toBeVisible()
+  await expect(p.getByRole('progressbar')).toHaveAttribute('value', '0.63')
+  await expect(button(p, 'Close')).toBeDisabled()
+  await p.keyboard.press('Escape')
+  expect(await p.evaluate(() => window.dotwaveBack!())).toBe(true)
+  await expect(p.getByRole('dialog')).toBeVisible()
+  const image = selectImage('usb-c-gen2', '2', 'standard')!
+  const req = await calls(p, 'firmwareFlash')
+  expect(req).toHaveLength(1)
+  const { id } = req[0]
+  expect(req[0]).toEqual({
+    id,
+    op: 'firmwareFlash',
+    confirm: 'FLASH',
+    deviceId: loader.id,
+    variant: image.variant,
+    sha256: image.sha256,
+  })
+  await p.evaluate(
+    ({ id, image }) =>
+      window.dotwaveReceive!({
+        id,
+        result: {
+          ...image,
+          verified: true,
+          chip: 'CH582',
+          version: 'v0.2',
+          bootloader: '02.40',
+          rebooted: false,
+        },
+      }),
+    { id, image },
+  )
+  await expect(p.getByText('Firmware verified')).toBeVisible()
+  await expect(p.getByText(/restart was not confirmed/)).toBeVisible()
+  await clicks(p, 'Check version')
+  await expect(button(p, 'Scan USB')).toBeEnabled()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(1)
+  expect(await calls(p, 'cancel')).toHaveLength(0)
+})
+
+test('multiple, inaccessible and absent loaders all fail closed at phone width', async ({ editor: p }) => {
+  await p.setViewportSize({ width: 320, height: 620 })
+  await setup(p, normal)
+  const fits = async () =>
+    expect(await p.locator('dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  await fits()
+  await choose(p)
+  await p.getByRole('checkbox').check()
+  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
+  for (const loaders of [
+    [],
+    [loader, { ...loader, id: 'other' }],
+    [{ ...loader, writable: false, accessCommand: 'guarded-' + 'a'.repeat(268) }],
+  ]) {
+    await p.evaluate(loaders => (window.testUsb.loaders = loaders), loaders)
+    await clicks(p, 'Scan USB')
+    await expect(p.locator('.fw-connect')).toContainText(
+      /No bootloader found|Multiple bootloaders|Bootloader access needed/,
+    )
+    await expect(button(p, 'Install')).toBeDisabled()
+    await fits()
+  }
+  await clicks(p, 'Back to board')
+  await expect(p.getByRole('checkbox')).not.toBeChecked()
+  await fits()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
+})
+
+test('a verification mismatch leaves installation locked until fresh confirmation and scan', async ({
+  editor: p,
+}) => {
+  await setup(p, boot)
+  await ready(p)
+  await clicks(p, 'Install')
+  const [{ id }] = await calls(p, 'firmwareFlash')
+  await p.evaluate(
+    ({ id, wrong }) =>
+      window.dotwaveReceive!({
+        id,
+        result: {
+          ...wrong,
+          chip: 'CH582',
+          verified: true,
+          rebooted: true,
+          version: 'v0.2',
+          bootloader: '02.40',
+        },
+      }),
+    { id, wrong: release.images[0] },
+  )
+  await expect(p.getByRole('alert')).toContainText('Could not confirm verification')
+  await expect(button(p, 'Install')).toBeDisabled()
+  await expect(p.getByRole('checkbox')).not.toBeChecked()
+  await expect(p.getByLabel('Type FLASH to confirm')).toHaveValue('')
+  await clicks(p, 'Scan USB')
+  await expect(button(p, 'Install')).toBeDisabled()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(1)
+})

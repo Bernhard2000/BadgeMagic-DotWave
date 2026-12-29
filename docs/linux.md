@@ -49,6 +49,8 @@ sudo setfacl -m "u:$(id -un):-w-" /dev/hidraw1
 
 Keep the editor running as your usual user. Scan again in the editor and select the badge. A transfer replaces the badge's stored program. Leave it connected until the transfer finishes. If you interrupt a transfer, resend the full program. USB success reports that Linux accepted all [hidraw reports](https://docs.kernel.org/hid/hidraw.html). Check the display to confirm playback.
 
+Cancellation prevents further reports. A USB report already in progress can finish before Linux returns control to the app. Dotwave checks the 30-second USB and 150-second Bluetooth transfer deadlines before and after each packet.
+
 If no interface appears, check the cable and try a direct USB port. Dotwave looks for a USB HID interface with unnumbered 64-byte output reports. A charging cable, a different USB protocol or a sandbox without device access can prevent detection.
 
 ## Connect over Bluetooth
@@ -68,6 +70,7 @@ python3 -m unittest discover -s linux -v
 python3 linux/smoke.py
 python3 linux/smoke.py --editor dist
 python3 linux/smoke_transfer.py
+python3 linux/smoke_package.py
 ./dotwave --package
 ```
 
@@ -76,3 +79,5 @@ The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine an
 For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It exercises Gio's live command and notification handling against a test service on a private D-Bus daemon. No badge or adapter is required.
 
 The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.
+
+The package check builds a separate archive in a temporary directory, extracts it, installs it under a temporary desktop profile and repeats the transfer check using the installed Python modules and web assets. If `desktop-file-validate` is available, the test also checks the menu entry.

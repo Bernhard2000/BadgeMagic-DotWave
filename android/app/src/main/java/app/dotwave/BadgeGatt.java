@@ -40,25 +40,25 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         if (result != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
             events.disconnected(result);
         } else if (state == BluetoothProfile.STATE_CONNECTED) {
-            events.response(Event.CONNECT, result, 0);
+            events.response(Event.CONNECT, result);
         }
     }
 
     @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
-        events.response(Event.SERVICES, result, 0);
+        events.response(Event.SERVICES, result);
     }
 
     @Override public void onMtuChanged(BluetoothGatt g, int mtu, int result) {
-        events.response(Event.MTU, result, mtu);
+        events.mtuChanged(result, mtu);
     }
 
     @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor desc, int result) {
-        if (CCC.equals(desc.getUuid())) events.response(Event.SUBSCRIBE, result, 0);
+        if (CCC.equals(desc.getUuid())) events.response(Event.SUBSCRIBE, result);
     }
 
     @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
         if (DATA.equals(c.getUuid()) || CONTROL.equals(c.getUuid())) {
-            events.response(Event.WRITE, result, 0);
+            events.response(Event.WRITE, result);
         }
     }
 
@@ -144,9 +144,7 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     void start() throws IOException, InterruptedException {
         status = require(LIVE, STATUS, PROPERTY_NOTIFY);
         control = require(LIVE, CONTROL, PROPERTY_WRITE);
-        if (events.await(Event.MTU, gatt.requestMtu(185), 5) < 92) {
-            throw new IOException("Bluetooth MTU too small for 89-byte live frames.");
-        }
+        events.requireLiveMtu(() -> gatt.requestMtu(185));
         notifications(true);
         streaming = true;
         command(new byte[]{2, 0});

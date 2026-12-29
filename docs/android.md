@@ -26,3 +26,9 @@ For a separate smoke test, run `./gradlew :app:connectedDebugAndroidTest` from `
 - **Live display** — This requires F055, F056 status notifications, F057 writes and an ATT MTU of at least 92. Each command waits for its acknowledgement. Dotwave attempts to leave live mode on stop, when the activity leaves the screen, or after 15 seconds without a frame. An unsupported badge returns an error. Live mode never writes a replacement program.
 
 See the [FOSSASIA BLE protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md) and [Dotwave host contract](bridge.md) for packet details. Dotwave has no firmware update path.
+
+## Transport notes
+
+The USB writer follows the raw endpoint path in [FOSSASIA's uploader](https://github.com/fossasia/led-name-badge-ls32/blob/master/lednamebadge.py#L877-L898). It waits 100 ms before each 64-byte report and sends no extra HIDAPI report ID. Android requires asynchronous [UsbRequest](https://developer.android.com/reference/android/hardware/usb/UsbRequest) operations for interrupt endpoints. Dotwave waits for completion and checks the byte count before advancing.
+
+The Bluetooth writer distinguishes [service and write callbacks from MTU changes](https://developer.android.com/reference/android/bluetooth/BluetoothGattCallback#onMtuChanged(android.bluetooth.BluetoothGatt,int,int)). An MTU update can arrive during connection setup. Live display reuses a sufficiently large negotiated MTU or [requests an increase](https://developer.android.com/reference/android/bluetooth/BluetoothGatt#requestMtu(int)) before sending a frame. A successful GATT write still needs a separate F056 success notification for each live command.

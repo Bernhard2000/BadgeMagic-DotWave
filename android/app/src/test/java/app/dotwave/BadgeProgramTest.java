@@ -90,6 +90,22 @@ public class BadgeProgramTest {
         assertArrayEquals(Arrays.copyOfRange(payload, 64, 128), reports.get(1));
     }
 
+    @Test public void refusesShortOrOversizedReportsBeforeSending() {
+        for (boolean ble : new boolean[]{true, false}) {
+            for (int length : new int[]{0, 15, 63, 8256}) {
+                assertThrows(IllegalArgumentException.class,
+                        () -> BadgeProgram.transfer(new byte[length], ble, bytes -> fail(), p -> fail()));
+            }
+        }
+    }
+
+    @Test public void cancellationWhileUsbSettlesDoesNotQueueTheNextReport() {
+        List<Double> progress = new ArrayList<>();
+        assertThrows(InterruptedException.class, () -> BadgeProgram.transfer(new byte[128], false,
+                packet -> Thread.currentThread().interrupt(), progress::add));
+        assertEquals(List.of(0d, 0.5d), progress);
+    }
+
     @Test public void failureAndCancellationHaltTransfer() {
         List<Double> progress = new ArrayList<>();
         assertThrows(IOException.class, () -> BadgeProgram.transfer(new byte[128], false,

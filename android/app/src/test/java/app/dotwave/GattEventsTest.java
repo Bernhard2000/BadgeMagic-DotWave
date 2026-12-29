@@ -15,7 +15,7 @@ public class GattEventsTest {
             events.command(enter, data -> {
                 assertArrayEquals(enter, data);
                 if (early) events.notification(new byte[]{0});
-                events.response(WRITE, 0, 0);
+                events.response(WRITE, 0);
                 events.await(WRITE, true, 0);
                 if (!early) events.notification(new byte[]{0});
             });
@@ -38,14 +38,40 @@ public class GattEventsTest {
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
     }
 
-    @Test public void validatesInitiationEventTypeTimeoutStatusAndMtu() throws Exception {
+    @Test public void validatesInitiationEventTypeTimeoutAndStatus() throws Exception {
         assertThrows(IOException.class, () -> events.await(WRITE, false, 0));
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
-        events.response(SERVICES, 0, 0);
+        events.response(SERVICES, 0);
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
-        events.response(WRITE, 14, 0);
+        events.response(WRITE, 14);
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
-        events.response(MTU, 0, 185);
-        assertEquals(185, events.await(MTU, true, 0));
+    }
+
+    @Test public void unsolicitedMtuDoesNotConsumeAnotherResponseOrTriggerRenegotiation() throws Exception {
+        events.mtuChanged(0, 517);
+        events.response(SERVICES, 0);
+        events.await(SERVICES, true, 0);
+        events.requireLiveMtu(() -> { throw new AssertionError("MTU already negotiated"); });
+        events.mtuChanged(1, 23);
+        events.response(WRITE, 0);
+        events.await(WRITE, true, 0);
+    }
+
+    @Test public void checksAttHeaderFitsAndHandlesMtuFailureAndDisconnect() throws Exception {
+        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> false));
+        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> {
+            events.mtuChanged(0, 91);
+            return true;
+        }));
+        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> {
+            events.mtuChanged(1, 517);
+            return true;
+        }));
+        events.requireLiveMtu(() -> {
+            events.mtuChanged(0, 92);
+            return true;
+        });
+        events.disconnected(19);
+        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> true));
     }
 }

@@ -73,11 +73,15 @@ final class BadgeProgram {
     static int transfer(byte[] padded, boolean ble, Send send, DoubleConsumer progress)
             throws IOException, InterruptedException {
         int size = ble ? 16 : 64;
+        if (padded.length == 0 || padded.length > CAPACITY || padded.length % size != 0) {
+            throw new IllegalArgumentException("Expected a complete set of badge packets.");
+        }
         long start = System.nanoTime();
         long limit = (ble ? 150L : 30L) * 1_000_000_000;
         progress.accept(0);
         for (int offset = 0; offset < padded.length; offset += size) {
-            if (ble && offset > 0) Thread.sleep(120);
+            // Raw USB OUT follows the libusb uploader's 100 ms settling interval.
+            if (!ble || offset > 0) Thread.sleep(ble ? 120 : 100);
             if (Thread.interrupted()) throw new InterruptedException();
             if (System.nanoTime() - start > limit) throw new IOException("Badge transfer timed out.");
             send.packet(Arrays.copyOfRange(padded, offset, offset + size));

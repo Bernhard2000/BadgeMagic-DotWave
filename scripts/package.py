@@ -66,6 +66,14 @@ def verify_assets(apk, archive):
         print("Verified both offline editors, their notices and all five native USB installers.")
 
 
+def add_sample(archive, path, name):
+    # ZipInfo's fixed timestamp keeps regenerated samples independent of local time.
+    entry = zipfile.ZipInfo(name)
+    entry.compress_type = zipfile.ZIP_DEFLATED
+    entry.external_attr = 0o100644 << 16
+    archive.writestr(entry, path.read_bytes())
+
+
 def art_archive():
     folder = BUILD / "dotwave-clipart"
     archive = BUILD / "dotwave-clipart.zip"
@@ -75,7 +83,7 @@ def art_archive():
             path = folder / name
             if not path.resolve().is_relative_to(folder.resolve()) or path.is_symlink():
                 raise SystemExit("Unexpected catalogue path.")
-            output.write(path, "dotwave-clipart/" + name)
+            add_sample(output, path, "dotwave-clipart/" + name)
     with zipfile.ZipFile(archive) as check:
         if check.testzip() is not None or len(files) != len(set(check.namelist())):
             raise SystemExit("Clipart archive verification failed.")
@@ -133,7 +141,7 @@ def package():
     examples = BUILD / "dotwave-samples.zip"
     with zipfile.ZipFile(examples, "w", compression=zipfile.ZIP_DEFLATED) as samples:
         for name in SAMPLES:
-            samples.write(BUILD / name, name)
+            add_sample(samples, BUILD / name, name)
     files = [archive, phone, examples, art_archive(), *(BUILD / name for name in SAMPLES)]
     with (BUILD / "SHA256SUMS").open("w") as checksums:
         for path in files:

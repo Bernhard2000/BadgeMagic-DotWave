@@ -35,6 +35,8 @@ def verify(work):
     subprocess.run([source / "dotwave", "--package"], cwd=work, check=True)
     with tarfile.open(package) as archive:
         for member in archive:
+            assert not member.uname and not member.gname
+            assert member.mtime == member.uid == member.gid == 0
             path = Path(member.name)
             if (
                 not member.isfile()

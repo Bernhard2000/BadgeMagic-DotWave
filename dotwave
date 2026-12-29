@@ -2,10 +2,12 @@
 """Launch or install the offline Linux editor, or check badge access."""
 
 import argparse
+import gzip
 import os
 import shutil
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -71,7 +73,12 @@ def install():
         path = target / name
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.resolve() != (ROOT / name).resolve():
-            shutil.copy2(ROOT / name, path)
+            # Replacing a mapped shared library in place can crash an older
+            # running editor. Publish each file atomically on the same filesystem.
+            with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+                source = Path(stage) / path.name
+                shutil.copy2(ROOT / name, source)
+                source.replace(path)
     if INSTALLER not in BUNDLE and target.resolve() != ROOT:
         # Never leave an older installer active in an editor-only update.
         (target / INSTALLER).unlink(missing_ok=True)
@@ -128,9 +135,21 @@ def main():
     if args.package:
         archive = ROOT / "build/dotwave-linux.tar.gz"
         archive.parent.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive, "w:gz") as tar:
+        # Do not publish the build account, file timestamps or absolute paths.
+        with (
+            archive.open("wb") as file,
+            gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as compressed,
+            tarfile.open(fileobj=compressed, mode="w") as tar,
+        ):
             for name in BUNDLE:
-                tar.add(ROOT / name, arcname=f"dotwave-linux/{name}", recursive=False)
+                path = ROOT / name
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError(f"Expected a regular package file: {name}")
+                info = tarfile.TarInfo(f"dotwave-linux/{name}")
+                info.mode = 0o755 if name == "dotwave" else 0o644
+                with path.open("rb") as source:
+                    info.size = os.fstat(source.fileno()).st_size
+                    tar.addfile(info, source)
         print(archive)
         return 0
     try:

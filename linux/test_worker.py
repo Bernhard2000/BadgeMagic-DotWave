@@ -1,0 +1,75 @@
+from contextlib import contextmanager
+import queue
+import threading
+import unittest
+from unittest.mock import patch
+
+from test_devices import message, b64
+from worker import DeviceWorker
+
+
+class DeviceWorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.events = queue.Queue()
+        self.ended = threading.Event()
+        self.worker = DeviceWorker(self.events.put, self.ended.set)
+        self.worker.start()
+
+    def tearDown(self):
+        self.worker.stop()
+        self.worker.join(timeout=2)
+        self.assertFalse(self.worker.is_alive())
+
+    def next(self):
+        return self.events.get(timeout=2)
+
+    def test_select_and_cancel(self):
+        request = {"id": "test", "op": "write", "kind": "usb", "deviceId": "id", "data": b64(message())}
+        with patch("devices.write_usb") as write:
+            self.worker.submit(request)
+            self.assertIn("Scan", self.next()["error"])
+            write.assert_not_called()
+        with patch("devices.scan_usb", return_value=[{"id": "id"}]):
+            self.worker.submit({"id": "scan", "op": "scan", "kind": "usb"})
+            self.assertEqual(self.next()["result"], [{"id": "id"}])
+
+        def waiting(device, payload, cancel, progress):
+            progress(0)
+            if cancel.wait(2):
+                raise InterruptedError("cancelled")
+
+        with patch("devices.write_usb", side_effect=waiting):
+            self.worker.submit(request)
+            self.assertEqual(self.next(), {"id": "test", "progress": 0})
+            with self.assertRaises(RuntimeError):
+                self.worker.submit(request)
+            self.assertFalse(self.worker.cancel("different"))
+            self.assertTrue(self.worker.cancel("test"))
+            self.assertEqual(self.next(), {"id": "test", "error": "cancelled"})
+            self.assertFalse(self.worker.cancel("test"))
+
+    def test_stop_during_frame(self):
+        sent, ack = threading.Event(), threading.Event()
+
+        @contextmanager
+        def session(*args):
+            def frame(data):
+                sent.set()
+                ack.wait(2)
+            yield frame
+
+        with patch("bluez.scan_ble", return_value=[{"id": "target"}]), patch("bluez.live", session):
+            self.worker.submit({"id": "scan", "op": "scan", "kind": "ble"})
+            self.assertEqual(self.next()["result"], [{"id": "target"}])
+            self.worker.submit({"id": "start", "op": "liveStart", "deviceId": "target"})
+            self.assertTrue(self.next()["result"])
+            self.worker.submit({"id": "frame", "op": "liveFrame"})
+            self.assertTrue(sent.wait(2))
+            self.worker.submit({"id": "stop", "op": "liveStop"})
+            self.assertFalse(self.ended.is_set())
+            ack.set()
+            self.assertEqual(self.next(), {"id": "frame", "result": True})
+            self.assertEqual(self.next(), {"id": "stop", "result": True})
+            self.assertTrue(self.ended.is_set())
+            self.worker.submit({"id": "late", "op": "liveFrame"})
+            self.assertIn("ended", self.next()["error"])

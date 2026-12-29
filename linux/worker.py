@@ -1,0 +1,136 @@
+"""One device worker owns all native handles, including the live BLE session."""
+
+from contextlib import ExitStack, suppress
+import queue
+import threading
+
+import bluez
+import devices
+
+
+class DeviceWorker(threading.Thread):
+    def __init__(self, respond, live_ended=None):
+        super().__init__(daemon=True, name="Badge I/O")
+        self.respond = respond
+        self.live_ended = live_ended
+        self.jobs = queue.Queue(maxsize=1)
+        self.lock = threading.Lock()
+        self.pending = None
+        self.stop_request = None
+        self.cancelled = threading.Event()
+        self.closing = threading.Event()
+        self.scanned = {"usb": set(), "ble": set()}
+        self.session = ExitStack()
+        self.send_frame = None
+
+    def submit(self, request):
+        with self.lock:
+            if (request["op"] == "liveStop" and self.pending and not self.stop_request
+                    and self.pending[1] in ("liveStart", "liveFrame")):
+                # Let the in-flight acknowledgement arrive before sending stop.
+                self.stop_request = request
+                return
+            if self.pending is not None or self.closing.is_set():
+                raise RuntimeError("The badge is busy. Wait for the current operation to finish.")
+            self.pending = (request["id"], request["op"])
+            self.cancelled.clear()
+            self.jobs.put_nowait(request)
+
+    def cancel(self, request_id):
+        with self.lock:
+            if self.pending != (request_id, "write"):
+                return False
+            self.cancelled.set()
+            return True
+
+    def stop(self):
+        self.closing.set()
+        self.cancelled.set()
+        with suppress(queue.Full):
+            self.jobs.put_nowait(None)
+
+    def end_live(self):
+        if self.send_frame is None:
+            return
+        self.send_frame = None
+        try:
+            self.session.close()
+        finally:
+            if self.live_ended and not self.closing.is_set():
+                self.live_ended()
+
+    def run(self):
+        try:
+            while not self.closing.is_set():
+                try:
+                    request = self.jobs.get(timeout=15 if self.send_frame else None)
+                except queue.Empty:
+                    with suppress(Exception):
+                        self.end_live()
+                    continue
+                if request is None or self.closing.is_set():
+                    break
+                request_id = request["id"]
+                try:
+                    reply = {"result": self.handle(request)}
+                except Exception as exc:
+                    if request["op"] == "liveFrame":
+                        with suppress(Exception):
+                            self.end_live()
+                    reply = {"error": str(exc) or "The badge operation failed."}
+                finally:
+                    del request
+                    with self.lock:
+                        self.pending = None
+                        if self.stop_request and not self.closing.is_set():
+                            self.pending = (self.stop_request["id"], "liveStop")
+                            self.jobs.put_nowait(self.stop_request)
+                            self.stop_request = None
+                if not self.closing.is_set():
+                    self.respond({"id": request_id, **reply})
+        finally:
+            with suppress(Exception):
+                self.end_live()
+
+    def handle(self, request):
+        op = request["op"]
+        if op == "liveStop":
+            self.end_live()
+            return True
+        if op == "liveFrame":
+            if self.send_frame is None:
+                raise RuntimeError("Live display has ended. Start a new session.")
+            self.send_frame(request.get("data"))
+            return True
+        if self.send_frame is not None:
+            raise RuntimeError("Stop the live display first.")
+
+        kind = "ble" if op == "liveStart" else request.get("kind")
+        if kind not in self.scanned:
+            raise ValueError("Choose USB or Bluetooth.")
+        if op == "scan":
+            self.scanned[kind].clear()
+            badges = devices.scan_usb() if kind == "usb" else bluez.scan_ble()
+            self.scanned[kind].update(badge["id"] for badge in badges)
+            return badges
+
+        device_id = request.get("deviceId")
+        if device_id not in self.scanned[kind]:
+            raise ValueError("Scan for the badge and select it first.")
+        pin = request.get("pin")
+        if op == "liveStart":
+            self.send_frame = self.session.enter_context(bluez.live(device_id, self.cancelled, pin))
+            return True
+        if op != "write":
+            raise ValueError("Unknown device operation.")
+        payload = devices.program(request.get("data"), kind)
+
+        def progress(fraction):
+            if not self.closing.is_set():
+                self.respond({"id": request["id"], "progress": fraction})
+
+        if kind == "usb":
+            if pin is not None:
+                raise ValueError("Badge PINs only apply to Bluetooth.")
+            return devices.write_usb(device_id, payload, self.cancelled, progress)
+        return bluez.write_ble(device_id, payload, self.cancelled, progress, pin)

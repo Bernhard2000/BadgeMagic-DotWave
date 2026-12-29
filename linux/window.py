@@ -1,0 +1,178 @@
+"""Offline desktop editor. Only the packaged main page gets a WebChannel."""
+
+import json
+from pathlib import Path
+import sys
+
+from PyQt6.QtCore import (QByteArray, QIODevice, QObject, QSaveFile, QSettings, QStandardPaths,
+                          Qt, QUrl, pyqtSignal, pyqtSlot)
+from PyQt6.QtGui import QColor, QIcon
+from PyQt6.QtWebChannel import QWebChannel
+from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
+                                   QWebEngineUrlRequestInterceptor)
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow
+
+from devices import decode
+from worker import DeviceWorker
+
+VERSION = "1.0.0"
+
+
+class LocalAssets(QWebEngineUrlRequestInterceptor):
+    def __init__(self, directory, parent):
+        super().__init__(parent)
+        self.allowed = {QUrl.fromLocalFile(str(directory / name)).toString()
+                        for name in ("index.html", "studio.css", "studio.js", "icon.svg")
+                        if not (directory / name).is_symlink()}
+        self.allowed.add("qrc:///qtwebchannel/qwebchannel.js")
+
+    def interceptRequest(self, info):
+        url = info.requestUrl()
+        if url.scheme() not in ("blob", "data") and url.toString() not in self.allowed:
+            info.block(True)
+
+
+class EditorPage(QWebEnginePage):
+    def __init__(self, profile, parent, index):
+        super().__init__(profile, parent)
+        self.index = QUrl.fromLocalFile(str(index))
+        self.setBackgroundColor(QColor("#141518"))
+        attributes = QWebEngineSettings.WebAttribute
+        for attribute in (attributes.JavascriptCanOpenWindows, attributes.LocalContentCanAccessRemoteUrls,
+                          attributes.DnsPrefetchEnabled, attributes.NavigateOnDropEnabled,
+                          attributes.HyperlinkAuditingEnabled):
+            self.settings().setAttribute(attribute, False)
+        self.settings().setAttribute(attributes.LocalStorageEnabled, True)
+
+    def acceptNavigationRequest(self, url, navigation_type, is_main_frame):
+        return is_main_frame and url == self.index
+
+    def createWindow(self, window_type):
+        return None
+
+
+def export_file(window, request):
+    data = decode(request.get("data"), 16 * 1024 * 1024)
+    name = Path(str(request.get("name", "dotwave"))).name
+    if name in ("", ".", "..") or any(ord(char) < 32 for char in name):
+        name = "dotwave"
+    folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
+    path, _ = QFileDialog.getSaveFileName(window, "Save from Dotwave", str(Path(folder) / name))
+    if not path:
+        return False
+    output = QSaveFile(path)
+    if (not output.open(QIODevice.OpenModeFlag.WriteOnly) or output.write(data) != len(data)
+            or not output.commit()):
+        raise OSError(output.errorString())
+    return True
+
+
+class ScreenLock:
+    """Best-effort freedesktop screensaver inhibition, released on exit."""
+
+    cookie = None
+
+    def set(self, enabled):
+        if enabled == (self.cookie is not None):
+            return True
+        try:
+            from gi.repository import Gio, GLib
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            method = "Inhibit" if enabled else "UnInhibit"
+            args = (GLib.Variant("(ss)", ("Dotwave", "Live LED display")) if enabled
+                    else GLib.Variant("(u)", (self.cookie,)))
+            interface = "org.freedesktop.ScreenSaver"
+            result = bus.call_sync(interface, "/org/freedesktop/ScreenSaver", interface, method,
+                                   args, None, Gio.DBusCallFlags.NONE, 1000, None)
+            self.cookie = result.unpack()[0] if enabled else None
+            return True
+        except Exception:
+            return False
+
+
+class Bridge(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+
+    @pyqtSlot(str)
+    def postMessage(self, raw):
+        request_id = None
+        try:
+            request = json.loads(raw)
+            request_id = request.get("id")
+            if not isinstance(request_id, str) or not 1 <= len(request_id) <= 128:
+                return
+            op = request.get("op")
+            if op in ("scan", "write", "liveStart", "liveStop", "liveFrame"):
+                self.window.worker.submit(request)
+                return
+            if op == "info":
+                result = {"platform": "linux", "version": VERSION}
+            elif op == "save":
+                result = export_file(self.window, request)
+            elif op == "cancel":
+                result = self.window.worker.cancel(request.get("requestId"))
+            elif op == "awake":
+                result = self.window.screen_lock.set(request.get("enabled") is True)
+            else:
+                raise ValueError("Unknown Dotwave operation.")
+            self.window.reply({"id": request_id, "result": result})
+        except Exception as exc:
+            if isinstance(request_id, str):
+                self.window.reply({"id": request_id, "error": str(exc)})
+
+
+class Studio(QMainWindow):
+    received = pyqtSignal(object)
+    live_ended = pyqtSignal()
+
+    def __init__(self, directory, profile):
+        super().__init__()
+        self.setWindowTitle("Dotwave · Badge studio")
+        self.setWindowIcon(QIcon(str(directory / "icon.svg")))
+        self.resize(1280, 840)
+        self.setMinimumSize(360, 420)
+        self.restoreGeometry(QSettings().value("geometry", QByteArray()))
+        self.assets = LocalAssets(directory, profile)
+        profile.setUrlRequestInterceptor(self.assets)
+        self.view = QWebEngineView(self)
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.setCentralWidget(self.view)
+        self.page = EditorPage(profile, self.view, directory / "index.html")
+        self.view.setPage(self.page)
+        self.screen_lock = ScreenLock()
+        self.received.connect(self.reply)
+        self.live_ended.connect(lambda: self.screen_lock.set(False))
+        self.worker = DeviceWorker(self.received.emit, self.live_ended.emit)
+        self.worker.start()
+        self.channel = QWebChannel(self.page)
+        self.bridge = Bridge(self)
+        self.channel.registerObject("Dotwave", self.bridge)
+        self.page.setWebChannel(self.channel)
+        self.view.load(self.page.index)
+
+    @pyqtSlot(object)
+    def reply(self, payload):
+        if self.page.url() == self.page.index:
+            self.page.runJavaScript(f"window.dotwaveReceive?.({json.dumps(payload, allow_nan=False)})")
+
+    def shutdown(self):
+        QSettings().setValue("geometry", self.saveGeometry())
+        self.worker.stop()
+        self.screen_lock.set(False)
+        self.worker.join(timeout=8)
+
+
+def run(directory):
+    app = QApplication([sys.argv[0]])
+    app.setApplicationName("Dotwave")
+    app.setOrganizationName("Dotwave")
+    app.setApplicationVersion(VERSION)
+    app.setDesktopFileName("dotwave")
+    profile = QWebEngineProfile("studio", app)
+    window = Studio(directory, profile)
+    app.aboutToQuit.connect(window.shutdown)
+    window.show()
+    return app.exec()

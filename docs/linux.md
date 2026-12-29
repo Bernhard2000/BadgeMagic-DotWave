@@ -1,0 +1,72 @@
+# Dotwave on Linux
+
+Run `./dotwave` from the extracted `dotwave-linux` directory. The editor runs offline and opens its own window. Use your regular desktop account. No administrator privileges are needed to design, preview, import or export.
+
+## Requirements
+
+Use Python 3.10 or later with PyQt6, Qt WebEngine and Qt WebChannel. Bluetooth uses BlueZ and Python GObject with Gio. USB uses the kernel's hidraw driver directly.
+
+On openSUSE Tumbleweed with Python 3.13, the packages are
+
+```sh
+sudo zypper install python313-PyQt6 python313-PyQt6-WebEngine python313-gobject bluez
+```
+
+On Debian 13, install the distribution's [WebEngine](https://packages.debian.org/trixie/python3-pyqt6.qtwebengine) and [WebChannel](https://packages.debian.org/trixie/python3-pyqt6.qtwebchannel) bindings with
+
+```sh
+sudo apt install python3-pyqt6 python3-pyqt6.qtwebengine python3-pyqt6.qtwebchannel python3-gi bluez
+```
+
+If you are working from source, build the shared editor once with Node.js and npm. Skip this step for a packaged copy.
+
+```sh
+npm ci
+npm run build
+./dotwave
+```
+
+For an application menu entry, run `./dotwave --install`. It copies the current build under `${XDG_DATA_HOME:-$HOME/.local/share}/dotwave` and creates `applications/dotwave.desktop` in the same data directory. Repeat after rebuilding to install an update. Remove those two paths to uninstall. Qt keeps the editor's local storage in a separate profile. Export important projects before clearing application data.
+
+## Connect over USB
+
+1. Plug in the badge using a data cable. Run `./dotwave --diagnose`. This checks the attached interfaces without opening a device for writing. It works even before building the editor.
+2. Look for `0416:5020` and a path such as `/dev/hidraw1`. A product name like `wch.cn CH583` is normal. If access already says **ready**, skip the permission steps.
+3. For permanent access on desktops with systemd-logind, install the included udev rule. It grants the active local user access to hidraw nodes matching this USB vendor and product.
+
+```sh
+sudo install -m 0644 linux/70-dotwave.rules /etc/udev/rules.d/70-dotwave.rules
+sudo udevadm control --reload-rules
+```
+
+Unplug and replug the badge normally, then rerun `./dotwave --diagnose`. To undo the change, remove the installed rule, reload the rules and reconnect the badge.
+
+For one connection only, you can instead grant write access to your account with `setfacl` from the `acl` package. Replace the example path with the exact path in the current diagnostic output. Device numbers can change after reconnecting.
+
+```sh
+sudo setfacl -m "u:$(id -un):-w-" /dev/hidraw1
+```
+
+Keep the editor running as your usual user. Scan again in the editor and select the badge. A transfer replaces the badge's stored program. Leave it connected until the transfer finishes. If you interrupt a transfer, resend the full program. USB success reports that Linux accepted all [hidraw reports](https://docs.kernel.org/hid/hidraw.html). Check the display to confirm playback.
+
+If no interface appears, check the cable and try a direct USB port. Dotwave looks for a USB HID interface with unnumbered 64-byte output reports. A charging cable, a different USB protocol or a sandbox without device access can prevent detection.
+
+## Connect over Bluetooth
+
+Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfer mode. Close other apps connected to it. Run `./dotwave --diagnose --ble` to scan for five seconds without connecting. The app searches via the first powered adapter for names including LSLED, VBLAB and LED Badge Magic, or a FOSSASIA F055 advertisement. Verify the address before sending.
+
+- Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take over a minute. Keep the badge nearby.
+- If the badge explicitly shows a [four-digit PIN](https://github.com/fossasia/badgemagic-firmware/blob/master/src/BLEsecurity.md), enter it for that connection. Dotwave sends it once on compatible FOSSASIA badges. Leave it blank on standard badges.
+- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. It exits live mode after 15 seconds without a frame and attempts to restore playback when the window closes. Live mode never falls back to writing a stored program. The app has no firmware flashing feature.
+
+## Build and verify a Linux archive
+
+From a source checkout with the editor built, run
+
+```sh
+python3 -m unittest discover -s linux -v
+python3 linux/smoke.py
+./dotwave --package
+```
+
+The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine and WebChannel offscreen with a temporary local page and profile. The archive at `build/dotwave-linux.tar.gz` includes the application, built editor, notices, this guide and the optional USB rule. It needs the system runtime packages above. Extract it and run `./dotwave-linux/dotwave`.

@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Launch or install the offline Linux editor, or check badge access."""
+
+import argparse
+import os
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "linux"))
+BUNDLE = (
+    "dotwave", "docs/linux.md", "linux/70-dotwave.rules", "linux/devices.py", "linux/bluez.py",
+    "linux/window.py", "linux/worker.py", "dist/index.html", "dist/icon.svg", "dist/studio.js",
+    "dist/studio.css", "dist/NOTICES.txt",
+)
+
+
+def diagnose(ble):
+    from devices import scan_usb
+    usb = scan_usb()
+    print(f"USB · {len(usb)} compatible interface(s)")
+    for device in usb:
+        state = "ready" if device["writable"] else "no write access"
+        print(f"  {device['name']} · {state} · {device['detail']}")
+    if ble:
+        from bluez import scan_ble
+        print("Bluetooth · discovering for 5 seconds…", flush=True)
+        devices = scan_ble()
+        print(f"  {len(devices)} likely badge(s)")
+        for device in devices:
+            print(f"  {device['name']} · {device['detail']}")
+
+
+def install():
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share").absolute()
+    target = data / "dotwave"
+    for name in BUNDLE:
+        path = target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.resolve() != (ROOT / name).resolve():
+            shutil.copy2(ROOT / name, path)
+    desktop = data / "applications/dotwave.desktop"
+    desktop.parent.mkdir(parents=True, exist_ok=True)
+    executable = str(target / "dotwave").replace("%", "%%")
+    for char in ('\\', '"', '`', '$'):
+        executable = executable.replace(char, '\\' + char)
+    executable = executable.replace('\\', '\\\\')
+    desktop.write_text(f"""[Desktop Entry]
+Type=Application
+Name=Dotwave
+Comment=Design and send LED badge messages
+Exec="{executable}"
+Icon={target / 'dist/icon.svg'}
+Terminal=false
+Categories=Graphics;2DGraphics;
+Keywords=LED;Badge;Bluetooth;USB;
+""")
+    print(f"Installed {desktop}\nOpen Dotwave from your application menu.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--diagnose", action="store_true", help="check USB access without writing")
+    parser.add_argument("--ble", action="store_true", help="include Bluetooth discovery with --diagnose")
+    actions.add_argument("--install", action="store_true", help="install for the current desktop user")
+    actions.add_argument("--package", action="store_true", help="create build/dotwave-linux.tar.gz")
+    args = parser.parse_args()
+    if args.ble and not args.diagnose:
+        parser.error("--ble requires --diagnose")
+    if args.diagnose:
+        diagnose(args.ble)
+        return 0
+    if not all((ROOT / path).is_file() for path in BUNDLE if path.startswith("dist/")):
+        sys.exit("Build the editor first. Run npm ci && npm run build from the project directory.")
+    if args.install:
+        install()
+        return 0
+    if args.package:
+        archive = ROOT / "build/dotwave-linux.tar.gz"
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(archive, "w:gz") as tar:
+            for name in BUNDLE:
+                tar.add(ROOT / name, arcname=f"dotwave-linux/{name}", recursive=False)
+        print(archive)
+        return 0
+    try:
+        from window import run
+    except ImportError as exc:
+        sys.exit(f"Install PyQt6 and PyQt6-WebEngine for {sys.executable}. See docs/linux.md.\n{exc}")
+    return run(ROOT / "dist")
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, RuntimeError) as error:
+        sys.exit(str(error))

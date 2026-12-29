@@ -75,7 +75,7 @@ export function Dialog({title,icon: Icon,children,close,wide=false,locked=false,
     return () => {d.close();window.dotwaveBack=previous}
   },[])
   return createPortal(<dialog ref={ref} aria-labelledby={id} className={(wide?'wide ':'')+className}
-    onCancel={e=>{e.preventDefault();if(!locked)close()}}
+    onCancel={e=>{e.stopPropagation();e.preventDefault();if(!locked)close()}}
     onClick={e=>{if(e.target===ref.current && !locked) close()}}>
     <div className="modal-wrap">
       <header className="dialog-heading"><h2 id={id}>{Icon && <Icon size={21}/>} {title}</h2>

@@ -1,0 +1,2 @@
+# Let the active local desktop user access only Badge Magic USB HID devices.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0416", ATTRS{idProduct}=="5020", TAG+="uaccess"

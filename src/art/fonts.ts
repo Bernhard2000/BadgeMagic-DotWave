@@ -1,10 +1,11 @@
 import { columns } from './bitmap'
 import { classic, mini } from './letters'
+import { cyrillicClassic, cyrillicMini, cyrillicShared } from './cyrillic'
 import { greekClassic, greekMini, greekShared } from './greek'
 
-const fullSize: Record<string, string> = { ...classic, ...greekClassic }
-const small: Record<string, string> = { ...mini, ...greekMini }
-const shared: Record<string, string> = { ...greekShared }
+const fullSize: Record<string, string> = { ...classic, ...greekClassic, ...cyrillicClassic }
+const small: Record<string, string> = { ...mini, ...greekMini, ...cyrillicMini }
+const shared: Record<string, string> = { ...greekShared, ...cyrillicShared }
 
 export type FontId = 'classic' | 'bold' | 'mini' | 'tall'
 
@@ -16,7 +17,7 @@ export const fonts: { id: FontId, name: string, height: number }[] = [
 ]
 
 const alternate: Record<string, string> = {
-  '“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '‚': "'", '′': "'", '″': '"',
+  'ʼ': "'", '“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '‚': "'", '′': "'", '″': '"',
   '–': '-', '—': '-', '−': '-', '‑': '-', '‐': '-', '\u00ad': '-', '∕': '/', '∙': '·', '⋅': '·',
   '❤': '♥', '♫': '♪', '✔': '✓', '✕': '×', 'Đ': 'Ð', '΄': '´',
 }
@@ -34,13 +35,13 @@ const marks: Record<string, string[]> = {
 function stretch(rows: string[], char: string, bold: boolean) {
   // Extend vertical strokes in Tall. Bold reinforces the broad crossbars.
   let repeat = [1, 5]
-  if (bold && /[A-Z0-9Α-Ω]/.test(char)) repeat = [0, 6]
-  if (bold && /[a-zα-ω]/.test(char)) repeat = [2, 6]
+  if (bold && /[A-Z0-9Α-ΩА-Я]/.test(char)) repeat = [0, 6]
+  if (bold && /[a-zα-ωа-я]/.test(char)) repeat = [2, 6]
   if (bold && 'mwuvxyz'.includes(char)) repeat = [2, 5]
   if ('ij!:;?'.includes(char)) repeat = [2, 4]
   if ('XKkN0'.includes(char)) repeat = [1, 5]
   // Keep the entire hook on Greek descenders. A straight stem can lose one row.
-  if ('ζξςχ'.includes(char)) repeat.pop()
+  if ('ζξςχЂђ'.includes(char)) repeat.pop()
   else if (rows.length === 9) rows.splice(7, 1)
   return rows.flatMap((row, i) => repeat.includes(i) ? [row, row] : [row])
 }

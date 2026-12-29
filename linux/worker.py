@@ -3,9 +3,12 @@
 from contextlib import ExitStack, suppress
 import queue
 import threading
+import time
 
 import bluez
 import devices
+
+IDLE_SECONDS = 15
 
 
 class DeviceWorker(threading.Thread):
@@ -17,11 +20,12 @@ class DeviceWorker(threading.Thread):
         self.lock = threading.Lock()
         self.pending = None
         self.stop_request = None
-        self.cancelled = threading.Event()
+        self.cancelled = devices.Cancellation()
         self.closing = threading.Event()
         self.scanned = {"usb": set(), "ble": set()}
         self.session = ExitStack()
         self.send_frame = None
+        self.idle_deadline = 0
 
     def submit(self, request):
         with self.lock:
@@ -44,10 +48,11 @@ class DeviceWorker(threading.Thread):
             return True
 
     def stop(self):
-        self.closing.set()
-        self.cancelled.set()
-        with suppress(queue.Full):
-            self.jobs.put_nowait(None)
+        with self.lock:
+            self.closing.set()
+            self.cancelled.set()
+            with suppress(queue.Full):
+                self.jobs.put_nowait(None)
 
     def end_live(self):
         if self.send_frame is None:
@@ -63,13 +68,17 @@ class DeviceWorker(threading.Thread):
         try:
             while not self.closing.is_set():
                 try:
-                    request = self.jobs.get(timeout=15 if self.send_frame else None)
+                    timeout = max(0, self.idle_deadline-time.monotonic()) if self.send_frame else None
+                    request = self.jobs.get(timeout=timeout)
                 except queue.Empty:
                     with suppress(Exception):
                         self.end_live()
                     continue
                 if request is None or self.closing.is_set():
                     break
+                if self.send_frame and time.monotonic() >= self.idle_deadline:
+                    with suppress(Exception):
+                        self.end_live()
                 request_id = request["id"]
                 try:
                     reply = {"result": self.handle(request)}
@@ -101,6 +110,7 @@ class DeviceWorker(threading.Thread):
             if self.send_frame is None:
                 raise RuntimeError("Live display has ended. Start a new session.")
             self.send_frame(request.get("data"))
+            self.idle_deadline = time.monotonic() + IDLE_SECONDS
             return True
         if self.send_frame is not None:
             raise RuntimeError("Stop the live display first.")
@@ -110,7 +120,7 @@ class DeviceWorker(threading.Thread):
             raise ValueError("Choose USB or Bluetooth.")
         if op == "scan":
             self.scanned[kind].clear()
-            badges = devices.scan_usb() if kind == "usb" else bluez.scan_ble()
+            badges = devices.scan_usb() if kind == "usb" else bluez.scan_ble(self.cancelled)
             self.scanned[kind].update(badge["id"] for badge in badges)
             return badges
 
@@ -120,6 +130,7 @@ class DeviceWorker(threading.Thread):
         pin = request.get("pin")
         if op == "liveStart":
             self.send_frame = self.session.enter_context(bluez.live(device_id, self.cancelled, pin))
+            self.idle_deadline = time.monotonic() + IDLE_SECONDS
             return True
         if op != "write":
             raise ValueError("Unknown device operation.")

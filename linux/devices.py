@@ -6,11 +6,24 @@ import os
 from pathlib import Path
 import stat
 import struct
+import threading
 import time
 
 MAX_PROGRAM = 8192
 HID_ID = "0003:00000416:00005020"
 ACCESS_HINT = "Grant access with linux/70-dotwave.rules, then reconnect. See docs/linux.md."
+
+
+class Cancellation(threading.Event):
+    """Wake packet pacing and interrupt a blocking Gio operation, if attached."""
+
+    interrupt = None
+
+    def set(self):
+        super().set()
+        interrupt = self.interrupt
+        if interrupt is not None:
+            interrupt()
 
 
 def decode(data, limit):
@@ -52,11 +65,19 @@ def check_cancel(cancel, delay=0):
 def send_packets(payload, size, send, cancel, progress, pause):
     progress(0)
     deadline = time.monotonic() + (150 if size == 16 else 30)
+
+    def check_deadline():
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Transfer timed out. Reconnect the badge and try again.")
+
     for start in range(0, len(payload), size):
         check_cancel(cancel, pause if start else 0)
-        if time.monotonic() > deadline:
-            raise TimeoutError("Transfer timed out. Reconnect the badge and try again.")
+        check_deadline()
         send(payload[start:start + size])
+        # A report can finish after cancellation or cross the deadline, including
+        # the very last report. Do not publish 100% in those cases.
+        check_cancel(cancel)
+        check_deadline()
         progress((start + size) / len(payload))
     return {"bytes": len(payload)}
 
@@ -73,13 +94,15 @@ def is_badge_hid(descriptor):
         value = int.from_bytes(descriptor[i:i + length], "little")
         i += length
         item = tag & 0xfc
-        if item == 0x84:  # Report ID
+        if item in (0x84, 0xa4, 0xb4):  # Report ID or unsupported global push/pop
             return False
         if item == 0x74:
             size = value
         elif item == 0x94:
             count = value
         elif item == 0x90:  # Output
+            if not length or value & 1 or not size or not count:
+                return False  # A constant padding field isn't a badge payload.
             bits += size * count
     return bits == 512
 

@@ -13,6 +13,7 @@ from dbus.mainloop.glib import DBusGMainLoop
 from gi.repository import Gio, GLib
 
 import bluez
+from devices import Cancellation
 from test_bluez import FakeBlueZ
 from test_devices import b64
 
@@ -75,7 +76,7 @@ if __name__ == "__main__":
     try:
         # Keep the system bus out of the test even if a real adapter is present.
         with patch.object(Gio, "dbus_address_get_for_bus_sync", return_value=address):
-            with bluez.live("ble:/dev", threading.Event()) as sender:
+            with bluez.live("ble:/dev", Cancellation()) as sender:
                 frame = b"\x03" + bytes(range(8)) * 11
                 sender(b64(frame))
         assert calls == ["connect", "subscribe", (b"\x02\x00", "request"),

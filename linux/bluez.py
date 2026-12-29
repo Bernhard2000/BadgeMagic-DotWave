@@ -4,7 +4,7 @@ from contextlib import contextmanager, suppress
 import re
 import time
 
-from devices import check_cancel, decode, send_packets
+from devices import Cancellation, check_cancel, decode, send_packets
 
 ADAPTER = "org.bluez.Adapter1"
 DEVICE = "org.bluez.Device1"
@@ -46,20 +46,36 @@ class BlueZ:
     def __init__(self, bus, context):
         self.bus = bus
         self.context = context
+        self.cancel = None
 
     def call(self, path, interface, method, parameters=None, timeout=5):
-        from gi.repository import Gio
-        reply = self.bus.call_sync("org.bluez", path, interface, method, parameters,
-                                   None, Gio.DBusCallFlags.NONE, timeout * 1000, None)
-        return reply.unpack()
+        from gi.repository import Gio, GLib
+        cancel = self.cancel
+        pending = Gio.Cancellable() if isinstance(cancel, Cancellation) else None
+        if pending is not None:
+            cancel.interrupt = pending.cancel
+        try:
+            # Register first, then check in case cancellation raced with dispatch.
+            if cancel is not None:
+                check_cancel(cancel)
+            reply = self.bus.call_sync("org.bluez", path, interface, method, parameters,
+                                       None, Gio.DBusCallFlags.NONE, timeout * 1000, pending)
+            return reply.unpack()
+        except GLib.Error:
+            if cancel is not None:
+                check_cancel(cancel)
+            raise
+        finally:
+            if pending is not None:
+                cancel.interrupt = None
 
     def objects(self):
         return self.call("/", "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")[0]
 
-    def write(self, target, packet):
+    def write(self, target, packet, timeout=5):
         from gi.repository import GLib
         options = {"type": GLib.Variant("s", "request")}
-        self.call(target, CHAR, "WriteValue", GLib.Variant("(aya{sv})", (packet, options)))
+        self.call(target, CHAR, "WriteValue", GLib.Variant("(aya{sv})", (packet, options)), timeout)
 
     @contextmanager
     def notifications(self, source):
@@ -79,8 +95,9 @@ class BlueZ:
             try:
                 yield statuses
             finally:
+                self.cancel = None
                 with suppress(Exception):
-                    self.call(source, CHAR, "StopNotify", timeout=2)
+                    self.call(source, CHAR, "StopNotify", timeout=1)
         finally:
             self.bus.signal_unsubscribe(subscription)
 
@@ -104,9 +121,10 @@ def candidates(snapshot):
                              "detail": device["Address"], "writable": True}
 
 
-def scan_ble():
+def scan_ble(cancel=None):
     with connection() as client:
         from gi.repository import GLib
+        client.cancel = cancel
         powered = [path for path, obj in client.objects().items() if obj.get(ADAPTER, {}).get("Powered")]
         if not powered:
             raise RuntimeError("Turn on a Bluetooth adapter in system settings, then scan again.")
@@ -117,10 +135,14 @@ def scan_ble():
         client.call(adapter, ADAPTER, "SetDiscoveryFilter", options)
         client.call(adapter, ADAPTER, "StartDiscovery")
         try:
-            time.sleep(5)
+            if cancel is None:
+                time.sleep(5)
+            else:
+                check_cancel(cancel, 5)
             return [badge for _, device, badge in candidates(client.objects())
                     if device.get("Adapter") == adapter and ("RSSI" in device or device.get("Connected"))]
         finally:
+            client.cancel = None
             client.call(adapter, ADAPTER, "StopDiscovery")
 
 
@@ -150,6 +172,7 @@ def connected(device_id, cancel, pin):
     if pin is not None and (not isinstance(pin, str) or not re.fullmatch("[0-9]{4}", pin)):
         raise ValueError("Enter the four digits shown on the badge.")
     with connection() as client:
+        client.cancel = cancel
         for path, device, badge in candidates(client.objects()):
             if badge["id"] == device_id:
                 break
@@ -182,14 +205,17 @@ def connected(device_id, cancel, pin):
                 check_cancel(cancel)
                 try:
                     client.write(target, pin.encode("ascii") + bytes(12))
+                except InterruptedError:
+                    raise
                 except Exception:
                     raise RuntimeError("Badge PIN write failed. Check the displayed code and reconnect.") from None
                 check_cancel(cancel, 0.12)
             yield client, snapshot, path
         finally:
+            client.cancel = None
             if own_connection:
                 with suppress(Exception):
-                    client.call(path, DEVICE, "Disconnect", timeout=3)
+                    client.call(path, DEVICE, "Disconnect", timeout=2)
 
 
 def write_ble(device_id, payload, cancel, progress, pin=None):
@@ -218,7 +244,7 @@ def live(device_id, cancel, pin=None):
             def command(packet):
                 client.poll()
                 statuses.clear()
-                client.write(target, packet)
+                client.write(target, packet, timeout=2)
                 # F056 reports a one-byte result, separate from the ATT response.
                 deadline = time.monotonic() + 2
                 while not statuses:
@@ -226,7 +252,10 @@ def live(device_id, cancel, pin=None):
                     if time.monotonic() >= deadline:
                         raise TimeoutError("The badge did not acknowledge the live command.")
                     if not statuses:
-                        time.sleep(0.003)
+                        if client.cancel is not None:
+                            check_cancel(client.cancel, 0.003)
+                        else:
+                            time.sleep(0.003)
                 if statuses[0] != b"\0":
                     raise RuntimeError("The badge rejected the live command.")
 
@@ -236,8 +265,12 @@ def live(device_id, cancel, pin=None):
                 yield lambda data: command(frame(data))
             except Exception:
                 # Preserve the original failure even if the badge has vanished.
+                client.cancel = None
                 with suppress(Exception):
                     command(b"\x02\x01")
                 raise
             else:
+                # The app may be closing. Still attempt to resume playback and
+                # release notifications before disconnecting our connection.
+                client.cancel = None
                 command(b"\x02\x01")

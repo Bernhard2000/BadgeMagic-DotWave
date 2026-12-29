@@ -55,7 +55,17 @@ class ProgramTests(unittest.TestCase):
         with self.assertRaises(InterruptedError):
             devices.send_packets(bytes(128), 64, send, cancel, progress.append, 0)
         self.assertEqual(sent, [bytes(64)])
-        self.assertEqual(progress, [0, 0.5])
+        self.assertEqual(progress, [0])
+
+    def test_final_report_cannot_claim_success_after_timeout_or_cancel(self):
+        cancel = threading.Event()
+        progress = []
+        with patch.object(devices.time, "monotonic", side_effect=[0, 1, 31]):
+            with self.assertRaises(TimeoutError):
+                devices.send_packets(bytes(64), 64, lambda data: None, cancel, progress.append, 0)
+        with self.assertRaises(InterruptedError):
+            devices.send_packets(bytes(64), 64, lambda data: cancel.set(), cancel, progress.append, 0)
+        self.assertEqual(progress, [0, 0])
 
 
 class HidTests(unittest.TestCase):
@@ -65,6 +75,7 @@ class HidTests(unittest.TestCase):
     def test_descriptor(self):
         self.assertTrue(devices.is_badge_hid(self.descriptor))
         for bad in [b"", b"\x85\x01" + self.descriptor, self.descriptor[:-3],
+                    b"\xa4" + self.descriptor, self.descriptor.replace(b"\x91\x06", b"\x91\x07"),
                     self.descriptor.replace(b"\x95\x40", b"\x95\x20")]:
             self.assertFalse(devices.is_badge_hid(bad))
 

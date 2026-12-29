@@ -73,3 +73,26 @@ class DeviceWorkerTests(unittest.TestCase):
             self.assertTrue(self.ended.is_set())
             self.worker.submit({"id": "late", "op": "liveFrame"})
             self.assertIn("ended", self.next()["error"])
+
+    def test_idle_ends_live_without_another_request(self):
+        closed = threading.Event()
+
+        @contextmanager
+        def session(*args):
+            try:
+                yield lambda data: None
+            finally:
+                closed.set()
+
+        with patch("worker.IDLE_SECONDS", 0.1), patch("bluez.live", session):
+            self.worker.scanned["ble"].add("target")
+            self.worker.submit({"id": "start", "op": "liveStart", "deviceId": "target"})
+            self.assertTrue(self.next()["result"])
+            deadline = self.worker.idle_deadline
+            self.worker.submit({"id": "overlap", "op": "scan", "kind": "usb"})
+            self.assertIn("Stop", self.next()["error"])
+            self.assertEqual(deadline, self.worker.idle_deadline)
+            self.assertTrue(self.ended.wait(1))
+            self.assertTrue(closed.is_set())
+            self.worker.submit({"id": "late", "op": "liveFrame"})
+            self.assertIn("ended", self.next()["error"])

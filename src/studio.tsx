@@ -9,6 +9,7 @@ import { DeviceDialog, useBadges } from './ui/Devices'
 import { errorText } from './core/host'
 import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
+import { Reader } from './ui/Reader'
 import { Codes } from './ui/Codes'
 import { Library } from './ui/Library'
 import { insertStamp, MotionTools, TextTools } from './ui/TextTools'
@@ -70,7 +71,8 @@ function Studio() {
   }
   useEffect(()=>{window.addEventListener('keydown',shortcuts);return()=>window.removeEventListener('keydown',shortcuts)})
   const next=()=>add(textMessage())
-  const showReader=()=>setTab('text')
+  const [seed,setSeed]=useState<string>()
+  const showReader=()=>{setSeed(undefined);setDialog('reader')}
   const connect=()=>setDialog('device')
   return <div className="app-shell">
     <header className="app-header">
@@ -106,7 +108,7 @@ function Studio() {
               {tabs.map(([id,text,Icon])=><button type="button" className={'tab tab-'+id}
                 key={id} aria-pressed={tab===id} onClick={()=>openTab(id)}><Icon size={17}/>{text}</button>)}
             </nav>
-            {tab==='text'&&<TextTools ed={ed} caret={caret} showLibrary={()=>openTab('art')} toReader={showReader}/>}
+            {tab==='text'&&<TextTools ed={ed} caret={caret} showLibrary={()=>openTab('art')} toReader={()=>{if(message.content.kind==='text'){setSeed(message.content.text);setDialog('reader')}}}/>}
             {tab==='draw'&&<Button icon={Pencil} onClick={()=>add(artMessage())}>New drawing</Button>}
             {tab==='motion'&&<MotionTools ed={ed}/>}
           </div>
@@ -115,6 +117,7 @@ function Studio() {
       </main>
     </div>
     {(dialog==='send'||dialog==='device')&&<DeviceDialog b={badges} ed={ed} send={dialog==='send'} color={color} close={close} notify={notify}/>}
+    {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}
     {dialog==='art'&&<Library ed={ed} color={color} close={close} notify={notify}

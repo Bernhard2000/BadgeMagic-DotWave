@@ -1,0 +1,17 @@
+node_modules/
+dist/
+build/
+.gradle/
+.idea/
+.android/
+local.properties
+*.iml
+*.keystore
+*.jks
+__pycache__/
+.venv/
+.pytest_cache/
+.DS_Store
+test-results/
+playwright-report/
+*.log

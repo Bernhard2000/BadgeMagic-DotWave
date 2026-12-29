@@ -47,6 +47,71 @@ function surface(width: number, height: number) {
   return ctx
 }
 
+// Check dimensions before asking the browser for a potentially large RGBA bitmap.
+// Verify the decoded dimensions again because EXIF orientation can swap the axes.
+function checkSize(width: number, height: number) {
+  if (!width || !height || width*height > 24_000_000 || Math.max(width,height) > 16384)
+    throw new Error('Choose an image up to 24 megapixels and 16,384 pixels per side.')
+}
+
+function checkStill(data: Uint8Array) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
+  const tag = (offset: number) => String.fromCharCode(...data.subarray(offset, offset+4))
+  if (data.length >= 24 && tag(0) === '\x89PNG' && tag(12) === 'IHDR')
+    return checkSize(view.getUint32(16), view.getUint32(20))
+  if (data.length >= 30 && tag(0) === 'RIFF' && tag(8) === 'WEBP') {
+    if (tag(12) === 'VP8X') {
+      const read24 = (n: number) => view.getUint16(n,true) + data[n+2]*65536
+      return checkSize(read24(24)+1,read24(27)+1)
+    }
+    if (tag(12) === 'VP8L') {
+      const dimensions = view.getUint32(21,true)
+      return checkSize((dimensions & 16383)+1, ((dimensions >>> 14) & 16383)+1)
+    }
+    if (tag(12) === 'VP8 ')
+      return checkSize(view.getUint16(26,true) & 16383, view.getUint16(28,true) & 16383)
+  }
+  if (data[0] === 255 && data[1] === 216) {
+    // Find the JPEG start-of-frame marker, skipping EXIF, ICC and other segments.
+    let i = 2
+    while (i+8 < data.length && data[i] === 255) {
+      while (data[i] === 255) i++
+      if (i+7 >= data.length) break
+      const marker = data[i++]
+      if (marker === 0xda || marker === 0xd9) break
+      const length = view.getUint16(i)
+      if (length < 2 || i+length > data.length) break
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4,0xc8,0xcc].includes(marker))
+        return checkSize(view.getUint16(i+5), view.getUint16(i+3))
+      i += length
+    }
+  }
+  throw new Error('Choose a valid PNG, JPEG, WebP or GIF image.')
+}
+
+// Bound block counts before gifuct-js allocates a separate object per extension
+// and sub-block. A byte limit alone permits millions of tiny records.
+function checkGif(data: Uint8Array) {
+  const tableBytes = (flags: number) => flags & 128 ? 6 << (flags & 7) : 0
+  let i = 13 + tableBytes(data[10]), frames = 0, blocks = 0, records = 0
+  while (i < data.length) {
+    const marker = data[i++]
+    if (marker === 0x3b && frames) return
+    if (++records > 4096) throw new Error('This GIF has too many extension records.')
+    if (marker === 0x2c) {
+      if (++frames > MAX_FRAMES) throw new Error(`Choose a GIF with at most ${MAX_FRAMES} frames.`)
+      i += 10 + tableBytes(data[i+8]) // image descriptor, local table, LZW code size
+    } else if (marker === 0x21) i++
+    else break
+    while (i < data.length && data[i]) {
+      if (++blocks > 200_000) throw new Error('This GIF has too many data blocks.')
+      i += data[i]+1
+    }
+    i++
+  }
+  throw new Error('This GIF is incomplete or invalid.')
+}
+
 // Limit the logical screen *and* individual patches before entering the LZW decoder.
 // Keep just the displayed RGBA frames, never a full set of decompressed patch indices.
 function decodeGif(buffer: ArrayBuffer) {
@@ -101,7 +166,17 @@ function decodeGif(buffer: ArrayBuffer) {
 
   // The badge has one speed per message. Quantize holds to whole frame slots,
   // reserving at least one slot for every distinct source frame.
-  const speed = 9 - clamp(Math.round(Math.min(...delays) / frameMs(8)), 1, 8)
+  let speed = 1, best = Infinity
+  for (let candidate=1; candidate<=8; candidate++) {
+    const tick = frameMs(candidate)
+    const slots = delays.map(ms => Math.max(1, Math.round(ms/tick)))
+    if (candidate > 1 && slots.reduce((n,k) => n+k, 0) > MAX_FRAMES) continue
+    const error = delays.reduce((n,ms,i) => n + Math.abs(ms-slots[i]*tick), 0)
+    if (error < best) {
+      speed = candidate
+      best = error
+    }
+  }
   const holds = delays.map(ms => Math.max(1, Math.round(ms / frameMs(speed))))
   const extras = holds.reduce((n, count) => n + count - 1, 0)
   const scale = extras ? Math.min(1, (MAX_FRAMES-images.length)/extras) : 1
@@ -163,7 +238,19 @@ function detectLayout(image: Raster): ImageSettings['layout'] {
 }
 
 function source(images: Raster[], speed: number, width: number, height: number): MediaSource {
-  const suggested = {...defaultImageSettings, layout: images.length === 1 ? detectLayout(images[0]) : 'single' as const}
+  const suggested: ImageSettings = {...defaultImageSettings}
+  if (images.length === 1) suggested.layout = detectLayout(images[0])
+  // A black symbol on a transparent canvas would otherwise appear blank.
+  const {data} = images[0]
+  let transparent = false, dark = false, bright = false
+  for (let i=0; i<data.length && !bright; i+=4) {
+    if (!data[i+3]) transparent = true
+    else if (data[i+3] >= 128) {
+      if (.2126*data[i] + .7152*data[i+1] + .0722*data[i+2] >= 128) bright = true
+      else dark = true
+    }
+  }
+  suggested.invert = transparent && dark && !bright
   function render(settings: ImageSettings) {
     const stride = settings.layout === 'strip48' ? 48 : settings.layout === 'strip44' ? 44 : 0
     if (stride && (height !== HEIGHT || width % stride))
@@ -180,20 +267,19 @@ function source(images: Raster[], speed: number, width: number, height: number):
 
 export async function openArt(file: File): Promise<MediaSource> {
   if (!file.size || file.size > maxFile) throw new Error('Choose a non-empty image up to 16 MiB.')
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  const id = String.fromCharCode(...header)
-  if (id.startsWith('GIF87a') || id.startsWith('GIF89a')) {
-    const {images, speed} = decodeGif(await file.arrayBuffer())
+  const buffer = await file.arrayBuffer()
+  const data = new Uint8Array(buffer)
+  const id = String.fromCharCode(...data.subarray(0,6))
+  if (id === 'GIF87a' || id === 'GIF89a') {
+    checkGif(data)
+    const {images, speed} = decodeGif(buffer)
     return source(images, images.length === 1 ? 7 : speed, images[0].width, images[0].height)
   }
-  if (!(id.startsWith('\x89PNG\r\n\x1a\n') || id.startsWith('\xff\xd8\xff') ||
-      id.startsWith('RIFF') && id.endsWith('WEBP')))
-    throw new Error('Choose a PNG, JPEG, WebP or GIF image.')
+  checkStill(data)
   const image = await createImageBitmap(file).catch(() => { throw new Error('This image could not be decoded.') })
   try {
     const { width, height } = image
-    if (!width || !height || width*height > 24_000_000 || Math.max(width,height) > 16384)
-      throw new Error('Choose an image up to 24 megapixels and 16,384 pixels per side.')
+    checkSize(width, height)
     const ratio = height === HEIGHT ? 1 : Math.min(1, 2048/Math.max(width,height))
     const w = Math.max(1,Math.round(width*ratio)), h = Math.max(1,Math.round(height*ratio))
     const ctx = surface(w,h)

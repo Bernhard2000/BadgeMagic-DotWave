@@ -114,3 +114,60 @@ test('invalid images and oversized GIFs fail before drawing', async () => {
   data.fill(255,6,10)
   await assert.rejects(openArt(gifFile(data)), /smaller GIF/)
 })
+
+test('transparent black symbols suggest inversion and keep their transparent margin', async () => {
+  const gif = encoder()
+  const index = new Uint8Array(WIDTH*HEIGHT)
+  index[0] = 3
+  gif.writeFrame(index, WIDTH, HEIGHT, {palette, transparent:true, transparentIndex:0})
+  gif.finish()
+  const source = await openArt(gifFile(gif.bytes()))
+  assert.equal(source.suggested.invert, true)
+  assert.deepEqual(source.render(source.suggested), [[1,...blank(43)]])
+  assert.deepEqual(source.render({...source.suggested, invert:false}), [blank()])
+})
+
+test('variable GIF holds choose a slower exact speed where possible', async () => {
+  const gif = encoder()
+  gif.writeFrame(new Uint8Array(WIDTH*HEIGHT), WIDTH, HEIGHT, {palette, delay:1000})
+  gif.writeFrame(new Uint8Array(WIDTH*HEIGHT).fill(1), WIDTH, HEIGHT, {palette, delay:1500})
+  gif.finish()
+  const source = await openArt(gifFile(gif.bytes()))
+  assert.equal(source.speed, 5)
+  assert.deepEqual(source.render(source.suggested).map(f=>f[0]), [0,0,MASK,MASK,MASK])
+})
+
+test('a GIF subrectangle uses its own offset and disposal area', async () => {
+  const gif = encoder()
+  const index = new Uint8Array(WIDTH*HEIGHT)
+  index[1] = 1
+  gif.writeFrame(index, WIDTH, HEIGHT, {palette, delay:250})
+  gif.writeFrame(Uint8Array.of(1), 1, 1, {delay:250, dispose:2})
+  gif.writeFrame(Uint8Array.of(1), 1, 1, {delay:250})
+  gif.finish()
+  const data = gif.bytes()
+  // gifenc anchors all patches at zero. Place frame two at (4,3).
+  const start = data.findIndex((v,i)=>v===0x2c && data[i+5]===1 && data[i+7]===1)
+  assert.ok(start>0)
+  data[start+1] = 4
+  data[start+3] = 3
+  const source = await openArt(gifFile(data))
+  assert.deepEqual(source.render(source.suggested).map(f=>f.slice(0,5)),
+    [[0,1,0,0,0], [0,1,0,0,8], [1,1,0,0,0]])
+  data[start+1] = 44
+  await assert.rejects(openArt(gifFile(data)), /invalid frame/)
+})
+
+test('oversized PNG, JPEG, WebP and truncated GIF are rejected before bitmap decoding', async () => {
+  const png = new Uint8Array(24)
+  png.set([137,80,78,71,13,10,26,10])
+  png.set([73,72,68,82],12)
+  png.fill(255,16)
+  const jpeg = Uint8Array.of(255,216,255,192,0,8,8,255,255,255,255,0)
+  const webp = new Uint8Array(30)
+  webp.set(new TextEncoder().encode('RIFF0000WEBPVP8X'))
+  webp.fill(255,24)
+  for (const data of [png,jpeg,webp]) await assert.rejects(openArt(gifFile(data)), /24 megapixels/)
+  const gif = new Uint8Array(await exportArt([a], 'gif', 7).arrayBuffer())
+  await assert.rejects(openArt(gifFile(gif.slice(0,-1))), /incomplete/)
+})

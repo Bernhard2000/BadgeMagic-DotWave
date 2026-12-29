@@ -1,0 +1,49 @@
+package app.dotwave;
+
+import org.junit.Test;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.Set;
+
+import static org.junit.Assert.*;
+
+public class FirmwarePolicyTest {
+    @Test public void reportsOnlyDescriptorEvidenceAndNeverAChipUid() {
+        var stock = new FirmwarePolicy.Identity("stock", null);
+        var open = new FirmwarePolicy.Identity("open", null);
+        assertEquals(stock, FirmwarePolicy.identify("wch.cn", "CH583", "123456789"));
+        assertEquals(stock, FirmwarePolicy.identify(null, "wch.cn CH583", null));
+        assertEquals(open, FirmwarePolicy.identify("FOSSASIA WAS HERE", null, null));
+        assertEquals(open, FirmwarePolicy.identify(null, "LED Badge Magic", "BM1144 fw: v0.2 UID 1234"));
+        assertEquals("v0.2", FirmwarePolicy.identify(null, "LED Badge Magic", "BM1144-C fw: v0.2").version());
+        assertEquals("v0.2", FirmwarePolicy.identify(null, null, "BM1144 fw: v0.2\0").version());
+        assertEquals(new FirmwarePolicy.Identity("unknown", null),
+                FirmwarePolicy.identify(null, "CH583", "fw: v0.2"));
+    }
+
+    @Test public void onlyBundledStandaloneImagesWithExactConsentAndHash() throws Exception {
+        Set<String> names = new HashSet<>();
+        for (var image : BuildConfig.FIRMWARE_IMAGES) {
+            assertTrue(names.add(image.id()));
+            assertTrue(image.sha256().matches("[0-9a-f]{64}"));
+            assertTrue(image.bytes() > 0);
+            assertSame(image, FirmwarePolicy.select(image.id(), image.sha256(), "FLASH"));
+            assertThrows(IOException.class, () -> FirmwarePolicy.select(image.id(), image.sha256(), "flash"));
+            assertThrows(IOException.class, () -> FirmwarePolicy.select(image.id(), image.sha256(), "FLASH "));
+            assertThrows(IOException.class, () -> FirmwarePolicy.select(image.id() + "-slotA", image.sha256(), "FLASH"));
+            assertThrows(IOException.class, () -> FirmwarePolicy.select(image.id(), image.sha256().toUpperCase(), "FLASH"));
+            assertThrows(IOException.class, () -> FirmwarePolicy.select(image.id(), "0".repeat(64), "FLASH"));
+        }
+        assertEquals(Set.of("micro-usb-gen1-2key", "micro-usb-gen1-4key", "usb-c-gen2-2key",
+                "usb-c-gen2-2key-key2-top", "usb-c-gen2-4key", "usb-c-gen3-2key", "usb-c-gen3-4key"), names);
+    }
+
+    @Test public void onlyAcceptsSoleScannedAndStillAttachedTarget() throws Exception {
+        FirmwarePolicy.requireTarget("one", "one", 1, "one");
+        assertThrows(IOException.class, () -> FirmwarePolicy.requireTarget("one", null, 1, "one"));
+        assertThrows(IOException.class, () -> FirmwarePolicy.requireTarget("one", "one", 1, "two"));
+        assertThrows(IOException.class, () -> FirmwarePolicy.requireTarget("one", "one", 0, null));
+        assertThrows(IOException.class, () -> FirmwarePolicy.requireTarget("one", "one", 2, "one"));
+        assertThrows(IOException.class, () -> FirmwarePolicy.requireTarget("other", "one", 1, "one"));
+    }
+}

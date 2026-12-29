@@ -3,6 +3,12 @@ plugins {
 }
 
 def editor = rootProject.file('../dist')
+// Match the renderer and the embedded installer without adding a second editable catalogue.
+def catalog = new groovy.json.JsonSlurper().parse(rootProject.file('../firmware/catalog.json'))
+def images = catalog.images.collect {
+    "new FirmwarePolicy.Image(${groovy.json.JsonOutput.toJson(it.variant)}, ${groovy.json.JsonOutput.toJson(it.sha256)}, ${it.bytes})"
+}.join(', ')
+
 
 android {
     namespace = 'app.dotwave'
@@ -12,6 +18,8 @@ android {
         applicationId = 'app.dotwave'
         minSdk = 26
         targetSdk = 36
+        buildConfigField 'String', 'FIRMWARE_VERSION', groovy.json.JsonOutput.toJson(catalog.version)
+        buildConfigField 'FirmwarePolicy.Image[]', 'FIRMWARE_IMAGES', "new FirmwarePolicy.Image[]{${images}}"
         versionCode = 1
         versionName = '1.0.0'
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
@@ -36,6 +44,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets.main.assets.srcDir editor
+    sourceSets.main.jniLibs.srcDir rootProject.file('../build/native/android')
 }
 
 tasks.register('checkEditor') {

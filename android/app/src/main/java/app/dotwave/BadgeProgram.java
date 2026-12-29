@@ -1,0 +1,79 @@
+package app.dotwave;
+
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.function.DoubleConsumer;
+
+/** Validate at the native boundary, before opening a device or asking for permission. */
+final class BadgeProgram {
+    static final int CAPACITY = 8192;
+    static final int MAX_EXPORT = 16 * 1024 * 1024;
+
+    static byte[] decode(String data, int maxBytes) {
+        if (data.length() > 4 * ((maxBytes + 2) / 3)) {
+            throw new IllegalArgumentException("Data exceeds " + maxBytes + " bytes.");
+        }
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(data);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("Invalid base64 data.");
+        }
+        if (bytes.length > maxBytes) throw new IllegalArgumentException("Data too large.");
+        return bytes;
+    }
+
+    static byte[] frame(String data) {
+        byte[] frame = decode(data, 89);
+        if (frame.length != 89 || frame[0] != 3) {
+            throw new IllegalArgumentException("Expected a 44 × 11 live frame.");
+        }
+        for (int i = 2; i < frame.length; i += 2) {
+            if ((frame[i] & 0xf8) != 0) throw new IllegalArgumentException("Invalid live frame column.");
+        }
+        return frame;
+    }
+
+    static byte[] prepare(String data, boolean ble) {
+        byte[] raw = decode(data, CAPACITY);
+        if (raw.length < 64 || raw[0] != 'w' || raw[1] != 'a' || raw[2] != 'n' || raw[3] != 'g'
+                || raw[4] != 0 || (raw[5] != 0 && raw[5] != 16 && raw[5] != 32 && raw[5] != 64)) {
+            throw new IllegalArgumentException("Invalid badge header or brightness.");
+        }
+        int blocks = 0;
+        for (int i = 0; i < 8; i++) {
+            int settings = raw[8 + i] & 0xff;
+            if ((settings >> 4) > 7 || (settings & 15) > 8) {
+                throw new IllegalArgumentException("Invalid badge speed or display mode.");
+            }
+            blocks += ((raw[16 + i * 2] & 0xff) << 8) | (raw[17 + i * 2] & 0xff);
+        }
+        if (blocks == 0 || raw.length != 64 + 11 * blocks) {
+            throw new IllegalArgumentException("Badge data does not match the eight message lengths.");
+        }
+        // Aligned BLE programs end with an extra blank packet, as in Badge Magic.
+        int padded = ble ? (raw.length / 16 + 1) * 16 : ((raw.length + 63) / 64) * 64;
+        return Arrays.copyOf(raw, Math.min(padded, CAPACITY));
+    }
+
+    interface Send {
+        void packet(byte[] packet) throws IOException, InterruptedException;
+    }
+
+    static int transfer(byte[] padded, boolean ble, Send send, DoubleConsumer progress)
+            throws IOException, InterruptedException {
+        int size = ble ? 16 : 64;
+        long start = System.nanoTime();
+        long limit = (ble ? 150L : 30L) * 1_000_000_000;
+        progress.accept(0);
+        for (int offset = 0; offset < padded.length; offset += size) {
+            if (ble && offset > 0) Thread.sleep(120);
+            if (Thread.interrupted()) throw new InterruptedException();
+            if (System.nanoTime() - start > limit) throw new IOException("Badge transfer timed out.");
+            send.packet(Arrays.copyOfRange(padded, offset, offset + size));
+            progress.accept((offset + size) / (double) padded.length);
+        }
+        return padded.length;
+    }
+}

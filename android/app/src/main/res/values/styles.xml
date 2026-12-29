@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Dotwave</string>
-    <color name="ink">#0E1010</color>
+    <color name="ink">#17191D</color>
     <color name="lime">#C1F86A</color>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ink</item>

@@ -80,7 +80,7 @@ The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine an
 
 The draft test starts three isolated desktop processes. It closes the editor immediately after typing in the message and Long text fields, then checks the drafts and a named project after relaunch.
 
-For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It exercises Gio's live command and notification handling against a test service on a private D-Bus daemon. No badge or adapter is required.
+For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It runs Gio's device discovery, sends a test PIN and a stored program in 16-byte writes, then opens a live session and confirms the status notifications. A test service on a private D-Bus daemon handles every call. No badge or adapter is required.
 
 The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.
 

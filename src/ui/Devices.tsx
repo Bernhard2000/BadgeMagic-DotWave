@@ -3,7 +3,6 @@ import {
   Bluetooth,
   Check,
   ChevronsLeftRight,
-  Copy,
   Cpu,
   Download,
   RefreshCw,
@@ -17,7 +16,7 @@ import { cleanName } from '../core/files'
 import { encode, MODES, PROGRAM_LIMIT, usedBytes } from '../core/protocol'
 import { STOCK_COLUMNS } from '../core/reader'
 import { label } from '../core/project'
-import { Button, Choice, Dialog, save, Select, type Notify } from './common'
+import { Button, Choice, CopyCommand, Dialog, save, Select, type Notify } from './common'
 import { Matrix } from './Matrix'
 import type { Editor } from './useEditor'
 import { Memory } from './Sidebar'
@@ -72,9 +71,6 @@ export function target(b: Badges, pin: string): Target | undefined {
 }
 
 function UsbAccess({ device }: { device: Device }) {
-  const [copied, setCopied] = useState(false)
-  const [selected, setSelected] = useState(false)
-  const code = useRef<HTMLElement>(null)
   // Only accept the numeric hidraw node in our Linux transport's description.
   // Never interpolate a badge name or other device-supplied text into a command.
   const node = /^\/dev\/(hidraw\d+) · 0416:5020(?: ·|$)/.exec(device.detail)?.[1]
@@ -83,17 +79,6 @@ function UsbAccess({ device }: { device: Device }) {
     node +
     '/device/uevent && sudo setfacl -m "u:$(id -un):-w-" /dev/' +
     node
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command)
-      setCopied(true)
-    } catch {
-      const selection = window.getSelection()
-      if (!selection || !code.current) return
-      selection.selectAllChildren(code.current)
-      setSelected(true)
-    }
-  }
   return (
     <div className="permission-note">
       <b>USB access needed</b>
@@ -102,12 +87,7 @@ function UsbAccess({ device }: { device: Device }) {
         until you unplug it.
       </p>
       {node ? (
-        <>
-          <code ref={code}>{command}</code>
-          <Button className="small" icon={copied ? Check : Copy} onClick={copy}>
-            {copied ? 'Copied' : selected ? 'Selected · press Ctrl C' : 'Copy command'}
-          </Button>
-        </>
+        <CopyCommand key={command} command={command} />
       ) : (
         <p>See the USB instructions in docs/linux.md.</p>
       )}

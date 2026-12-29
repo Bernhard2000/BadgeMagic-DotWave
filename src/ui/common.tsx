@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronDown, Minus, Plus, X, type LucideIcon } from 'lucide-react'
+import { Check, ChevronDown, Copy, Minus, Plus, X, type LucideIcon } from 'lucide-react'
 import { saveFile, errorText } from '../core/host'
 
 export type Notify = (message: string, error?: boolean) => void
@@ -23,6 +23,34 @@ export function Button({
     </button>
   )
 }
+// Native hosts construct permission commands exclusively from verified device paths.
+export function CopyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false)
+  const [selected, setSelected] = useState(false)
+  const code = useRef<HTMLElement>(null)
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(command)
+      setCopied(true)
+    } catch {
+      const selection = window.getSelection()
+      if (!selection || !code.current) return
+      selection.selectAllChildren(code.current)
+      setSelected(true)
+    }
+  }
+  return (
+    <>
+      <code tabIndex={0} ref={code}>
+        {command}
+      </code>
+      <Button className="small" icon={copied ? Check : Copy} onClick={copy}>
+        {copied ? 'Copied' : selected ? 'Selected · press Ctrl C' : 'Copy command'}
+      </Button>
+    </>
+  )
+}
+
 export function Stepper({
   label,
   value,

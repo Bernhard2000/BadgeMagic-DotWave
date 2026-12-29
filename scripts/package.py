@@ -116,6 +116,7 @@ def package():
 
     apk = ANDROID / "app/build/outputs/apk/local/app-local.apk"
     subprocess.run([tools / "apksigner", "verify", "--verbose", apk], check=True)
+    subprocess.run([tools / "zipalign", "-c", "-P", "16", "4", apk], check=True)
     info = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
     version = json.loads((ROOT / "package.json").read_text())["version"]
     if "package: name='app.dotwave'" not in info or f"versionName='{version}'" not in info:

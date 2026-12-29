@@ -28,7 +28,7 @@ import {
   type Receipt,
 } from '../core/firmware'
 import { compile, textMessage } from '../core/project'
-import { Button, Choice, Dialog } from './common'
+import { Button, Choice, CopyCommand, Dialog } from './common'
 import { Matrix } from './Matrix'
 import './firmware.css'
 
@@ -394,7 +394,7 @@ export function Firmware({ close }: { close: () => void }) {
         Run this check in a Linux terminal for this USB connection, then scan again. The normal message access
         rule does not cover ISP mode.
       </p>
-      <code tabIndex={0}>{loader.accessCommand}</code>
+      <CopyCommand key={loader.id} command={loader.accessCommand} />
     </div>
   )
   const loaderStatus = inventory && (

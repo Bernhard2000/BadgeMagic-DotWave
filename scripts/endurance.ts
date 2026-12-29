@@ -3,7 +3,7 @@
  * No physical badge is opened and virtual time is not a hardware benchmark.
  */
 import assert from 'node:assert/strict'
-import { playReading, type ReaderIO, type Reading } from '../src/core/reader'
+import { playReading, STOCK_COLUMNS, type ReaderIO, type Reading } from '../src/core/reader'
 import { defaults, duration, paginate, textPixels } from '../src/core/text'
 import { WIDTH } from '../src/core/matrix'
 import { PROGRAM_LIMIT } from '../src/core/protocol'
@@ -18,7 +18,10 @@ const source = Array.from(
     ' flowers by the café. :coffee:\n',
 ).join('')
 const style = defaults
-const plan = paginate(source, style)
+const wide = paginate(source, style)
+const stock = paginate(source, style, STOCK_COLUMNS)
+assert.ok(stock.pages.length > wide.pages.length && stock.pages.every(page => page.columns <= STOCK_COLUMNS))
+let plan = stock
 const expected = textPixels(source, style).columns
 assert.deepEqual(plan.missing, [])
 assert.ok(source.length > 100_000 && plan.pages.length > 80)
@@ -54,6 +57,7 @@ const io: ReaderIO = {
     assert.equal(String.fromCharCode(...bytes.slice(0, 4)), 'wang')
     const page = plan.pages[uploads]
     const blocks = bytes[16] * 256 + bytes[17]
+    if (plan === stock) assert.ok(blocks <= 255)
     assert.equal(blocks, Math.ceil(page.columns / 8))
     assert.equal(bytes.length, 64 + blocks * 11)
     if (uploads) offset += style.spacing
@@ -96,11 +100,20 @@ const io: ReaderIO = {
   },
 }
 
-for (const mode of ['relay', 'live'] as const) {
+for (const [mode, layout] of [
+  ['relay', stock],
+  ['relay', wide],
+  ['live', wide],
+] as const) {
+  plan = layout
+  uploads = 0
+  offset = 0
+  frames = 0
   time = 0
   let final = -1
   const task: Reading = {
     ...base,
+    pages: plan.pages,
     mode,
     target: { kind: mode === 'relay' ? 'usb' : 'ble', deviceId: 'virtual' },
   }
@@ -114,10 +127,13 @@ for (const mode of ['relay', 'live'] as const) {
   )
   assert.equal(final, plan.pages.length - 1)
   assert.ok(!awake && !live)
-  assert.equal(uploads, plan.pages.length)
-  assert.equal(offset, expected.length)
+  assert.equal(uploads, mode === 'relay' ? plan.pages.length : 0)
+  assert.equal(offset, mode === 'relay' ? expected.length : 0)
   assert.equal(frames, mode === 'relay' ? 0 : expected.length + WIDTH - 1)
-  const count = mode === 'relay' ? uploads + ' USB uploads' : frames + ' BLE frames'
+  const count =
+    mode === 'relay'
+      ? uploads + (plan === stock ? ' stock-safe USB uploads' : ' maximum-size USB uploads')
+      : frames + ' BLE frames'
   console.log(count + ' · ' + duration(time) + ' simulated playback · all pixels matched')
 }
 console.log(

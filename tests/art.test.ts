@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { icons } from '../src/art/icons'
+import { icons, fonts, glyph } from '../src/art'
 
 function checkPixels(pixels: number[]) {
   assert.ok(pixels.some(Boolean))
@@ -29,4 +29,29 @@ test('inline icons have unique IDs and fit the badge without side bearings', () 
     assert.ok(pixels[0] && pixels.at(-1))
   }
   preview(icons, 4)
+})
+
+test('all four faces render ASCII and European names with clear margins', () => {
+  const latin = Array.from({length: 95}, (_, i) => String.fromCodePoint(i + 161)).join('') + 'ÄÖÜäöüßẞÇáàãâçëïîìéèêÑñôòóøúůšřłŠžŒæåÞÍÅČĘŸ€£°·→♥…'
+  const ascii = Array.from({length: 94}, (_, i) => String.fromCodePoint(i + 33)).join('')
+  for (const { id, height } of fonts) {
+    for (const char of ascii + latin) {
+      const pixels = glyph(char, id)
+      assert.ok(pixels, id + ' ' + char)
+      checkPixels(pixels)
+      assert.ok(pixels[0] && pixels.at(-1), id + ' ' + char)
+    }
+    const ink = glyph('H', id)!.reduce((a, b) => a | b)
+    assert.equal(ink, ((1 << height) - 1) << ((11 - height) / 2))
+    assert.notDeepEqual(glyph('ü', id), glyph('u', id))
+    assert.ok(glyph(' ', id)?.every(p => p === 0))
+    assert.equal(glyph('👽', id), null)
+    assert.equal(glyph('abc', id), null)
+  }
+  for (const name of ['Dotwave', 'Badge Magic', 'Grüße!', 'ÄÉÜ gpy', 'MWN 208']) {
+    preview(fonts.map(({ id }) => ({
+      name: id + ' ' + name,
+      pixels: [...name].flatMap(char => [...glyph(char, id)!, 0]),
+    })), 1)
+  }
 })

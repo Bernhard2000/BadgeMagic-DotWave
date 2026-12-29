@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { ArrowDown, ArrowUp, Copy, Ellipsis, GripVertical, PencilLine, Plus, QrCode, ScrollText, Trash2 } from 'lucide-react'
 import { label, uid } from '../core/project'
 import { PROGRAM_LIMIT } from '../core/protocol'
@@ -18,9 +19,19 @@ export function Sidebar({ed,add,showQr,showReader,ask,color,select}:{
 }) {
   const {project,active,compiled,size,edit,remove,move}=ed
   const messages = project.messages
+  const list=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    const rail=list.current, slot=rail?.children[active]
+    if(!rail||!slot)return
+    const child=slot.getBoundingClientRect(),box=rail.getBoundingClientRect()
+    if(child.right>box.right)rail.scrollLeft+=child.right-box.right+10
+    if(child.left<box.left)rail.scrollLeft-=box.left-child.left+10
+    if(child.bottom>box.bottom)rail.scrollTop+=child.bottom-box.bottom+10
+    if(child.top<box.top)rail.scrollTop-=box.top-child.top+10
+  },[active,messages[active].id])
   return <aside className="sidebar">
     <div className="side-title"><h2>Messages</h2><span className="slot-count">{messages.length} / 8</span></div>
-    <div className="slot-list">{messages.map((m,i)=>
+    <div className="slot-list" ref={list}>{messages.map((m,i)=>
       <div className={'slot'+(i===active?' active':'')} key={m.id} draggable
         onDragStart={e=>e.dataTransfer.setData('text/x-dotwave-slot',String(i))}
         onDragOver={e=>{if(e.dataTransfer.types.includes('text/x-dotwave-slot'))e.preventDefault()}}
@@ -46,6 +57,7 @@ export function Sidebar({ed,add,showQr,showReader,ask,color,select}:{
       <Button icon={Plus} className="add-slot" disabled={messages.length===8} onClick={add} label="Add message"><span>Add message</span></Button>
     </div>
     <div className="side-actions">
+      <Button icon={Plus} className="add-mobile" disabled={messages.length===8} onClick={add} label="Add message">Add <span>{messages.length}/8</span></Button>
       <Button icon={ScrollText} onClick={showReader}>Long text</Button>
       <Button icon={QrCode} onClick={showQr}>QR codes</Button>
     </div>

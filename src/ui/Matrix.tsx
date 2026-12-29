@@ -4,7 +4,7 @@ import { blank, clamp, draw, HEIGHT, type Brush, type Pixels, type Point } from 
 import { playback, period } from '../core/motion'
 import { duration } from '../core/text'
 import { label, type Compiled, type Project } from '../core/project'
-import { Button, Select } from './common'
+import { Button, Select, useBack } from './common'
 import type { Editor } from './useEditor'
 
 export const colors = {
@@ -178,6 +178,8 @@ export function Preview({ed,hue,setHue,brush,onEdit,ghost,expanded,setExpanded,p
 }) {
   const {project,message,frame,compiled,active,edit}=ed
   const [zoom,setZoom] = useState(1)
+  const [offset,setOffset]=useState(0)
+  const scroller=useRef<HTMLDivElement>(null)
   const [palette,setPalette] = useState(false)
   const c=compiled[active]
   const {ms,running,play,seek} = player
@@ -187,6 +189,21 @@ export function Preview({ed,hue,setHue,brush,onEdit,ghost,expanded,setExpanded,p
     : playback(c,ms)
   const color = colors[hue]
   useEffect(()=>{if(!brush){setZoom(1)}},[brush])
+  useBack(palette,()=>setPalette(false))
+  useEffect(()=>{
+    if(!palette)return
+    const onKey=(e:globalThis.KeyboardEvent)=>{
+      if(e.key==='Escape'){e.preventDefault();setPalette(false)}
+    }
+    window.addEventListener('keydown',onKey,true)
+    return ()=>window.removeEventListener('keydown',onKey,true)
+  },[palette])
+  function pan(percent:number){
+    const el=scroller.current
+    if(el)el.scrollLeft=(el.scrollWidth-el.clientWidth)*percent/100
+    setOffset(percent)
+  }
+  useEffect(()=>{pan(zoom===1?0:50)},[zoom])
   return <section className={'stage'+(expanded?' expanded':'')} aria-label="Badge preview">
     <div className="stage-head">
       <div className="stage-label"><span className="led-pin"/>{editing?'Pixel canvas':'Live preview'} <span className="dim">44 × 11</span></div>
@@ -208,7 +225,10 @@ export function Preview({ed,hue,setHue,brush,onEdit,ghost,expanded,setExpanded,p
         <Button label={expanded?'Exit full screen':'Full screen'} icon={expanded?Minimize:Maximize} onClick={()=>setExpanded(!expanded)}/>
       </div>
     </div>
-    <div className={'board-scroll'+(zoom>1?' zoomed':'')}>
+    <div ref={scroller} className={'board-scroll'+(zoom>1?' zoomed':'')} onScroll={e=>{
+      const el=e.currentTarget
+      if(zoom>1)setOffset(Math.round(el.scrollLeft*100/Math.max(1,el.scrollWidth-el.clientWidth)))
+    }}>
       <div className="board-anchor" style={{width:zoom*100+'%'}}>
         <div className="board">
           <Matrix pixels={data} name={'LED preview of '+label(message)} color={color} brightness={project.brightness}
@@ -216,6 +236,7 @@ export function Preview({ed,hue,setHue,brush,onEdit,ghost,expanded,setExpanded,p
         </div>
       </div>
     </div>
+    {zoom>1&&<label className="board-pan">Pan<input type="range" min={0} max={100} value={offset} aria-label="Pan canvas" onChange={e=>pan(Number(e.target.value))}/></label>}
     <div className="stage-bottom">
       {brush && (running || ms!==null) && <Button className="outline small" onClick={()=>{play(false);seek(null)}}>Edit frame</Button>}
       <Timeline player={player}/>

@@ -1,0 +1,26 @@
+import { icons, scenes } from '../art'
+import { centered } from './matrix'
+import { type Clip } from './project'
+import { token } from './text'
+
+export const quickPicks=['coffee','beer','radioactive','wifi','fish','chicken','bee','pepe']
+
+export function designs():(Clip & {category:string,inline?:string})[]{
+  return [
+    ...icons.map(({id,name,pixels,category})=>({id,name,frames:[centered(pixels)],category,inline:id})),
+    ...scenes.map(({id,name,frames})=>({id,name,frames,speed:7,category:'Scenes'}))
+  ]
+}
+
+/** A useful long-text test. Each icon name also doubles as a search term. */
+export function iconTour(){
+  const categories=Array.from(new Set(icons.map(i=>i.category))).sort()
+  const parts=['Welcome to the Dotwave pixel parade!  '+token('bee')+'  Watch for your favorite. Every name is searchable in Clipart.']
+  for(const [index,category] of categories.entries()){
+    const art=icons.filter(item=>item.category===category)
+      .map(item=>token(item.id)+' '+item.name)
+    parts.push('Chapter '+(index+1)+' of '+categories.length+'   /   '+category.toUpperCase()+'   /   '+art.join('    +    '))
+  }
+  parts.push('End of the parade.  '+token('heart')+'  Make your own in Draw and save it to My art.')
+  return parts.join('\n\n     ')
+}

@@ -81,7 +81,7 @@ test('reader previews, bookmarks, sends a section and cancels an active timed qu
   await open(p,true)
   await clicks(p,'Long text')
   await clicks(p,'Try a sample')
-  await expect(p.locator('.reader-stats')).toContainText('6 sections')
+  await expect(p.locator('.reader-stats')).toContainText('4 sections')
   await clicks(p,'Next section')
   await p.locator('.reader').getByRole('button',{name:'Play preview'}).click()
   await expect(p.locator('.reader-running')).toContainText('Section 2')

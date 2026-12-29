@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "examples": "tsx scripts/examples.ts",
     "dev": "node scripts/build.mjs --watch",
     "check": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",

@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, Download, FileDown, Film, Heart, ImagePlus, Images, Plus, Search, Stamp, Trash2, Type } from 'lucide-react'
-import { icons, scenes } from '../art'
+import { icons } from '../art'
+import { designs, quickPicks } from '../core/examples'
 import { cleanName, pack, parseLibrary, readJson } from '../core/files'
 import { errorText } from '../core/host'
-import { centered, HEIGHT, trim, type Pixels } from '../core/matrix'
+import { HEIGHT, trim, type Pixels } from '../core/matrix'
 import { openArt, parseBadgeArt, type MediaSource } from '../core/media'
 import { artMessage, MAX_CLIPS, uid, type Clip } from '../core/project'
 import { animationMs } from '../core/motion'
@@ -14,9 +15,7 @@ import { readSetting, writeSetting, type Editor } from './useEditor'
 import './library.css'
 
 type Item = Clip & {category:string, inline?:string, user?:boolean}
-const picks = ['coffee','beer','radioactive','wifi','fish','chicken','bee','pepe']
-const catalog: Item[] = [...icons.map(i=>({...i,inline:i.id,frames:[centered(i.pixels)]})),
-  ...scenes.map(scene=>({...scene,category:'Scenes',speed:7}))]
+const catalog: Item[] = designs()
 const categories = Array.from(new Set(icons.map(i=>i.category))).sort()
 const favKey = (item:Item)=>item.user?'custom-'+item.name+item.frames[0].join('.') : item.id
 function favorites(): string[] {
@@ -71,7 +70,7 @@ export function Library({ed,close,color,notify,insert,stamp}:{
     ) && (!q || (i.name+' '+i.category+' '+i.id+(i.id==='radioactive'?' radioactivity nuclear':'')+(i.id==='bee'?' bumblebee':''))
       .toLowerCase().replace(/[- ]/g,'').includes(q)))
   },[all,category,fav,search])
-  const featured=category==='All' && !search ? picks.map(id=>visible.find(i=>i.id===id)!).filter(Boolean) : []
+  const featured=category==='All' && !search ? quickPicks.map(id=>visible.find(i=>i.id===id)!).filter(Boolean) : []
   const item=visible.find(i=>i.id===selected)??featured[0]??visible[0]
   useEffect(()=>{setConfirm(false)},[item])
   useEffect(()=>{if(scroll.current)scroll.current.scrollTop=0},[category,search])

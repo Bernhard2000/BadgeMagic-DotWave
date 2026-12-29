@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Bluetooth, Download, FileText, Pause, Play, Plus
 import { fonts, type FontId } from '../art'
 import { errorText } from '../core/host'
 import { readStamps } from '../core/files'
+import { iconTour } from '../core/examples'
 import { centered, clamp } from '../core/matrix'
 import { MAX_TEXT, textMessage } from '../core/project'
 import { MAX_COLUMNS } from '../core/protocol'
@@ -19,7 +20,6 @@ const settingsKey='reader'
 const modeOptions = [
   ['preview','Preview',Play],['single','One section',Send],['relay','USB queue',Usb],['live','Live BLE',Bluetooth]
 ] as const
-const demo = 'At sunrise, a bee sets off from the roof garden. She crosses the railway, follows the scent of wild mint and lands in a window box. A tiny yellow dot in a city of a million windows. '
 function readDraft(){
   try {
     const d=JSON.parse(readSetting(settingsKey,'{}'))
@@ -148,7 +148,7 @@ export function Reader({ed,b,color,close,seed,notify}:{
           <div className="field-label"><label htmlFor="story">Source text</label>
             <span className="spacer"/>
             {text?<Button icon={Download} label="Save source as text" onClick={()=>void save('dotwave.txt',new Blob([text],{type:'text/plain;charset=utf-8'}),notify)}/>:
-              <Button className="link small" onClick={()=>change({text:demo.repeat(36),page:0})}>Try a sample</Button>}
+              <Button className="link small" onClick={()=>change({text:iconTour(),page:0})}>Try a sample</Button>}
             <FileButton label="Open text file" icon={FileText} className="outline small" accept="text/plain,.txt,.md" open={load}>Open .txt</FileButton></div>
           <textarea id="story" className="field" placeholder="Paste a long text or open a UTF-8 file…" maxLength={MAX_STORY} spellCheck={false} value={text}
             onPaste={e=>{

@@ -189,7 +189,7 @@
       </div>
       <nav aria-label="Screenshot groups">
         <a href="#linux">Linux</a><a href="#android">Android</a><a href="#codes">Codes</a
-        ><a href="#live">Playback</a>
+        ><a href="#live">Playback</a><a href="#firmware">Firmware</a>
       </nav>
     </header>
     <main>
@@ -323,6 +323,20 @@
           </figcaption>
         </figure>
         <figure>
+          <a href="screenshots/stock-reader.png"
+            ><img
+              src="screenshots/stock-reader.png"
+              alt="Long text set to Stock safe on the connected CH583 USB badge"
+          /></a>
+          <figcaption>
+            <b>Stock-safe sections</b>
+            <p>
+              The same sample fits in twelve smaller sections. Each stays within the 2,040-column limit of
+              stock build B.
+            </p>
+          </figcaption>
+        </figure>
+        <figure>
           <a href="screenshots/scores.png"
             ><img
               src="screenshots/scores.png"
@@ -357,6 +371,82 @@
               Linux accepted all 13 reports from the terminal sender. The editor then found the same badge
               ready for writing. Opening this review did not send the demo again.
             </p>
+          </figcaption>
+        </figure>
+      </section>
+      <h2 id="firmware">Firmware · USB and Bluetooth checks</h2>
+      <section class="grid" aria-labelledby="firmware">
+        <figure>
+          <a href="screenshots/firmware.png"
+            ><img
+              src="screenshots/firmware.png"
+              alt="Firmware screen showing the attached USB badge with no version reported"
+          /></a>
+          <figcaption>
+            <b>Check the running firmware</b>
+            <p>
+              The real badge identifies itself as wch.cn CH583. Both documented stock builds use the same
+              name. The bundled release is shown separately.
+            </p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/firmware-board.png"
+            ><img
+              src="screenshots/firmware-board.png"
+              alt="Desktop hardware picker showing one of seven supported board layouts"
+          /></a>
+          <figcaption>
+            <b>Choose a matching image</b>
+            <p>
+              This example selects alternate wiring. The physical board check is still unchecked. No image was
+              installed.
+            </p>
+          </figcaption>
+        </figure>
+      </section>
+      <h2 id="mobile-usb">Android · Connections and updates</h2>
+      <section class="grid phones" aria-labelledby="mobile-usb">
+        <figure>
+          <a href="screenshots/android-connect.png"
+            ><img
+              src="screenshots/android-connect.png"
+              alt="Connect badge dialog with USB, Bluetooth and a firmware button"
+          /></a>
+          <figcaption>
+            <b>Connection settings</b>
+            <p>Pick USB or Bluetooth and switch between packed and padded animations.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-stock.png"
+            ><img src="screenshots/android-stock.png" alt="One section mode with twelve stock-safe sections"
+          /></a>
+          <figcaption>
+            <b>Long documents</b>
+            <p>The reader keeps a bookmark when changing the section size.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-firmware.png"
+            ><img
+              src="screenshots/android-firmware.png"
+              alt="Android firmware check with no physical device connected"
+          /></a>
+          <figcaption>
+            <b>Firmware checks</b>
+            <p>Scan USB or request a Bluetooth version. The emulator has no attached badge.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-board.png"
+            ><img
+              src="screenshots/android-board.png"
+              alt="Board selector showing a standard two-button USB-C example"
+          /></a>
+          <figcaption>
+            <b>Hardware review</b>
+            <p>A board choice reveals the exact image name and checksum before confirmation.</p>
           </figcaption>
         </figure>
       </section>

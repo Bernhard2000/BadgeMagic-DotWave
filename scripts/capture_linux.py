@@ -123,6 +123,19 @@ def capture(output, profile_dir):
         by_name("Add to team 1")
         by_name("Add to team 2")
         grab("scores")
+        close()
+        by_name("Connect badge")
+        by_name("Firmware")
+        wait("document.querySelector('.firmware .fw-scan')?.disabled === false")
+        grab("firmware")
+        if (ROOT / "build/native/linux/libdotwave_isp.so").is_file():
+            by_name("Prepare install")
+            click(".fw-choices button", 1)
+            by_name("2 buttons")
+            by_name("KEY2 at top")
+            wait("document.querySelector('.fw-file b')?.textContent.includes('key2-top')")
+            # Illustrative hardware choice only. Leave the acknowledgment off.
+            grab("firmware-board")
     finally:
         studio.shutdown()
         studio.close()

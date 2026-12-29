@@ -68,7 +68,12 @@
         gap: 26px;
       }
       .phones {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      @media (min-width: 721px) and (max-width: 1023px) {
+        .phones {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
       }
       figure {
         margin: 0;
@@ -251,6 +256,17 @@
           <figcaption>
             <b>Mobile library</b>
             <p>Insert an icon in a sentence or use it as a drawing stamp.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-long.png"
+            ><img
+              src="screenshots/android-long.png"
+              alt="Long text on Android with a seek bar and four sections of the clipart tour"
+          /></a>
+          <figcaption>
+            <b>Pick up where you left off</b>
+            <p>Seek through a scroll, then resume at the same LED column.</p>
           </figcaption>
         </figure>
         <figure>

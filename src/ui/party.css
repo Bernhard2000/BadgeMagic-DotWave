@@ -1,0 +1,127 @@
+.party {
+  display: grid;
+  gap: 14px;
+}
+.party-kind,
+.party-row,
+.party-delay,
+.party-stock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.party-kind > [aria-pressed='true'] {
+  background: #35373f;
+}
+.party-row {
+  gap: 14px;
+  align-items: flex-end;
+}
+.party-row label {
+  flex: 1 1 170px;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #c5c6cf;
+}
+.party-row.texts label {
+  flex-basis: 240px;
+}
+.party-row textarea {
+  width: 100%;
+  min-height: 82px;
+}
+.party-toggles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 8px 14px;
+}
+.party-toggles > .toggle {
+  background: #24252a;
+  border-radius: 9px;
+  padding-inline: 14px;
+}
+.party fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.party legend {
+  font-size: 13px;
+  color: #c5c6cf;
+  padding: 0 0 7px;
+}
+.party-scenes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.party-scenes button {
+  min-height: 34px;
+  padding: 4px 13px;
+  border-radius: 17px;
+  border: 1px solid #45474f;
+  color: #b9bbc5;
+  font-size: 13px;
+}
+.party-scenes button[aria-pressed='true'] {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #16180f;
+}
+.party-more {
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.party-hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+.party-delay {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.party-delay span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.party-stock {
+  justify-content: space-between;
+  gap: 12px 22px;
+  background: #24252a;
+  border-radius: 11px;
+  padding: 13px 15px;
+}
+.party-stock > div {
+  flex: 1 1 260px;
+}
+.party-stock p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.on-air {
+  gap: 7px;
+  color: var(--lime);
+  font-size: 13px;
+}
+.on-air i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.on-air.reconnecting {
+  color: #ffb660;
+}
+@media (max-width: 640px) {
+  .party-kind .spacer {
+    display: none;
+  }
+  .on-air span {
+    display: none;
+  }
+}

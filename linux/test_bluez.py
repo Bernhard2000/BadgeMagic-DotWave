@@ -8,6 +8,18 @@ from devices import Cancellation
 from test_devices import b64
 
 
+class LiveCommandTests(unittest.TestCase):
+    def test_live_commands_never_reach_flash(self):
+        frame = b"\x03" + bytes(88)
+        for allowed in (b"\x02\x00", b"\x02\x01", frame):
+            self.assertEqual(b.live_command(allowed), allowed)
+        # 0x05 and 0x06 prepare and save badge settings.
+        for command in set(range(256)) - {3}:
+            for packet in (bytes([command]), bytes([command]) + bytes(88)):
+                with self.assertRaises(ValueError):
+                    b.live_command(packet)
+
+
 class FakeBlueZ:
     def __init__(self):
         self.data = {

@@ -304,6 +304,18 @@ def write_ble(device_id, payload, cancel, progress, pin=None):
         )
 
 
+LIVE_START, LIVE_STOP = b"\x02\x00", b"\x02\x01"
+
+
+def live_command(packet):
+    """Allow only the live commands that stay in the badge's RAM.
+
+    The same characteristic also accepts 0x06, which writes the settings to flash. A show
+    sends thousands of packets, so nothing that wears the flash may pass here.
+    """
+    return packet if packet in (LIVE_START, LIVE_STOP) else frame(packet)
+
+
 def frame(data):
     raw = data if isinstance(data, bytes) else decode(data, 89)
     if len(raw) != 89 or raw[0] != 3 or any(high > 7 for high in raw[2::2]):
@@ -322,6 +334,7 @@ def live(device_id, cancel, pin=None):
         with client.notifications(status) as statuses:
 
             def command(packet):
+                live_command(packet)
                 client.poll()
                 statuses.clear()
                 client.write(target, packet, timeout=2)
@@ -341,16 +354,16 @@ def live(device_id, cancel, pin=None):
 
             check_cancel(cancel)
             try:
-                command(b"\x02\x00")
+                command(LIVE_START)
                 yield lambda data: command(frame(data))
             except Exception:
                 # Preserve the original failure even if the badge has vanished.
                 client.cancel = None
                 with suppress(Exception):
-                    command(b"\x02\x01")
+                    command(LIVE_STOP)
                 raise
             else:
                 # The app may be closing. Still attempt to resume playback and
                 # release notifications before disconnecting our connection.
                 client.cancel = None
-                command(b"\x02\x01")
+                command(LIVE_STOP)

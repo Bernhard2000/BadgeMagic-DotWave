@@ -15,6 +15,7 @@ import {
   Images,
   ImageDown,
   Layers3,
+  PartyPopper,
   Pencil,
   PencilLine,
   Redo2,
@@ -38,6 +39,7 @@ import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
+import { useLive } from './ui/useLive'
 import { Projects } from './ui/Projects'
 import { Firmware } from './ui/Firmware'
 import { Guide } from './ui/Guide'
@@ -98,6 +100,7 @@ function Studio() {
     }
   }, [player.ms, player.running])
   const badges = useBadges()
+  const live = useLive(ed)
   const { device } = badges
   useEffect(() => {
     caret.current = null
@@ -262,6 +265,10 @@ function Studio() {
     setDialog('reader')
   }
   const connect = () => setDialog('device')
+  const openParty = () => {
+    live.change({ mode: 'party' })
+    setDialog('live')
+  }
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -309,6 +316,7 @@ function Studio() {
             { text: 'Save to library', icon: BookmarkPlus, run: saveClip },
             { text: 'Export artwork', icon: ImageDown, run: exportClip, shortcut: 'Ctrl E' },
             null,
+            { text: 'New Year show', icon: PartyPopper, run: openParty },
             { text: 'Load demo', icon: Layers3, run: () => reset(true) },
             { text: 'Badge firmware', icon: Cpu, run: () => setDialog('firmware') },
             { text: 'Guide & shortcuts', icon: HelpCircle, run: () => setDialog('help'), shortcut: '?' },
@@ -319,6 +327,16 @@ function Studio() {
         </Menu>
         <span className="spacer" />
         {!ed.saved && <span className="warning">Export to save</span>}
+        {live.state.phase !== 'idle' && (
+          <Button
+            className={'on-air ' + live.state.phase}
+            label={'Live display running: ' + live.state.title}
+            onClick={() => setDialog('live')}
+          >
+            <i />
+            <span>{live.state.phase === 'reconnecting' ? 'Reconnecting' : live.state.title}</span>
+          </Button>
+        )}
         <div className="history">
           <Button label="Undo" icon={Undo2} disabled={!ed.canUndo} onClick={() => history()} />
           <Button label="Redo" icon={Redo2} disabled={!ed.canRedo} onClick={() => history(true)} />
@@ -451,7 +469,9 @@ function Studio() {
       {dialog === 'reader' && (
         <Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify} />
       )}
-      {dialog === 'live' && <Live ed={ed} b={badges} color={color} close={close} />}
+      {dialog === 'live' && (
+        <Live ed={ed} b={badges} live={live} color={color} close={close} notify={notify} />
+      )}
       {dialog === 'projects' && <Projects ed={ed} close={close} color={color} notify={notify} />}
       {dialog === 'help' && <Guide close={close} />}
       {dialog === 'export' && (

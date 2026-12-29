@@ -22,6 +22,20 @@ The editor explicitly requests live mode. Never fall back to a persistent write.
 * `op:"liveFrame", data:string` decodes to exactly 89 bytes. Require command 03 and 44 little-endian 11-bit words (bit 0 at top). The client awaits each result before sending the next frame.
 * `op:"liveStop"` leaves the live display with bytes 02 01, unsubscribes and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. Live mode has no firmware commands.
 
+### Scheduled shows
+
+Live displays that must continue without the editor (New Year show, clock, countdown, scores, playlist) use a native player. The editor renders frames ahead of time. The host sends whichever frame is due by its own wall clock, skips frames that are already over, and reconnects by itself.
+
+* `op:"showStart", deviceId:string, pin?:string, title:string, tag:string` connects like `liveStart` and returns true once the badge has entered live mode. Android then runs a foreground service with a notification. Linux keeps the show in the system tray when its window is closed. Other device operations are refused until the show ends.
+* `op:"showQueue", from:number, to:number, frames:string, times:number[], order:number[], replace:boolean, last:boolean` appends a chunk. `from` and `to` are epoch milliseconds. `frames` is base64 of n × 88 bytes, 44 little-endian columns each. `times` are strictly increasing offsets from `from`, and `order` names the frame for each time. `replace` drops everything queued from `from` on. `last` ends the show at `to`. Limits per chunk: 20,000 frames, 80,000 times and 12 hours.
+* `op:"showStatus"` returns `{state, title, tag, until, error}` with state `idle`, `connecting`, `playing`, `reconnecting` or `ended`. A reloaded editor uses it to find a running show.
+* `op:"showStop"` leaves live mode and disconnects.
+* `op:"battery", ask:boolean` (Android) returns whether the app is exempt from battery optimization. With `ask` it opens the system question.
+
+### Flash wear
+
+Live display must never write the badge's flash. In FOSSASIA firmware v0.2, command 03 copies the frame into the display buffer in RAM and command 02 only switches live mode on or off. Bonding is disabled, so reconnecting stores nothing either. The same characteristic also accepts 06, which writes the settings to flash. Both hosts therefore allow only `02 00`, `02 01` and complete `03` frames, checked where the packet is sent (`live_command` in `linux/bluez.py`, `liveCommand` in `BadgeProgram.java`). Do not add a live effect that uses `write`: each stored upload erases and rewrites data flash once.
+
 For open firmware that requests pairing, a user-supplied optional string field `pin` on a BLE `write` or `liveStart` must be four decimal digits. Check that the open profile is present before sending the digits as ASCII padded to 16 bytes on FEE1. Keep the PIN in memory only for this dialog and never log it.
 
 ## Firmware

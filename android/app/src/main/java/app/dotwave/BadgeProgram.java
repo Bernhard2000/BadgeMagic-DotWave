@@ -33,8 +33,21 @@ final class BadgeProgram {
         return pin;
     }
 
+    /**
+     * Allow only the live commands that stay in the badge's RAM. The same characteristic
+     * also accepts 0x06, which writes the settings to flash. A show sends thousands of
+     * packets, so nothing that wears the flash may pass here.
+     */
+    static byte[] liveCommand(byte[] data) {
+        boolean mode = data.length == 2 && data[0] == 2 && (data[1] == 0 || data[1] == 1);
+        return mode ? data : checkFrame(data);
+    }
+
     static byte[] frame(String data) {
-        byte[] frame = decode(data, 89);
+        return checkFrame(decode(data, 89));
+    }
+
+    private static byte[] checkFrame(byte[] frame) {
         if (frame.length != 89 || frame[0] != 3) {
             throw new IllegalArgumentException("Expected a 44 × 11 live frame.");
         }

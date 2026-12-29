@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
+  BatteryCharging,
   Bluetooth,
   Camera,
   Clock3,
   ListMusic,
   Minus,
+  PartyPopper,
   Pause,
   Play,
   Plus,
@@ -15,158 +17,135 @@ import {
   Timer,
   Trophy,
 } from 'lucide-react'
-import { errorText } from '../core/host'
-import { broadcast, playlist, scoreFace, timerFace, wallClock, type Team } from '../core/live'
+import { host } from '../core/host'
+import type { Team } from '../core/live'
 import { clamp } from '../core/matrix'
+import type { LiveMode, LiveSettings } from '../core/onair'
 import { artMessage, label } from '../core/project'
-import { Button, Dialog, Select, Toggle } from './common'
+import { session } from '../core/session'
+import { partyTarget, storedParty } from '../core/show'
+import { Button, Dialog, Select, Toggle, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
+import { PartyPanel } from './Party'
 import type { Editor } from './useEditor'
+import type { LiveState } from './useLive'
 import './live.css'
 
 const modes = [
+  ['party', 'New Year', PartyPopper],
   ['clock', 'Clock', Clock3],
   ['timer', 'Countdown', Timer],
   ['score', 'Scores', Trophy],
   ['loop', 'Playlist', ListMusic],
 ] as const
-type Mode = (typeof modes)[number][0]
-type State = 'idle' | 'connecting' | 'live' | 'stopping'
 
-export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: string; close: () => void }) {
-  const [mode, choose] = useState<Mode>('clock')
-  const [seconds, showSeconds] = useState(true),
-    [twelve, showTwelve] = useState(false)
-  const [teams, setTeams] = useState<[Team, Team]>([
-    { name: 'AT', points: 0 },
-    { name: 'DE', points: 0 },
-  ])
-  const [total, setTotal] = useState(300)
-  const [timer, setTimer] = useState<{ left: number; started: number | null }>({
-    left: total * 1000,
-    started: null,
-  })
-  const [all, setAll] = useState(true)
-  const [loop, setLoop] = useState<{ first: number; elapsed: number; started: number | null }>({
-    first: ed.active,
-    elapsed: 0,
-    started: null,
-  })
-  const [now, tick] = useState(() => performance.now())
+export function Live({
+  ed,
+  b,
+  live,
+  color,
+  close,
+  notify,
+}: {
+  ed: Editor
+  b: Badges
+  live: LiveState
+  color: string
+  close: () => void
+  notify: Notify
+}) {
+  const { settings, change, state, program } = live
+  const { mode, seconds, twelve, teams, total, timer, all, loop } = settings
+  const [, redraw] = useState(0)
   const [pin, setPin] = useState('')
   const [connect, setConnect] = useState(false)
-  const [state, status] = useState<State>('idle')
-  const [error, setError] = useState('')
-  const session = useRef<AbortController | null>(null)
-  const busy = state !== 'idle'
+  const [exempt, setExempt] = useState(true)
+  const now = Date.now()
+  const face = program.face(now)
+  const busy = state.phase !== 'idle'
   const destination = target(b, pin)
-  const countdown = timer.started !== null
+  const android = b.info?.platform === 'android'
+  const countdown = timer.started !== null && timer.started + timer.left > now
+  const over = timer.started !== null && !countdown
   const playing = loop.started !== null
-  const left = timer.left - (timer.started === null ? 0 : Math.max(0, now - timer.started))
   const elapsed = loop.elapsed + (loop.started === null ? 0 : Math.max(0, now - loop.started))
-  const entry = playlist(ed.compiled, loop.first, elapsed, all)
-  const face =
-    mode === 'clock'
-      ? wallClock(new Date(), seconds, twelve)
-      : mode === 'timer'
-        ? timerFace(left, total * 1000)
-        : mode === 'score'
-          ? scoreFace(teams)
-          : { pixels: entry.pixels, caption: label(ed.project.messages[entry.index]) }
-  const current = useRef(face.pixels)
-  current.current = face.pixels
+  const playingIndex = program.message?.(now) ?? 0
 
   useEffect(() => {
-    const ms = mode === 'loop' && playing ? 25 : countdown ? 120 : mode === 'clock' ? 250 : 0
+    const ms = mode === 'party' || (mode === 'loop' && playing) ? 50 : mode === 'score' ? 0 : 120
     if (!ms) return
-    const id = setInterval(() => tick(performance.now()), ms)
+    const id = setInterval(() => redraw(n => n + 1), ms)
     return () => clearInterval(id)
-  }, [mode, playing, countdown])
+  }, [mode, playing])
   useEffect(() => {
-    if (countdown && left <= 0) setTimer({ left: 0, started: null })
-  }, [left, countdown])
-  useEffect(() => {
-    const background = () => {
-      if (document.hidden && session.current) {
-        status('stopping')
-        session.current.abort()
-      }
+    if (!android) return
+    const check = () => {
+      if (!document.hidden) void host.battery(false).then(setExempt, () => {})
     }
-    document.addEventListener('visibilitychange', background)
-    return () => {
-      document.removeEventListener('visibilitychange', background)
-      session.current?.abort()
-    }
-  }, [])
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [android])
 
-  function setMode(next: Mode) {
-    const stamp = performance.now()
-    tick(stamp)
-    if (next === 'loop' && !playing) setLoop({ ...loop, started: stamp })
-    else if (next !== 'loop' && playing) setLoop({ ...loop, elapsed, started: null })
-    choose(next)
+  function setMode(next: LiveMode) {
+    const update: Partial<LiveSettings> = { mode: next, rehearsal: null }
+    if (next === 'loop' && !playing) update.loop = { first: ed.active, elapsed: 0, started: Date.now() }
+    change(update)
   }
-  function adjust(i: number, change: Partial<Team>) {
+  function adjust(i: number, part: Partial<Team>) {
     const next: [Team, Team] = [...teams]
-    next[i] = { ...next[i], ...change }
-    setTeams(next)
+    next[i] = { ...next[i], ...part }
+    change({ teams: next })
   }
   function resetTimer(value = total) {
     const length = clamp(Math.round(value), 0, 5999)
-    setTotal(length)
-    setTimer({ left: length * 1000, started: null })
+    change({ total: length, timer: { left: length * 1000, started: null } })
   }
   function chooseBadge() {
     setConnect(true)
-    setError('')
     setPin('')
     if (b.kind !== 'ble' || !b.list.length) void b.scan('ble')
   }
   async function start() {
-    if (session.current || destination?.kind !== 'ble') return
-    const job = new AbortController()
-    session.current = job
-    setError('')
-    status('connecting')
-    try {
-      await broadcast(
-        destination,
-        job.signal,
-        () => current.current,
-        () => {
-          status('live')
-          setPin('')
-        },
-      )
-    } catch (e) {
-      setError(errorText(e))
-    } finally {
-      session.current = null
-      status('idle')
-      setPin('')
+    if (destination?.kind !== 'ble') return
+    if (program.end !== undefined && program.end <= Date.now()) {
+      notify('This date has passed. Choose another one.', true)
+      return
     }
+    const code = destination
+    setPin('')
+    await session.start(code, b.device?.name ?? 'Badge', program)
   }
-  function stop() {
-    status('stopping')
-    session.current?.abort()
+  function createSet() {
+    const at = partyTarget(settings.party, new Date())
+    if (at === null) {
+      notify('Choose a date and time first.', true)
+      return
+    }
+    const set = storedParty(settings.party, at, ed.project.stride)
+    ed.edit({ ...set, library: ed.project.library }, '', 2, 0)
+    close()
+    notify('Stored show ready · Undo brings back your messages')
+  }
+  const words = {
+    idle: 'Preview only',
+    connecting: 'Connecting…',
+    playing: 'Live' + (state.device ? ' · ' + state.device : ''),
+    reconnecting: 'Reconnecting…',
+    stopping: 'Disconnecting…',
   }
   return (
-    <Dialog wide title="Live display" icon={Radio} className="live-desk" close={close} locked={busy}>
+    <Dialog wide title="Live display" icon={Radio} className="live-desk" close={close}>
       <section>
         <div className="reader-display">
           <Matrix pixels={face.pixels} color={color} name={face.caption} />
         </div>
         <div className="live-state">
-          <span className={state}>
+          <span className={state.phase === 'playing' ? 'live' : state.phase}>
             <i />
-            {state === 'idle'
-              ? 'Preview only'
-              : state === 'connecting'
-                ? 'Connecting…'
-                : state === 'stopping'
-                  ? 'Disconnecting…'
-                  : 'Live · ' + b.device?.name}
+            {settings.rehearsal && mode === 'party' ? 'Rehearsal · ' : ''}
+            {words[state.phase]}
           </span>
           <span>{face.caption}</span>
         </div>
@@ -178,10 +157,12 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
           ))}
         </div>
         <div className="live-controls">
-          {mode === 'clock' ? (
+          {mode === 'party' ? (
+            <PartyPanel settings={settings} change={change} store={createSet} />
+          ) : mode === 'clock' ? (
             <div className="clock-settings">
-              <Toggle label="Show seconds" active={seconds} change={() => showSeconds(!seconds)} />
-              <Toggle label="12-hour clock" active={twelve} change={() => showTwelve(!twelve)} />
+              <Toggle label="Show seconds" active={seconds} change={() => change({ seconds: !seconds })} />
+              <Toggle label="12-hour clock" active={twelve} change={() => change({ twelve: !twelve })} />
             </div>
           ) : mode === 'timer' ? (
             <div className="time-settings">
@@ -225,16 +206,19 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
                 icon={countdown ? Pause : Play}
                 disabled={!total}
                 onClick={() => {
-                  const stamp = performance.now()
-                  tick(stamp)
-                  setTimer(
-                    countdown
+                  const stamp = Date.now()
+                  change({
+                    timer: countdown
                       ? { left: Math.max(0, timer.left - (stamp - timer.started!)), started: null }
-                      : { left: timer.left || total * 1000, started: stamp },
-                  )
+                      : { left: over ? total * 1000 : timer.left || total * 1000, started: stamp },
+                  })
                 }}
               >
-                {countdown ? 'Pause' : timer.left > 0 && timer.left !== total * 1000 ? 'Resume' : 'Start'}
+                {countdown
+                  ? 'Pause'
+                  : !over && timer.left > 0 && timer.left !== total * 1000
+                    ? 'Resume'
+                    : 'Start'}
               </Button>
             </div>
           ) : mode === 'score' ? (
@@ -272,7 +256,7 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
                 <Button
                   icon={ArrowLeftRight}
                   className="small"
-                  onClick={() => setTeams([teams[1], teams[0]])}
+                  onClick={() => change({ teams: [teams[1], teams[0]] })}
                 >
                   Swap sides
                 </Button>
@@ -280,10 +264,12 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
                   icon={RotateCcw}
                   className="small"
                   onClick={() =>
-                    setTeams([
-                      { ...teams[0], points: 0 },
-                      { ...teams[1], points: 0 },
-                    ])
+                    change({
+                      teams: [
+                        { ...teams[0], points: 0 },
+                        { ...teams[1], points: 0 },
+                      ],
+                    })
                   }
                 >
                   Reset scores
@@ -295,47 +281,52 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
               <div className="playlist-choose">
                 <Select
                   label="Playing message"
-                  value={entry.index}
+                  value={playingIndex}
                   options={ed.project.messages.map((m, i) => [i, i + 1 + ' · ' + label(m)] as const)}
                   change={first =>
-                    setLoop({ first, elapsed: 0, started: playing ? performance.now() : null })
+                    change({ loop: { first, elapsed: 0, started: playing ? Date.now() : null } })
                   }
                 />
                 <Button
                   icon={playing ? Pause : Play}
                   className="outline"
                   label={playing ? 'Pause playlist' : 'Play playlist'}
-                  onClick={() => setLoop({ ...loop, elapsed, started: playing ? null : performance.now() })}
+                  onClick={() => change({ loop: { ...loop, elapsed, started: playing ? null : Date.now() } })}
                 />
               </div>
               <Toggle
                 label="Cycle all messages"
                 active={all}
-                change={() => {
-                  setAll(!all)
-                  setLoop({ first: entry.index, elapsed: 0, started: playing ? performance.now() : null })
-                }}
+                change={() =>
+                  change({
+                    all: !all,
+                    loop: { first: playingIndex, elapsed: 0, started: playing ? Date.now() : null },
+                  })
+                }
               />
-              <progress value={entry.position} max={1} />
             </div>
           )}
         </div>
         <div className="broadcast-note">
-          {busy ? (
-            <p>
-              Changes appear on the badge as you make them. Keep Dotwave open. Stop to return to the stored
-              messages.
-            </p>
-          ) : (
-            <p>
-              Stream over Bluetooth to a badge with the FOSSASIA F055 service. Stored messages stay intact.
-              The app must remain open.
-            </p>
+          <p>
+            {busy
+              ? 'Changes appear on the badge right away. You can close this window or use other apps while it plays.'
+              : 'Stream over Bluetooth to a badge with the FOSSASIA F055 service. It keeps playing in the background, your stored messages stay intact, and frames only use the badge’s RAM, not its flash memory.'}
+          </p>
+          {android && !exempt && (
+            <Button
+              className="outline battery"
+              icon={BatteryCharging}
+              onClick={() => void host.battery(true)}
+            >
+              Allow long background shows
+            </Button>
           )}
           {connect && !busy && <DevicePicker b={b} pin={pin} setPin={setPin} only="ble" />}
-          {error && (
+          {state.error && (
             <p role="alert" className="warning">
-              {error}
+              {state.error}
+              {state.phase === 'reconnecting' && ' The show continues on time once the badge is back.'}
             </p>
           )}
         </div>
@@ -343,7 +334,7 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
       <footer>
         <Button
           icon={Camera}
-          disabled={busy || ed.project.messages.length >= 8}
+          disabled={ed.project.messages.length >= 8}
           onClick={() => {
             if (ed.add(artMessage([face.pixels], face.caption.slice(0, 80)))) close()
           }}
@@ -352,7 +343,12 @@ export function Live({ ed, b, color, close }: { ed: Editor; b: Badges; color: st
         </Button>
         <span className="spacer" />
         {busy ? (
-          <Button icon={Square} className="outline" disabled={state === 'stopping'} onClick={stop}>
+          <Button
+            icon={Square}
+            className="outline"
+            disabled={state.phase === 'stopping'}
+            onClick={() => void session.stop()}
+          >
             Stop broadcast
           </Button>
         ) : connect ? (

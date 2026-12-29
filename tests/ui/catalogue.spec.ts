@@ -24,7 +24,7 @@ test('offline catalogue searches all designs and every artwork download retains 
   expect(
     await page.locator('article').evaluateAll(cards => cards.slice(0, 8).map(c => c.dataset.id)),
   ).toEqual(quickPicks)
-  await expect(page.locator('article:visible')).toHaveCount(219)
+  await expect(page.locator('article:visible')).toHaveCount(art.length)
   for (const width of [320, 390, 900, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
@@ -36,7 +36,9 @@ test('offline catalogue searches all designs and every artwork download retains 
   }
   await expect(page.locator('img[src$=".gif"]')).toHaveCount(0)
   await page.getByRole('button', { name: 'Play loops' }).click()
-  await expect(page.locator('article img[src$=".gif"]')).toHaveCount(16)
+  await expect(page.locator('article img[src$=".gif"]')).toHaveCount(
+    art.filter(a => a.frames.length > 1).length,
+  )
   await page
     .locator('img')
     .evaluateAll(images => Promise.all(images.map(i => (i as HTMLImageElement).decode())))
@@ -55,7 +57,7 @@ test('offline catalogue searches all designs and every artwork download retains 
   await page.getByRole('combobox').selectOption('Scenes')
   await expect(page.getByText('No matches.', { exact: false })).toBeVisible()
   await search.clear()
-  await expect(page.locator('article:visible')).toHaveCount(16)
+  await expect(page.locator('article:visible')).toHaveCount(art.filter(a => a.frames.length > 1).length)
   const samples: { name: string; data: string; expected: number[] }[] = []
   for (const { id, frames } of art) {
     const base = (frames.length > 1 ? 'scenes/' : 'icons/') + id

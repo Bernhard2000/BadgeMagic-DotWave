@@ -116,4 +116,19 @@ public class BadgeProgramTest {
                 packet -> Thread.currentThread().interrupt(), progress::add));
         assertEquals(List.of(0d, 0.5d), progress);
     }
+
+    @Test public void liveCommandsNeverReachFlash() {
+        byte[] frame = new byte[89];
+        frame[0] = 3;
+        for (byte[] allowed : new byte[][]{{2, 0}, {2, 1}, frame}) {
+            assertArrayEquals(allowed, BadgeProgram.liveCommand(allowed));
+        }
+        for (int command = 0; command < 256; command++) {
+            byte[] single = {(byte) command};
+            assertThrows(IllegalArgumentException.class, () -> BadgeProgram.liveCommand(single));
+            byte[] full = new byte[89];
+            full[0] = (byte) command;
+            if (command != 3) assertThrows(IllegalArgumentException.class, () -> BadgeProgram.liveCommand(full));
+        }
+    }
 }

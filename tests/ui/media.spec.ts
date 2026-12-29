@@ -1,3 +1,4 @@
+import { designs } from '../../src/core/examples'
 import { button, clicks, download, expect, exportProject, open, test } from './editor'
 
 test('requested picks, offline favorites, pack export and Badge Magic grid import', async ({ editor: p }) => {
@@ -5,7 +6,7 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   await p.locator('.tab-art').click()
   const labels = ['Coffee', 'Beer mug', 'Radiation', 'Wi-Fi', 'Fish', 'Chicken', 'Bee', 'Pepe']
   await expect(p.locator('.art-grid').first().getByRole('button')).toHaveText(labels)
-  await expect(p.locator('.art-tile')).toHaveCount(219)
+  await expect(p.locator('.art-tile')).toHaveCount(designs().length)
   const search = p.getByRole('searchbox', { name: 'Search clipart' })
   for (const [term, result] of [
     ['radioactivity', 'Radiation'],
@@ -21,8 +22,10 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   await clicks(p, 'Add favorite')
   const file = await download(p, () => clicks(p, 'Export visible designs as a clipart pack'))
   const pack = JSON.parse(file.data.toString('utf8'))
-  expect(pack.clips.length).toEqual(219)
-  expect(pack.clips.filter((c: { frames: number[][] }) => c.frames.length > 1)).toHaveLength(16)
+  expect(pack.clips.length).toEqual(designs().length)
+  expect(pack.clips.filter((c: { frames: number[][] }) => c.frames.length > 1)).toHaveLength(
+    designs().filter(d => d.frames.length > 1).length,
+  )
   await p.reload()
   await p.locator('.tab-art').click()
   await clicks(p, 'Favorites')

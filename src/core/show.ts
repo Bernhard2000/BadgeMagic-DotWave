@@ -237,8 +237,12 @@ export function countdownText(left: number) {
   return hours ? two(hours) + ':' + rest : rest
 }
 
-export function createShow(party: Party, target: number, rehearsal = false): Show {
-  const year = new Date(target).getFullYear()
+export function createShow(
+  party: Party,
+  target: number,
+  rehearsal = false,
+  year = new Date(target).getFullYear(),
+): Show {
   const isYear = party.kind === 'newyear'
   const lead = words[party.language === 'en' ? 'en' : 'de']
   const { before, after } = phrases(party, year)

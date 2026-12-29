@@ -13,11 +13,17 @@ type Call = {
   kind?: string
   enabled?: boolean
   requestId?: string
+  from?: number
+  to?: number
+  times?: number[]
+  replace?: boolean
+  title?: string
 }
 declare global {
   interface Window {
     testCalls: Call[]
     testPlan: 'success' | 'hold' | 'fail' | 'locked'
+    testShow: { state: string; title: string; tag: string; until: number; error: string }
   }
 }
 export const test = base.extend<{ editor: Page }>({
@@ -41,6 +47,7 @@ export async function open(page: Page, native = false) {
     await page.addInitScript(() => {
       window.testCalls = []
       window.testPlan = 'success'
+      window.testShow = { state: 'idle', title: '', tag: '', until: 0, error: '' }
       window.Dotwave = {
         postMessage(json) {
           const call: Call = JSON.parse(json)
@@ -70,6 +77,21 @@ export async function open(page: Page, native = false) {
               }
               case 'cancel':
                 window.dotwaveReceive!({ id: call.requestId!, error: 'Transfer cancelled.' })
+                return reply(true)
+              case 'showStatus':
+                return reply(window.testShow)
+              case 'showStop':
+                window.testShow.state = 'ended'
+                return reply(true)
+              case 'showQueue':
+                window.testShow.until = call.to!
+                return reply(true)
+              case 'battery':
+                return reply(true)
+              case 'showStart':
+                if (window.testPlan === 'fail')
+                  return window.dotwaveReceive!({ id, error: 'F055 service not present.' })
+                Object.assign(window.testShow, { ...call, state: 'playing', error: '' })
                 return reply(true)
               case 'liveStart':
                 if (window.testPlan === 'fail')

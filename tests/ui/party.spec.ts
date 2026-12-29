@@ -1,0 +1,75 @@
+import { button, calls, clicks, draft, expect, open, test } from './editor'
+
+const eve = new Date(2026, 11, 31, 23, 58, 30)
+
+test('the New Year show counts down, rehearses and reaches midnight on the queued schedule', async ({
+  editor: p,
+}) => {
+  await p.clock.install({ time: eve })
+  await open(p, true)
+  await clicks(p, 'Live display')
+  await expect(button(p, 'New Year')).toHaveAttribute('aria-pressed', 'true')
+  const caption = p.locator('.live-state > span').last()
+  await expect(caption).toHaveText(/^01:|NOCH|LEFT/)
+  await clicks(p, 'Rehearse midnight')
+  await expect(p.locator('.live-state')).toContainText('Rehearsal')
+  await p.clock.runFor(8000)
+  await expect(caption).toHaveText(/^[78]$/)
+  await p.clock.runFor(12_000)
+  await expect(caption).toHaveText('2027')
+  await clicks(p, 'Back to real time')
+  await expect(p.locator('.live-state')).not.toContainText('Rehearsal')
+
+  await clicks(p, 'Choose badge')
+  await p.clock.runFor(500)
+  await clicks(p, 'Start broadcast')
+  await p.clock.runFor(2000)
+  await expect(p.locator('.on-air')).toContainText('New Year show')
+  const queue = await calls(p, 'showQueue')
+  const midnight = new Date(2027, 0, 1).getTime()
+  const chunk = queue.find(c => c.from! <= midnight && c.to! > midnight)!
+  expect(chunk.times).toContain(midnight - chunk.from!)
+  expect(await calls(p, 'write')).toHaveLength(0)
+
+  // A reloaded editor finds the running show and keeps it supplied.
+  const show = await p.evaluate(() => window.testShow)
+  await p.addInitScript(value => (window.testShow = value), show)
+  await p.reload()
+  await p.clock.runFor(1500)
+  await expect(p.locator('.on-air')).toBeVisible()
+  await p.locator('.on-air').click()
+  await clicks(p, 'Stop broadcast')
+  await p.clock.runFor(1500)
+  await expect(p.locator('.on-air')).toHaveCount(0)
+})
+
+test('own texts, scenes and another date persist, and a stored set replaces live mode', async ({
+  editor: p,
+}) => {
+  await p.clock.install({ time: new Date(2026, 11, 30, 12) })
+  await open(p)
+  await clicks(p, 'Project menu')
+  await p.locator('.popup').getByRole('button', { name: 'New Year show' }).click()
+  await clicks(p, 'Disco ball')
+  await expect(button(p, 'Disco ball')).toHaveAttribute('aria-pressed', 'false')
+  await clicks(p, 'Own texts and timing')
+  await p.getByLabel('Texts afterwards').fill('SERVUS {year}!')
+  await clicks(p, 'Other date')
+  await p.getByLabel('Date and time').fill('2026-12-30T12:20')
+  await p.getByLabel('Text at zero').fill('30!')
+  await expect(p.locator('.live-state')).toContainText(/19:|20:|LEFT|NOCH/)
+  await p.reload()
+  await clicks(p, 'Live display')
+  await expect(p.getByLabel('Text at zero')).toHaveValue('30!')
+  await expect(button(p, 'Disco ball')).toHaveAttribute('aria-pressed', 'false')
+  await clicks(p, 'Midnight, 31 December')
+  await clicks(p, 'Create stored set')
+  await expect(p.locator('.slot')).toHaveCount(6)
+  await expect(p.locator('.slot.active')).toContainText('start at 10 seconds')
+  await p.clock.runFor(400)
+  const project = await draft(p)
+  expect(project.messages[4].content).toMatchObject({ text: 'SERVUS 2027!' })
+  await expect(p.locator('.memory')).not.toHaveClass(/over/)
+  await clicks(p, 'Undo')
+  await expect(p.locator('.slot')).toHaveCount(3)
+})

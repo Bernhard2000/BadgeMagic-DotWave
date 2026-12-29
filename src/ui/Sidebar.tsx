@@ -11,7 +11,7 @@ export function Memory({size}:{size:number}) {
   return <div className={'memory'+(over?' over':'')}>
     <div><span>Badge memory</span><span>{size>=1024?(size/1024).toFixed(1)+' KB':size+' B'} / 8 KB</span></div>
     <div className="meter"><i style={{width:Math.min(size/PROGRAM_LIMIT*100,100)+'%'}}/></div>
-    {over&&<small>Send fewer messages or use Long text.</small>}
+    {over&&<small>{(size-PROGRAM_LIMIT).toLocaleString()} bytes over. Send fewer messages or use Long text.</small>}
   </div>
 }
 export function Sidebar({ed,add,showQr,showReader,showLive,ask,color,select}:{

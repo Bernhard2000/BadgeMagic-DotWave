@@ -15,6 +15,7 @@ import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
 import { Projects } from './ui/Projects'
+import { Guide } from './ui/Guide'
 import { Codes } from './ui/Codes'
 import { Library } from './ui/Library'
 import { DrawTools, FrameTools, TextLayer, tools } from './ui/ArtTools'
@@ -42,7 +43,7 @@ function Studio() {
   const [hue,setHue]=useState<Hue>(()=>{const h=readSetting('hue','Amber');return Object.hasOwn(colors,h)?h as Hue:'Amber'})
   const [brush,setBrush]=useState<Brush>(defaultBrush)
   const [onion,setOnion]=useState(false)
-  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|'live'|'projects'|null>(null)
+  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|'live'|'projects'|'help'|null>(null)
   const close=()=>setDialog(null)
   const color=colors[hue]
   const caret=useRef<{start:number,end:number}|null>(null)
@@ -117,6 +118,7 @@ function Studio() {
     if(ctrl&&e.key.toLowerCase()==='e'){e.preventDefault();exportClip()}
     if(ctrl&&e.key==='Enter'){e.preventDefault();setDialog('send')}
     if((e.target as HTMLElement)?.matches('input,textarea,select'))return
+    if(e.key==='?'){e.preventDefault();setDialog('help')}
     if(ctrl&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();history(e.shiftKey||e.key.toLowerCase()==='y')}
     if(!ctrl&&!e.altKey&&tab==='draw'){
       const tool=tools.find(t=>t[3]===e.key.toUpperCase())?.[0]
@@ -147,7 +149,8 @@ function Studio() {
         {text:'Export project',icon:Download,run:saveProject,shortcut:'Ctrl S'},null,
         {text:'Save to library',icon:BookmarkPlus,run:saveClip},
         {text:'Export artwork',icon:ImageDown,run:exportClip,shortcut:'Ctrl E'},null,
-        {text:'Load demo',icon:HelpCircle,run:()=>reset(true)}
+        {text:'Load demo',icon:Layers3,run:()=>reset(true)},
+        {text:'Guide & shortcuts',icon:HelpCircle,run:()=>setDialog('help'),shortcut:'?'}
       ]}><span>{project.name}</span><ChevronDown size={16}/></Menu>
       <span className="spacer"/>
       {!ed.saved&&<span className="warning">Export to save</span>}
@@ -187,6 +190,7 @@ function Studio() {
     {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify}/>}
     {dialog==='live'&&<Live ed={ed} b={badges} color={color} close={close}/>}
     {dialog==='projects'&&<Projects ed={ed} close={close} color={color} notify={notify}/>}
+    {dialog==='help'&&<Guide close={close}/>}
     {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} stride={project.stride} color={color} notify={notify} close={close}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}

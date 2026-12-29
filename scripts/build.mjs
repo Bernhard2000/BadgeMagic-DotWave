@@ -19,7 +19,9 @@ const notices = await Promise.all(packages.map(async name => {
 }));
 notices.push('Barcode Writer in Pure PostScript, copyright (c) 2004–2024 Terry Burton, MIT as in bwip-js above.')
 notices.push('ZXing-C++ and ZXingWasm.cpp (Apache-2.0)\n' + await readFile('node_modules/typescript/LICENSE.txt', 'utf8'))
-await writeFile('dist/NOTICES.txt', notices.join('\n\n'));
+const noticeText = notices.join('\n\n');
+const {version} = JSON.parse(await readFile('package.json', 'utf8'));
+await writeFile('dist/NOTICES.txt', noticeText);
 for (const name of ['index.html', 'icon.svg']) await copyFile('src/' + name, 'dist/' + name);
 
 const options = {
@@ -27,7 +29,11 @@ const options = {
   bundle: true, minify: !watch, target: ['chrome100'], charset: 'utf8',
   loader: { '.woff2': 'dataurl', '.wasm': 'binary' },
   outfile: 'dist/studio.js', logLevel: 'info',
-  define: { 'process.env.NODE_ENV': JSON.stringify(watch ? 'development' : 'production') },
+  define: {
+    'process.env.NODE_ENV': JSON.stringify(watch ? 'development' : 'production'),
+    DOTWAVE_NOTICES: JSON.stringify(noticeText),
+    DOTWAVE_VERSION: JSON.stringify(version),
+  },
 };
 if (watch) {
   const ctx = await context(options);

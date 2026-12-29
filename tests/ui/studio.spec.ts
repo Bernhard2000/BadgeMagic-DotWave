@@ -187,3 +187,14 @@ test('scrubbing selects the frame to edit and an oversized loop can fit in one u
   await clicks(p,'Undo')
   await expect(p.locator('.film-frame')).toHaveCount(134)
 })
+
+test('keyboard guide and bundled credits work offline',async({editor:p})=>{
+  await open(p)
+  await p.keyboard.press('?')
+  await expect(p.getByRole('dialog',{name:'Guide & shortcuts'})).toBeVisible()
+  await p.getByText('About Dotwave',{exact:false}).click()
+  await expect(p.locator('.guide pre')).toContainText('zxing-wasm')
+  await p.keyboard.press('Escape')
+  await p.locator('#message').fill('?')
+  await expect(p.getByRole('dialog')).toHaveCount(0)
+})

@@ -95,7 +95,7 @@ def candidates(snapshot):
         if not device or not device.get("Address"):
             continue
         name = device.get("Name") or "LED badge"
-        normalized = device.get("Name", "").replace(" ", "").lower()
+        normalized = re.sub("[ _-]", "", device.get("Name", "").lower())
         # FEE0 alone is also advertised by unrelated fitness trackers.
         if (not normalized.startswith(("lsled", "vblab", "ledbadge", "badgemagic"))
                 and uuid("f055") not in device.get("UUIDs", ())):
@@ -173,7 +173,11 @@ def connected(device_id, cancel, pin):
                     raise TimeoutError("Timed out waiting for badge services. Reconnect and try again.")
                 check_cancel(cancel, 0.15)
             if pin is not None:
-                service(snapshot, path, "f055")
+                try:
+                    service(snapshot, path, "f055")
+                except RuntimeError:
+                    raise RuntimeError("PIN entry requires the FOSSASIA F055 service. "
+                                       "Leave the PIN blank on standard badges.") from None
                 target = legacy_target(snapshot, path)
                 check_cancel(cancel)
                 try:
@@ -230,5 +234,10 @@ def live(device_id, cancel, pin=None):
             try:
                 command(b"\x02\x00")
                 yield lambda data: command(frame(data))
-            finally:
+            except Exception:
+                # Preserve the original failure even if the badge has vanished.
+                with suppress(Exception):
+                    command(b"\x02\x01")
+                raise
+            else:
                 command(b"\x02\x01")

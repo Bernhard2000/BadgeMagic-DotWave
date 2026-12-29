@@ -11,7 +11,7 @@ from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import (QWebEnginePage, QWebEngineProfile, QWebEngineSettings,
                                    QWebEngineUrlRequestInterceptor)
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 
 from devices import decode
 from worker import DeviceWorker
@@ -157,6 +157,19 @@ class Studio(QMainWindow):
     def reply(self, payload):
         if self.page.url() == self.page.index:
             self.page.runJavaScript(f"window.dotwaveReceive?.({json.dumps(payload, allow_nan=False)})")
+
+    def closeEvent(self, event):
+        pending = self.worker.pending
+        if pending and pending[1] == "write":
+            buttons = QMessageBox.StandardButton
+            choice = QMessageBox.warning(
+                self, "Transfer in progress", "Close Dotwave and interrupt the transfer? "
+                "The badge may need the full program sent again.",
+                buttons.Close | buttons.Cancel, buttons.Cancel)
+            if choice != buttons.Close:
+                event.ignore()
+                return
+        super().closeEvent(event)
 
     def shutdown(self):
         QSettings().setValue("geometry", self.saveGeometry())

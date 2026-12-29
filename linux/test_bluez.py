@@ -57,7 +57,7 @@ class BlueZTests(unittest.TestCase):
 
     def test_scan_filter(self):
         device = self.fake.data["/dev"][b.DEVICE]
-        for name in ("LSLED", "VBLAB", "LED Badge Magic"):
+        for name in ("LSLED", "VBLAB", "LED Badge Magic", "LED_Badge-Magic"):
             device["Name"] = name
             self.assertEqual(next(b.candidates(self.fake.data))[2]["name"], name)
         device.update(Name="Band", UUIDs=[b.uuid("fee0")])

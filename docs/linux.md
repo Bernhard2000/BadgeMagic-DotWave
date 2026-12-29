@@ -70,3 +70,5 @@ python3 linux/smoke.py
 ```
 
 The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine and WebChannel offscreen with a temporary local page and profile. The archive at `build/dotwave-linux.tar.gz` includes the application, built editor, notices, this guide and the optional USB rule. It needs the system runtime packages above. Extract it and run `./dotwave-linux/dotwave`.
+
+For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It exercises Gio's live command and notification handling against a test service on a private D-Bus daemon. No badge or adapter is required.

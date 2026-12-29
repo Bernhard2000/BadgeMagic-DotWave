@@ -1,8 +1,19 @@
+import type { Chunk } from './session'
 import type { FirmwareStatus, Image, Probe, Progress, Receipt } from './firmware'
 export type Kind = 'usb' | 'ble'
 export type Device = { id: string; name: string; detail: string; writable: boolean }
 export type Target = { kind: Kind; deviceId: string; pin?: string }
 export type HostInfo = { platform: 'linux' | 'android' | 'web'; version: string }
+export type ShowStatus =
+  | { state: 'idle'; error?: string }
+  | { state: 'ended'; error?: string }
+  | {
+      state: 'connecting' | 'playing' | 'reconnecting'
+      title: string
+      tag: string
+      until: number
+      error?: string
+    }
 type Bridge = { postMessage: (json: string) => void }
 type Channel = { objects: { Dotwave: Bridge } }
 type Reply = { id: string; error?: string; progress?: number; stage?: string; result?: unknown }
@@ -129,6 +140,15 @@ export const host = {
   liveStart: (target: Target) => request<boolean>({ op: 'liveStart', ...target }),
   liveFrame: (data: Uint8Array) => request<boolean>({ op: 'liveFrame', data: bytes64(data) }),
   liveStop: () => request<boolean>({ op: 'liveStop' }),
+  showStart: (target: Target, title: string, tag: string) =>
+    request<boolean>({ op: 'showStart', ...target, title, tag }),
+  showQueue: (chunk: Chunk & { replace: boolean }) => request<boolean>({ op: 'showQueue', ...chunk }),
+  async showStatus(): Promise<ShowStatus> {
+    return (await bridge()) ? request({ op: 'showStatus' }) : { state: 'idle' }
+  },
+  /** Android only. Ask the system to leave a running show alone. */
+  battery: (ask: boolean) => request<boolean>({ op: 'battery', ask }),
+  showStop: () => request<boolean>({ op: 'showStop' }),
 }
 
 export async function saveFile(name: string, file: Blob): Promise<boolean> {

@@ -189,6 +189,10 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         command(BadgeProgram.frame(encoded));
     }
 
+    void packet(byte[] frame) throws IOException, InterruptedException {
+        command(frame);
+    }
+
     private void command(byte[] data) throws IOException, InterruptedException {
         events.command(data, bytes -> write(control, bytes));
     }

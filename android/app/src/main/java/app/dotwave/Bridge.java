@@ -1,9 +1,11 @@
 package app.dotwave;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -14,7 +16,7 @@ import java.util.function.DoubleConsumer;
 /** Serialize hardware operations off the UI and WebView threads, including cleanup. */
 final class Bridge {
     // A replacement activity must not race a previous worker still finishing an installation.
-    private static final AtomicReference<Bridge> DEVICE = new AtomicReference<>();
+    private static final AtomicReference<Object> DEVICE = new AtomicReference<>();
     private final MainActivity activity;
     private final UsbFirmware firmware;
     private final UsbBadges usb;
@@ -99,7 +101,27 @@ final class Bridge {
                     send(id, "error", "Could not confirm exit from live mode. Reconnect your badge.");
                 }
             });
-            case "scan", "write", "liveStart", "liveFrame", "save",
+            case "showStatus" -> send(id, "result", status());
+            case "showQueue" -> {
+                ShowPlayer show = ShowService.current();
+                try {
+                    if (show == null) throw new IOException("Start a live display first.");
+                    show.queue(request.getLong("from"), request.getLong("to"),
+                            BadgeProgram.decode(text(request, "frames"), Cues.MAX_FRAMES * Cues.FRAME),
+                            numbers(request.getJSONArray("times")), numbers(request.getJSONArray("order")),
+                            request.optBoolean("replace"), request.optBoolean("last"));
+                    send(id, "result", true);
+                } catch (IOException | IllegalArgumentException invalid) {
+                    send(id, "error", invalid.getMessage());
+                }
+            }
+            case "showStop" -> {
+                ShowPlayer show = ShowService.current();
+                if (show != null) show.stop();
+                send(id, "result", true);
+            }
+            case "battery" -> send(id, "result", activity.battery(request.optBoolean("ask")));
+            case "scan", "write", "liveStart", "liveFrame", "showStart", "save",
                     "firmwareStatus", "firmwareProbe", "firmwareFlash", "firmwareBle" -> {
                 if (operation != null) {
                     send(id, "error", "Finish the current operation first.");
@@ -121,8 +143,10 @@ final class Bridge {
                 if (closed || cancelId != null) throw new InterruptedException();
                 running = Thread.currentThread();
             }
-            if (!DEVICE.compareAndSet(null, this) && DEVICE.get() != this) {
-                throw new IOException("Another device operation is in progress.");
+            // Exports and file dialogs may accompany a show. Radio and USB work may not.
+            if (!op.equals("save") && !DEVICE.compareAndSet(null, this) && DEVICE.get() != this) {
+                throw new IOException(ShowService.current() != null ? "Stop the live display first."
+                        : "Another device operation is in progress.");
             }
             result = perform(id, op, request);
         } catch (Exception ex) {
@@ -153,6 +177,44 @@ final class Bridge {
                 cancelId = null;
             }
         }
+    }
+
+    private static int[] numbers(JSONArray list) throws JSONException {
+        if (list.length() > Cues.MAX_CUES) throw new JSONException("Too many cues");
+        int[] values = new int[list.length()];
+        for (int i = 0; i < values.length; i++) values[i] = list.getInt(i);
+        return values;
+    }
+
+    private static JSONObject status() throws JSONException {
+        ShowPlayer show = ShowService.latest();
+        if (show == null) return new JSONObject().put("state", "idle");
+        return new JSONObject().put("state", show.state().name().toLowerCase(Locale.ROOT))
+                .put("title", show.title).put("tag", show.tag)
+                .put("until", show.until()).put("error", show.error());
+    }
+
+    private boolean startShow(JSONObject request, String deviceId, byte[] pin) throws Exception {
+        String title = request.optString("title", "Live display");
+        ShowPlayer show = new ShowPlayer(title.substring(0, Math.min(80, title.length())),
+                request.optString("tag"), () -> {
+            BadgeGatt session = ble.connect(deviceId, pin);
+            try {
+                session.start();
+            } catch (Exception failed) {
+                session.close();
+                throw failed;
+            }
+            return new ShowPlayer.Link() {
+                @Override public void frame(byte[] packet) throws Exception { session.packet(packet); }
+                @Override public void close() { session.close(); }
+            };
+        }, System::currentTimeMillis);
+        show.open();
+        DEVICE.set(show);
+        activity.askForNotifications();
+        ShowService.begin(activity, show, () -> DEVICE.compareAndSet(show, null));
+        return true;
     }
 
     private Object perform(String id, String op, JSONObject request) throws Exception {
@@ -189,7 +251,7 @@ final class Bridge {
             }
             return activity.save(name, mime, BadgeProgram.decode(text(request, "data"), BadgeProgram.MAX_EXPORT));
         }
-        boolean wireless = op.equals("liveStart") || switch (text(request, "kind")) {
+        boolean wireless = op.equals("liveStart") || op.equals("showStart") || switch (text(request, "kind")) {
             case "ble" -> true;
             case "usb" -> false;
             default -> throw new IOException("Choose USB or Bluetooth.");
@@ -202,6 +264,10 @@ final class Bridge {
         String deviceId = text(request, "deviceId");
         byte[] pin = request.has("pin") ? BadgeProgram.pin(text(request, "pin")) : null;
         if (pin != null && !wireless) throw new IOException("PIN entry requires a Bluetooth badge.");
+        if (op.equals("showStart")) {
+            activity.requireBluetooth();
+            return startShow(request, deviceId, pin);
+        }
         if (op.equals("liveStart")) {
             activity.requireBluetooth();
             live = ble.connect(deviceId, pin);

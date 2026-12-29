@@ -9,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -36,7 +38,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private static final String SAVE_DRAFT =
             "window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))";
-    private static final int OPEN = 10, CREATE = 11, BLUETOOTH = 12, PHOTO = 13;
+    private static final int OPEN = 10, CREATE = 11, BLUETOOTH = 12, PHOTO = 13, NOTIFY = 14;
     private WebView editor;
     private Bridge bridge;
     private PhotoCapture photo;
@@ -73,6 +75,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
         editor.setWebViewClient(new LocalEditor());
+        editor.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         photo = new PhotoCapture(this);
         editor.setWebChromeClient(new FilePicker());
         bridge = new Bridge(this);
@@ -315,6 +318,32 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Optional. The show also runs without its notification. */
+    void askForNotifications() {
+        if (Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        runOnUiThread(() -> {
+            if (!isDestroyed()) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFY);
+        });
+    }
+
+    /** Some phones stop background work despite its foreground service. The person decides. */
+    @SuppressLint("BatteryLife")
+    boolean battery(boolean ask) {
+        boolean exempt = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+        if (ask && !exempt) {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:" + getPackageName())));
+                } catch (RuntimeException unavailable) {
+                    Toast.makeText(this, R.string.battery_unavailable, Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        return exempt;
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
         if (code == BLUETOOTH && bluetooth != null) {
@@ -327,7 +356,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause() {
         if (!isFinishing()) editor.evaluateJavascript(SAVE_DRAFT, null);
-        editor.onPause();
+        // A running show still needs its editor for topping up the queue.
+        if (ShowService.current() == null) editor.onPause();
         super.onPause();
     }
 

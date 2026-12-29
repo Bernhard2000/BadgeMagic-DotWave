@@ -305,7 +305,7 @@ def write_ble(device_id, payload, cancel, progress, pin=None):
 
 
 def frame(data):
-    raw = decode(data, 89)
+    raw = data if isinstance(data, bytes) else decode(data, 89)
     if len(raw) != 89 or raw[0] != 3 or any(high > 7 for high in raw[2::2]):
         raise ValueError("Expected a live frame of 44 columns, each 11 pixels high.")
     return raw

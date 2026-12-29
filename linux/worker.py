@@ -7,19 +7,24 @@ from contextlib import ExitStack, suppress
 
 import bluez
 import devices
+from show import Show
 
-from firmware import Firmware
+from firmware import Firmware, inhibit_sleep
 
 IDLE_SECONDS = 15
+WAKE = object()
 
 
 class DeviceWorker(threading.Thread):
-    def __init__(self, respond, live_ended=None, approve_install=None):
+    def __init__(self, respond, live_ended=None, approve_install=None, show_changed=None):
         super().__init__(daemon=True, name="Badge I/O")
         self.respond = respond
         self.firmware = Firmware(approve_install)
         self.live_ended = live_ended
-        self.jobs = queue.Queue(maxsize=1)
+        self.show_changed = show_changed
+        self.show = None
+        self.awake = ExitStack()
+        self.jobs = queue.Queue()
         self.lock = threading.Lock()
         self.pending = None
         self.stop_request = None
@@ -63,8 +68,38 @@ class DeviceWorker(threading.Thread):
         with self.lock:
             self.closing.set()
             self.cancelled.set()
-            with suppress(queue.Full):
-                self.jobs.put_nowait(None)
+            if self.show:
+                self.show.stop()
+            self.jobs.put_nowait(None)
+
+    @property
+    def showing(self):
+        show = self.show
+        return show is not None and show.state != "ended"
+
+    def show_request(self, request):
+        """Answer at once, even while the worker is reconnecting."""
+        show, op = self.show, request["op"]
+        if op == "showStatus":
+            return show.status() if show else {"state": "idle"}
+        if op == "showQueue":
+            if show is None:
+                raise RuntimeError("Start a live display first.")
+            show.queue(request)
+        elif show:
+            show.stop()
+        self.jobs.put_nowait(WAKE)
+        return True
+
+    def play(self):
+        """Advance the show. Returns the time until its next change."""
+        before = self.show.state
+        wait = self.show.step()
+        if wait is None:
+            self.awake.close()
+        if self.show_changed and self.show.state != before and not self.closing.is_set():
+            self.show_changed()
+        return wait
 
     def end_live(self):
         if self.send_frame is None:
@@ -80,11 +115,19 @@ class DeviceWorker(threading.Thread):
         try:
             while not self.closing.is_set():
                 try:
-                    timeout = max(0, self.idle_deadline - time.monotonic()) if self.send_frame else None
+                    if self.showing:
+                        timeout = self.play()
+                    elif self.send_frame:
+                        timeout = max(0, self.idle_deadline - time.monotonic())
+                    else:
+                        timeout = None
                     request = self.jobs.get(timeout=timeout)
                 except queue.Empty:
-                    with suppress(Exception):
-                        self.end_live()
+                    if not self.showing:
+                        with suppress(Exception):
+                            self.end_live()
+                    continue
+                if request is WAKE:
                     continue
                 if request is None or self.closing.is_set():
                     break
@@ -112,6 +155,9 @@ class DeviceWorker(threading.Thread):
         finally:
             with suppress(Exception):
                 self.end_live()
+            if self.show:
+                self.show.end()
+            self.awake.close()
 
     def handle(self, request):
         op = request["op"]
@@ -124,7 +170,7 @@ class DeviceWorker(threading.Thread):
             self.send_frame(request.get("data"))
             self.idle_deadline = time.monotonic() + IDLE_SECONDS
             return True
-        if self.send_frame is not None:
+        if self.send_frame is not None or self.showing:
             raise RuntimeError("Stop the live display first.")
 
         if op in ("firmwareStatus", "firmwareProbe", "firmwareFlash"):
@@ -135,7 +181,7 @@ class DeviceWorker(threading.Thread):
 
             return self.firmware.handle(request, stage)
 
-        kind = "ble" if op in ("liveStart", "firmwareBle") else request.get("kind")
+        kind = "ble" if op in ("liveStart", "showStart", "firmwareBle") else request.get("kind")
         if kind not in self.scanned:
             raise ValueError("Choose USB or Bluetooth.")
         if op == "scan":
@@ -155,6 +201,12 @@ class DeviceWorker(threading.Thread):
         if op == "liveStart":
             self.send_frame = self.session.enter_context(bluez.live(device_id, self.cancelled, pin))
             self.idle_deadline = time.monotonic() + IDLE_SECONDS
+            return True
+        if op == "showStart":
+            show = Show(request)
+            show.open()
+            self.awake.enter_context(inhibit_sleep("sleep:handle-lid-switch", "Live badge display"))
+            self.show = show
             return True
         if op != "write":
             raise ValueError("Unknown device operation.")

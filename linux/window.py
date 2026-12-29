@@ -29,7 +29,14 @@ from PyQt6.QtWebEngineCore import (
     QWebEngineUrlRequestInterceptor,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QSystemTrayIcon,
+)
 from worker import DeviceWorker
 
 VERSION = "1.0.0"
@@ -153,6 +160,7 @@ class Bridge(QObject):
                 "liveStart",
                 "liveStop",
                 "liveFrame",
+                "showStart",
                 "firmwareStatus",
                 "firmwareBle",
                 "firmwareProbe",
@@ -164,6 +172,8 @@ class Bridge(QObject):
                 result = {"platform": "linux", "version": VERSION}
             elif op == "save":
                 result = export_file(self.window, request)
+            elif op in ("showQueue", "showStatus", "showStop"):
+                result = self.window.worker.show_request(request)
             elif op == "cancel":
                 result = self.window.worker.cancel(request.get("requestId"))
             elif op == "awake":
@@ -189,6 +199,7 @@ class Studio(QMainWindow):
     install_requested = pyqtSignal(object)
     received = pyqtSignal(object)
     live_ended = pyqtSignal()
+    show_changed = pyqtSignal()
 
     def __init__(self, directory, profile):
         super().__init__()
@@ -208,7 +219,11 @@ class Studio(QMainWindow):
         self.received.connect(self.reply)
         self.live_ended.connect(lambda: self.screen_lock.set(False))
         self.install_requested.connect(self.confirm_install)
-        self.worker = DeviceWorker(self.received.emit, self.live_ended.emit, self.ask_install)
+        self.show_changed.connect(self.update_tray)
+        self.tray = None
+        self.worker = DeviceWorker(
+            self.received.emit, self.live_ended.emit, self.ask_install, self.show_changed.emit
+        )
         self.worker.start()
         self.channel = QWebChannel(self.page)
         self.bridge = Bridge(self)
@@ -253,9 +268,63 @@ class Studio(QMainWindow):
         finally:
             ticket.done.set()
 
+    def continue_hidden(self):
+        """Keep a live show on the badge after its window is closed."""
+        if self.tray is None:
+            if not QSystemTrayIcon.isSystemTrayAvailable():
+                self.showMinimized()
+                return
+            self.tray = QSystemTrayIcon(self.windowIcon(), self)
+            menu = QMenu(self)
+            menu.addAction("Open Dotwave", self.reopen)
+            menu.addAction("Stop show and quit", self.stop_and_quit)
+            self.tray.setContextMenu(menu)
+            self.tray.activated.connect(
+                lambda reason: reason == QSystemTrayIcon.ActivationReason.Trigger and self.reopen()
+            )
+        self.tray.show()
+        self.update_tray()
+        self.page.runJavaScript("window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))")
+        self.hide()
+        self.tray.showMessage(
+            "Your badge show keeps running",
+            "Open Dotwave from the tray to change or stop it.",
+            self.windowIcon(),
+            6000,
+        )
+
+    def reopen(self):
+        if self.tray:
+            self.tray.hide()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def stop_and_quit(self):
+        self.worker.show_request({"op": "showStop"})
+        self.reopen()
+        # The worker leaves live mode before the regular shutdown continues.
+        QTimer.singleShot(400, self.close)
+
+    @pyqtSlot()
+    def update_tray(self):
+        status = self.worker.show_request({"op": "showStatus"})
+        if self.tray:
+            words = {"playing": "Live", "reconnecting": "Reconnecting", "ended": "Finished"}
+            self.tray.setToolTip(f"Dotwave · {words.get(status['state'], 'Live')}")
+        if status["state"] == "ended" and self.tray and self.tray.isVisible():
+            # The person already closed this window. Bring it back only to report a problem.
+            self.reopen()
+            if not status["error"]:
+                self.close()
+
     def closeEvent(self, event):
         if self.worker.installing:
             event.ignore()
+            return
+        if self.worker.showing and not self.allow_close:
+            event.ignore()
+            self.continue_hidden()
             return
         if self.allow_close:
             super().closeEvent(event)

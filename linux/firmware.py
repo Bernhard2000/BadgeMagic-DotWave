@@ -38,9 +38,9 @@ def engine():
 
 
 @contextmanager
-def inhibit_sleep():
+def inhibit_sleep(what="sleep:idle", why="Installing badge firmware"):
     # logind releases its inhibitor when the last copy of the Unix FD closes.
-    # Hold the reply's FD list across the entire install, including USB teardown.
+    # Hold the reply's FD list for the entire operation, including device teardown.
     inhibitor = None
     try:
         from gi.repository import Gio, GLib
@@ -54,7 +54,7 @@ def inhibit_sleep():
                 "/org/freedesktop/login1",
                 "org.freedesktop.login1.Manager",
                 "Inhibit",
-                GLib.Variant("(ssss)", ("sleep:idle", "Dotwave", "Installing badge firmware", "block")),
+                GLib.Variant("(ssss)", (what, "Dotwave", why, "block")),
                 GLib.VariantType.new("(h)"),
                 Gio.DBusCallFlags.NONE,
                 1500,

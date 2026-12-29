@@ -9,7 +9,7 @@ const shared: Record<string, string> = { ...greekShared, ...cyrillicShared }
 
 export type FontId = 'classic' | 'bold' | 'mini' | 'tall'
 
-export const fonts: { id: FontId, name: string, height: number }[] = [
+export const fonts: { id: FontId; name: string; height: number }[] = [
   { id: 'classic', name: 'Classic', height: 7 },
   { id: 'bold', name: 'Bold', height: 9 },
   { id: 'mini', name: 'Mini', height: 5 },
@@ -17,19 +17,49 @@ export const fonts: { id: FontId, name: string, height: number }[] = [
 ]
 
 const alternate: Record<string, string> = {
-  'ʼ': "'", '“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '‚': "'", '′': "'", '″': '"',
-  '–': '-', '—': '-', '−': '-', '‑': '-', '‐': '-', '\u00ad': '-', '∕': '/', '∙': '·', '⋅': '·',
-  '❤': '♥', '♫': '♪', '✔': '✓', '✕': '×', 'Đ': 'Ð', '΄': '´',
+  ʼ: "'",
+  '“': '"',
+  '”': '"',
+  '„': '"',
+  '‘': "'",
+  '’': "'",
+  '‚': "'",
+  '′': "'",
+  '″': '"',
+  '–': '-',
+  '—': '-',
+  '−': '-',
+  '‑': '-',
+  '‐': '-',
+  '\u00ad': '-',
+  '∕': '/',
+  '∙': '·',
+  '⋅': '·',
+  '❤': '♥',
+  '♫': '♪',
+  '✔': '✓',
+  '✕': '×',
+  Đ: 'Ð',
+  '΄': '´',
 }
 
 // Unicode decomposition keeps the pixel letters consistent across languages.
 const marks: Record<string, string[]> = {
-  '\u0300': ['#..', '.#.'], '\u0301': ['..#', '.#.'], '\u0302': ['.#.', '#.#'],
-  '\u0303': ['.#.#', '#.#.'], '\u0304': ['###'], '\u0306': ['#..#', '.##.'],
-  '\u0307': ['#'], '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'],
+  '\u0300': ['#..', '.#.'],
+  '\u0301': ['..#', '.#.'],
+  '\u0302': ['.#.', '#.#'],
+  '\u0303': ['.#.#', '#.#.'],
+  '\u0304': ['###'],
+  '\u0306': ['#..#', '.##.'],
+  '\u0307': ['#'],
+  '\u0308': ['#.#'],
+  '\u030a': ['.#.', '#.#', '.#.'],
   '\u0308\u0301': ['..#.', '.#..', '#..#'],
-  '\u030b': ['.#..#', '#..#.'], '\u030c': ['#.#', '.#.'],
-  '\u0327': ['.#', '#.'], '\u0328': ['#.', '.#'], '\u0326': ['.#', '#.'],
+  '\u030b': ['.#..#', '#..#.'],
+  '\u030c': ['#.#', '.#.'],
+  '\u0327': ['.#', '#.'],
+  '\u0328': ['#.', '.#'],
+  '\u0326': ['.#', '#.'],
 }
 
 function stretch(rows: string[], char: string, bold: boolean) {
@@ -43,7 +73,7 @@ function stretch(rows: string[], char: string, bold: boolean) {
   // Keep the entire hook on Greek descenders. A straight stem can lose one row.
   if ('ζξςχЂђ'.includes(char)) repeat.pop()
   else if (rows.length === 9) rows.splice(7, 1)
-  return rows.flatMap((row, i) => repeat.includes(i) ? [row, row] : [row])
+  return rows.flatMap((row, i) => (repeat.includes(i) ? [row, row] : [row]))
 }
 
 function thicken(pixels: number[]) {
@@ -100,9 +130,7 @@ export function glyph(char: string, font: FontId): number[] | null {
   let rows = design.split('/')
   if (font === 'tall' || font === 'bold') rows = stretch(rows, letter, font === 'bold')
   const top = font === 'classic' ? 2 : font === 'mini' ? 3 : 1
-  const pixels = mark
-    ? accented(rows, mark, top, below)
-    : columns(rows, top)
+  const pixels = mark ? accented(rows, mark, top, below) : columns(rows, top)
   while (pixels[0] === 0) pixels.shift()
   while (pixels.at(-1) === 0) pixels.pop()
   return font === 'bold' ? thicken(pixels) : pixels

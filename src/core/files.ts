@@ -4,9 +4,10 @@ import { type Clip, type Message, type Project, MAX_CLIPS, MAX_TEXT, MAX_FRAMES,
 import { type Brightness, type Mode } from './protocol'
 import { MAX_STAMPS, type Stamps } from './text'
 
-function object(value: unknown): Record<string,unknown> {
-  if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Invalid Dotwave document.')
-  return value as Record<string,unknown>
+function object(value: unknown): Record<string, unknown> {
+  if (!value || Array.isArray(value) || typeof value !== 'object')
+    throw new Error('Invalid Dotwave document.')
+  return value as Record<string, unknown>
 }
 function str(value: unknown, length = 80) {
   if (typeof value !== 'string' || value.length > length) throw new Error('Invalid or overlong text in file.')
@@ -27,57 +28,97 @@ function list<T>(values: unknown, max: number, convert: (v: unknown) => T, min =
   return values.map(convert)
 }
 function frames(v: unknown): Pixels[] {
-  return list(v,MAX_FRAMES, frame => list(frame,WIDTH, n=>int(n,0,MASK), WIDTH))
+  return list(v, MAX_FRAMES, frame => list(frame, WIDTH, n => int(n, 0, MASK), WIDTH))
 }
-export function readStamps(value:unknown):Stamps|undefined{
-  if(value===undefined)return
-  const pairs=Object.entries(object(value))
-  if(pairs.length>MAX_STAMPS)throw new Error('Too many custom stamps in a message.')
-  const stamps:Stamps={}
-  for(const [name,columns] of pairs){
-    if(!/^my-[a-z0-9-]{1,45}$/.test(name))throw new Error('Invalid custom stamp name.')
-    stamps[name]=list(columns,WIDTH,n=>int(n,0,MASK))
+export function readStamps(value: unknown): Stamps | undefined {
+  if (value === undefined) return
+  const pairs = Object.entries(object(value))
+  if (pairs.length > MAX_STAMPS) throw new Error('Too many custom stamps in a message.')
+  const stamps: Stamps = {}
+  for (const [name, columns] of pairs) {
+    if (!/^my-[a-z0-9-]{1,45}$/.test(name)) throw new Error('Invalid custom stamp name.')
+    stamps[name] = list(columns, WIDTH, n => int(n, 0, MASK))
   }
   return stamps
 }
 function message(v: unknown): Message {
-  const m = object(v), content = object(m.content)
-  const base = {id:uid(), name:str(m.name), mode:int(m.mode,0,8) as Mode, speed:int(m.speed,1,8),
-    blink:flag(m.blink),border:flag(m.border),invert:flag(m.invert)}
+  const m = object(v),
+    content = object(m.content)
+  const base = {
+    id: uid(),
+    name: str(m.name),
+    mode: int(m.mode, 0, 8) as Mode,
+    speed: int(m.speed, 1, 8),
+    blink: flag(m.blink),
+    border: flag(m.border),
+    invert: flag(m.invert),
+  }
   if (content.kind === 'art') {
     const animation = frames(content.frames)
     if (animation.length > 1 && base.mode <= 1) throw new Error('Select a frame-based motion for animations.')
-    return {...base,content:{kind:'art', frames:animation}}
+    return { ...base, content: { kind: 'art', frames: animation } }
   }
-  const font = fonts.find(f=>f.id === content.font)
+  const font = fonts.find(f => f.id === content.font)
   if (content.kind !== 'text' || !font) throw new Error('Unknown font or message type.')
-  const stamps=readStamps(content.stamps)
-  return {...base,content:{kind:'text', text:str(content.text,MAX_TEXT), font:font.id,...(stamps?{stamps}:{}),
-    spacing:int(content.spacing,0,4),offset:int(content.offset,-5,5)}}
+  const stamps = readStamps(content.stamps)
+  return {
+    ...base,
+    content: {
+      kind: 'text',
+      text: str(content.text, MAX_TEXT),
+      font: font.id,
+      ...(stamps ? { stamps } : {}),
+      spacing: int(content.spacing, 0, 4),
+      offset: int(content.offset, -5, 5),
+    },
+  }
 }
 function clip(v: unknown): Clip {
   const c = object(v)
-  return {id:uid(), name:str(c.name), frames:frames(c.frames), speed:c.speed===undefined?undefined:int(c.speed,1,8)}
+  return {
+    id: uid(),
+    name: str(c.name),
+    frames: frames(c.frames),
+    speed: c.speed === undefined ? undefined : int(c.speed, 1, 8),
+  }
 }
 export function parseLibrary(input: unknown) {
   const data = object(input)
-  if (data.format !== 'dotwave-art' || data.version !== 1) throw new Error('Choose a Dotwave clipart pack or a Badge Magic grid.')
-  return list(data.clips,MAX_CLIPS,clip)
+  if (data.format !== 'dotwave-art' || data.version !== 1)
+    throw new Error('Choose a Dotwave clipart pack or a Badge Magic grid.')
+  return list(data.clips, MAX_CLIPS, clip)
 }
 export function parseProject(input: unknown): Project {
   const data = object(input)
-  if (data.format !== 'dotwave' || data.version !== 1) throw new Error('Choose a Dotwave project. Import single images under Clipart.')
-  const brightness = int(data.brightness, 25,100)
-  if (brightness % 25 || (data.stride !== 44 && data.stride !== 48)) throw new Error('Unsupported badge settings.')
-  return {format:'dotwave',version:1,name:str(data.name),brightness:brightness as Brightness,
-    stride:data.stride, messages:list(data.messages,8,message), library:list(data.library,MAX_CLIPS,clip,0)}
+  if (data.format !== 'dotwave' || data.version !== 1)
+    throw new Error('Choose a Dotwave project. Import single images under Clipart.')
+  const brightness = int(data.brightness, 25, 100)
+  if (brightness % 25 || (data.stride !== 44 && data.stride !== 48))
+    throw new Error('Unsupported badge settings.')
+  return {
+    format: 'dotwave',
+    version: 1,
+    name: str(data.name),
+    brightness: brightness as Brightness,
+    stride: data.stride,
+    messages: list(data.messages, 8, message),
+    library: list(data.library, MAX_CLIPS, clip, 0),
+  }
 }
-export const jsonBlob = (value: unknown) => new Blob([JSON.stringify(value)],{type:'application/json'})
-export const pack = (clips: Clip[]) => jsonBlob({format:'dotwave-art',version:1,clips})
-export const cleanName = (s: string) => s.trim().replace(/[^\p{L}\p{N}._ -]+/gu,'-').replace(/^[. -]+|[. -]+$/g,'').slice(0,72) || 'dotwave'
+export const jsonBlob = (value: unknown) => new Blob([JSON.stringify(value)], { type: 'application/json' })
+export const pack = (clips: Clip[]) => jsonBlob({ format: 'dotwave-art', version: 1, clips })
+export const cleanName = (s: string) =>
+  s
+    .trim()
+    .replace(/[^\p{L}\p{N}._ -]+/gu, '-')
+    .replace(/^[. -]+|[. -]+$/g, '')
+    .slice(0, 72) || 'dotwave'
 
 export async function readJson(file: File): Promise<unknown> {
-  if (file.size > 12*1024*1024) throw new Error('This file is larger than 12 MiB.')
-  try {return JSON.parse(await file.text())}
-  catch {throw new Error('This file does not contain valid JSON.')}
+  if (file.size > 12 * 1024 * 1024) throw new Error('This file is larger than 12 MiB.')
+  try {
+    return JSON.parse(await file.text())
+  } catch {
+    throw new Error('This file does not contain valid JSON.')
+  }
 }

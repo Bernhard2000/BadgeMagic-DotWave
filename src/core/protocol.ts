@@ -4,15 +4,26 @@ export const PROGRAM_LIMIT = 8192
 export const HEADER = 64
 export const BLOCKS = Math.floor((PROGRAM_LIMIT - HEADER) / HEIGHT)
 export const MAX_COLUMNS = BLOCKS * 8
-export const MODES = ['Scroll left', 'Scroll right', 'Scroll up', 'Scroll down', 'Still', 'Animation', 'Drop', 'Curtain', 'Laser'] as const
+export const MODES = [
+  'Scroll left',
+  'Scroll right',
+  'Scroll up',
+  'Scroll down',
+  'Still',
+  'Animation',
+  'Drop',
+  'Curtain',
+  'Laser',
+] as const
 export type Brightness = 25 | 50 | 75 | 100
 export type Mode = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
-export type Motion = { speed: number, mode: Mode, blink: boolean, border: boolean }
+export type Motion = { speed: number; mode: Mode; blink: boolean; border: boolean }
 export type Slot = Motion & { columns: Pixels }
 
 const light = { 25: 0x40, 50: 0x20, 75: 0x10, 100: 0x00 }
 export const blocks = (columns: ArrayLike<number>) => Math.ceil(columns.length / 8)
-export const usedBytes = (slots: Slot[]) => HEADER + slots.reduce((n, slot) => n + HEIGHT * blocks(slot.columns), 0)
+export const usedBytes = (slots: Slot[]) =>
+  HEADER + slots.reduce((n, slot) => n + HEIGHT * blocks(slot.columns), 0)
 
 function checkColumns(columns: Pixels) {
   if (!columns.length || columns.some(c => !Number.isInteger(c) || c < 0 || c > MASK))
@@ -28,7 +39,17 @@ export function encode(slots: Slot[], brightness: Brightness, now = new Date()):
   const bytes = new Uint8Array(size)
   const view = new DataView(bytes.buffer)
   bytes.set([0x77, 0x61, 0x6e, 0x67, 0, light[brightness]])
-  bytes.set([now.getFullYear() % 100, now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()], 38)
+  bytes.set(
+    [
+      now.getFullYear() % 100,
+      now.getMonth() + 1,
+      now.getDate(),
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+    ],
+    38,
+  )
   let cursor = HEADER
   slots.forEach(({ columns, blink, border, speed, mode }, index) => {
     checkColumns(columns)
@@ -41,7 +62,7 @@ export function encode(slots: Slot[], brightness: Brightness, now = new Date()):
     for (let x = 0; x < columns.length; x += 8) {
       for (let y = 0; y < HEIGHT; y++) {
         let row = 0
-        for (let i = 0; i < 8; i++) row |= (((columns[x+i] || 0) >> y) & 1) << (7-i)
+        for (let i = 0; i < 8; i++) row |= (((columns[x + i] || 0) >> y) & 1) << (7 - i)
         bytes[cursor++] = row
       }
     }
@@ -62,7 +83,8 @@ export function livePacket(columns: Pixels) {
 // Some OEMs advance animation frames by 48 bits. Others consume exactly
 // 44 bits, requiring an even frame count to end on a whole byte boundary.
 export function filmstrip(frames: Pixels[], stride: 44 | 48): Pixels {
-  if (!frames.length || frames.some(f => f.length !== WIDTH)) throw new Error('An animation needs 44 × 11 frames.')
+  if (!frames.length || frames.some(f => f.length !== WIDTH))
+    throw new Error('An animation needs 44 × 11 frames.')
   if (stride === 48) return frames.flatMap(frame => frame.concat(0, 0, 0, 0))
   const strip = frames.flat()
   if (frames.length % 2 === 0) return strip

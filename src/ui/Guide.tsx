@@ -3,64 +3,150 @@ import { Dialog } from './common'
 import { tools } from './ArtTools'
 import './guide.css'
 
-declare const DOTWAVE_NOTICES:string
-declare const DOTWAVE_VERSION:string
+declare const DOTWAVE_NOTICES: string
+declare const DOTWAVE_VERSION: string
 
-const shortcuts=[
-  ['Ctrl O','Open a project file'],['Ctrl S','Export a project'],['Ctrl Shift S','Browse saved projects'],
-  ['Ctrl E','Export artwork'],['Ctrl Enter','Review before sending'],['Ctrl Z / Ctrl Y','Undo / redo'],
-  ['Space','Play or pause the preview'],['[ / ]','Previous / next frame'],['Esc','Close a panel or exit full screen'],
-  ['?','Open this guide']
+const shortcuts = [
+  ['Ctrl O', 'Open a project file'],
+  ['Ctrl S', 'Export a project'],
+  ['Ctrl Shift S', 'Browse saved projects'],
+  ['Ctrl E', 'Export artwork'],
+  ['Ctrl Enter', 'Review before sending'],
+  ['Ctrl Z / Ctrl Y', 'Undo / redo'],
+  ['Space', 'Play or pause the preview'],
+  ['[ / ]', 'Previous / next frame'],
+  ['Esc', 'Close a panel or exit full screen'],
+  ['?', 'Open this guide'],
 ]
 
-export function Guide({close}:{close:()=>void}){
-  return <Dialog wide title="Guide & shortcuts" icon={CircleHelp} close={close} className="guide">
-    <section>
-      <details open>
-        <summary>Make a name badge</summary>
-        <p>Type your name in <b>Text</b> and choose <b>Fit still</b> for a single screen. For longer messages choose <b>Scroll left</b> in Playback, or open <b>Motion</b> on a phone. Press Play to check the timing.</p>
-        <p>Tap the colored dot to preview a different LED color. Only the brightness control changes the physical badge.</p>
-      </details>
-      <details>
-        <summary>Draw, animate and reuse artwork</summary>
-        <p>Drawing over text creates a separate pixel copy of the first screen. For an entire scrolling message, use <b>Animate → Text pages</b> or leave the message as scrolling text.</p>
-        <p>Click a frame to edit it. Duplicate frames to hold a pose. Onion skin shows the previous frame in blue. In Draw, drag directly on the LEDs, right-click to erase, or zoom in and pan.</p>
-        <p>Use <b>Clipart → Import</b> for images, GIFs, Badge Magic JSON grids and Dotwave packs. A still can be stamped onto a drawing or inserted inline with text. Keep the stamp name between both colons when editing.</p>
-      </details>
-      <details>
-        <summary>Connect and send</summary>
-        <p>Connect a 44 × 11 Badge Magic unit with a USB data cable or put it in Bluetooth transfer mode. Android USB requires a host-capable phone and cable. Enter the four-digit PIN only if the badge displays one.</p>
-        <p><b>Send</b> opens a review. Choose up to eight messages within 8 KiB. Sending replaces every stored slot, even if you select only one. The stock protocol has no supported backup command.</p>
-        <p>Check the display after sending. If an animation shifts sideways, switch <b>Frame layout</b> in the connection dialog. Try 44 columns for open firmware or 48 for padded frames.</p>
-      </details>
-      <details>
-        <summary>Read a long text or run a live display</summary>
-        <p><b>Long text</b> opens a UTF-8 file or pasted text. Preview without connecting, send a section, or start a timed USB queue. Section timing is approximate. Test a short section and adjust the delay if needed.</p>
-        <p>Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming for frequent updates on compatible FOSSASIA firmware with F055. Streaming stops when you leave the app.</p>
-        <p>In <b>Live display</b>, try a clock, countdown, score or playlist. Save a frame for a standard badge or broadcast changes to a compatible one.</p>
-      </details>
-      <details>
-        <summary>Scan a small code</summary>
-        <p>Try <b>Micro QR</b> for one to five digits or <b>Rectangular QR</b> for short text. Leave the badge still, turn off blink and border, and try a lower brightness if the LEDs blend together. Standard QR is available on screen and as a PNG.</p>
-        <p>Use <b>QR codes → Read photo</b> with a straight-on photo. If needed, enable calibration and place the four handles around the whole array of LEDs. The preview should show distinct dots. Adjust the threshold if Auto misses them.</p>
-      </details>
-      <details>
-        <summary>Save and move projects</summary>
-        <p>The editor autosaves a working draft. Use the project name at the top to save named copies or export a project file. A project contains the messages and custom art. Export the separate Long text draft as a text file.</p>
-        <p>Files and photos are processed locally. Removing app data can erase drafts, saved copies and favorites. Export files you want to keep.</p>
-      </details>
-      <details>
-        <summary>Keyboard shortcuts</summary>
-        <p>When the pixel canvas has focus, use the arrows to move and Space to toggle an LED. Text fields keep their own typing shortcuts.</p>
-        <dl>{shortcuts.map(([key,action])=><div key={key}><dt>{action}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
-        <b>Drawing tools</b>
-        <dl>{tools.map(([,action,,key])=><div key={key}><dt>{action}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
-      </details>
-      <details>
-        <summary>About Dotwave · {DOTWAVE_VERSION}</summary>
-        <p>An independent offline editor for 44 × 11 Badge Magic displays. Device support follows the FOSSASIA uploader and firmware protocols. QR encoding uses bwip-js and the reader uses ZXing-C++ through WebAssembly.</p>
-        <pre tabIndex={0}>{DOTWAVE_NOTICES}</pre>
-      </details>
-    </section>
-  </Dialog>
+export function Guide({ close }: { close: () => void }) {
+  return (
+    <Dialog wide title="Guide & shortcuts" icon={CircleHelp} close={close} className="guide">
+      <section>
+        <details open>
+          <summary>Make a name badge</summary>
+          <p>
+            Type your name in <b>Text</b> and choose <b>Fit still</b> for a single screen. For longer messages
+            choose <b>Scroll left</b> in Playback, or open <b>Motion</b> on a phone. Press Play to check the
+            timing.
+          </p>
+          <p>
+            Tap the colored dot to preview a different LED color. Only the brightness control changes the
+            physical badge.
+          </p>
+        </details>
+        <details>
+          <summary>Draw, animate and reuse artwork</summary>
+          <p>
+            Drawing over text creates a separate pixel copy of the first screen. For an entire scrolling
+            message, use <b>Animate → Text pages</b> or leave the message as scrolling text.
+          </p>
+          <p>
+            Click a frame to edit it. Duplicate frames to hold a pose. Onion skin shows the previous frame in
+            blue. In Draw, drag directly on the LEDs, right-click to erase, or zoom in and pan.
+          </p>
+          <p>
+            Use <b>Clipart → Import</b> for images, GIFs, Badge Magic JSON grids and Dotwave packs. A still
+            can be stamped onto a drawing or inserted inline with text. Keep the stamp name between both
+            colons when editing.
+          </p>
+        </details>
+        <details>
+          <summary>Connect and send</summary>
+          <p>
+            Connect a 44 × 11 Badge Magic unit with a USB data cable or put it in Bluetooth transfer mode.
+            Android USB requires a host-capable phone and cable. Enter the four-digit PIN only if the badge
+            displays one.
+          </p>
+          <p>
+            <b>Send</b> opens a review. Choose up to eight messages within 8 KiB. Sending replaces every
+            stored slot, even if you select only one. The stock protocol has no supported backup command.
+          </p>
+          <p>
+            Check the display after sending. If an animation shifts sideways, switch <b>Frame layout</b> in
+            the connection dialog. Try 44 columns for open firmware or 48 for padded frames.
+          </p>
+        </details>
+        <details>
+          <summary>Read a long text or run a live display</summary>
+          <p>
+            <b>Long text</b> opens a UTF-8 file or pasted text. Preview without connecting, send a section, or
+            start a timed USB queue. Section timing is approximate. Test a short section and adjust the delay
+            if needed.
+          </p>
+          <p>
+            Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming
+            for frequent updates on compatible FOSSASIA firmware with F055. Streaming stops when you leave the
+            app.
+          </p>
+          <p>
+            In <b>Live display</b>, try a clock, countdown, score or playlist. Save a frame for a standard
+            badge or broadcast changes to a compatible one.
+          </p>
+        </details>
+        <details>
+          <summary>Scan a small code</summary>
+          <p>
+            Try <b>Micro QR</b> for one to five digits or <b>Rectangular QR</b> for short text. Leave the
+            badge still, turn off blink and border, and try a lower brightness if the LEDs blend together.
+            Standard QR is available on screen and as a PNG.
+          </p>
+          <p>
+            Use <b>QR codes → Read photo</b> with a straight-on photo. If needed, enable calibration and place
+            the four handles around the whole array of LEDs. The preview should show distinct dots. Adjust the
+            threshold if Auto misses them.
+          </p>
+        </details>
+        <details>
+          <summary>Save and move projects</summary>
+          <p>
+            The editor autosaves a working draft. Use the project name at the top to save named copies or
+            export a project file. A project contains the messages and custom art. Export the separate Long
+            text draft as a text file.
+          </p>
+          <p>
+            Files and photos are processed locally. Removing app data can erase drafts, saved copies and
+            favorites. Export files you want to keep.
+          </p>
+        </details>
+        <details>
+          <summary>Keyboard shortcuts</summary>
+          <p>
+            When the pixel canvas has focus, use the arrows to move and Space to toggle an LED. Text fields
+            keep their own typing shortcuts.
+          </p>
+          <dl>
+            {shortcuts.map(([key, action]) => (
+              <div key={key}>
+                <dt>{action}</dt>
+                <dd>
+                  <kbd>{key}</kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <b>Drawing tools</b>
+          <dl>
+            {tools.map(([, action, , key]) => (
+              <div key={key}>
+                <dt>{action}</dt>
+                <dd>
+                  <kbd>{key}</kbd>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+        <details>
+          <summary>About Dotwave · {DOTWAVE_VERSION}</summary>
+          <p>
+            An independent offline editor for 44 × 11 Badge Magic displays. Device support follows the
+            FOSSASIA uploader and firmware protocols. QR encoding uses bwip-js and the reader uses ZXing-C++
+            through WebAssembly.
+          </p>
+          <pre tabIndex={0}>{DOTWAVE_NOTICES}</pre>
+        </details>
+      </section>
+    </Dialog>
+  )
 }

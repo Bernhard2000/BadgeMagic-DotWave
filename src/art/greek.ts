@@ -1,8 +1,23 @@
 // Latin lookalikes share their exact metrics. Lowercase uses the typographic
 // forms of sigma, rho and phi, with room for their tails below the baseline.
 export const greekShared: Record<string, string> = {
-  Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N',
-  Ο: 'O', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X', μ: 'µ', ν: 'v', ο: 'o',
+  Α: 'A',
+  Β: 'B',
+  Ε: 'E',
+  Ζ: 'Z',
+  Η: 'H',
+  Ι: 'I',
+  Κ: 'K',
+  Μ: 'M',
+  Ν: 'N',
+  Ο: 'O',
+  Ρ: 'P',
+  Τ: 'T',
+  Υ: 'Y',
+  Χ: 'X',
+  μ: 'µ',
+  ν: 'v',
+  ο: 'o',
 }
 
 export const greekClassic: Record<string, string> = {

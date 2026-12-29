@@ -15,7 +15,10 @@ function alphabet(name: string, capitals: string, lowercase: string, examples: s
           const pixels = glyph(char, id)
           assert.ok(pixels, label)
           assert.ok(pixels.length > 0 && pixels[0] && pixels.at(-1), label)
-          assert.ok(pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 2047), label)
+          assert.ok(
+            pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 2047),
+            label,
+          )
           const shape = pixels.join(',')
           assert.ok(!seen.has(shape), label + ' looks identical to ' + seen.get(shape))
           seen.set(shape, char)
@@ -28,22 +31,27 @@ function alphabet(name: string, capitals: string, lowercase: string, examples: s
         assert.deepEqual(textPixels(example.normalize('NFD'), style), normal)
         if (process.env.ART_PREVIEW) {
           console.log(id, example)
-          for (let y = 0; y < 11; y++) console.log(normal.columns.map(p => p & (1 << y) ? '██' : '  ').join(''))
+          for (let y = 0; y < 11; y++)
+            console.log(normal.columns.map(p => (p & (1 << y) ? '██' : '  ')).join(''))
         }
       }
     }
   })
 }
 
-alphabet('Modern Greek',
-  'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΆΈΉΊΌΎΏΪΫ',
-  'αβγδεζηθικλμνξοπρςστυφχψωάέήίόύώϊϋΐΰ',
-  ['Καλημέρα!', 'Γεια σας', 'Αθήνα · ΐ ΰ', 'Ίρις και Ζωή'])
+alphabet('Modern Greek', 'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΆΈΉΊΌΎΏΪΫ', 'αβγδεζηθικλμνξοπρςστυφχψωάέήίόύώϊϋΐΰ', [
+  'Καλημέρα!',
+  'Γεια σας',
+  'Αθήνα · ΐ ΰ',
+  'Ίρις και Ζωή',
+])
 
-alphabet('Cyrillic',
+alphabet(
+  'Cyrillic',
   'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЀЂЃЄЅІЇЈЉЊЋЌЍЎЏҐҒҖҚҢҮҰҲҶҺӘӨ',
   'абвгдеёжзийклмнопрстуфхцчшщъыьэюяѐђѓєѕіїјљњћќѝўџґғҗқңүұҳҷһәө',
-  ['Здравей!', 'Привіт, Київ!', 'Ёж и щука', 'Срђан · Љуба', 'Добры дзень', 'Ѓорѓи', 'Қазақша', '№ 25'])
+  ['Здравей!', 'Привіт, Київ!', 'Ёж и щука', 'Срђан · Љуба', 'Добры дзень', 'Ѓорѓи', 'Қазақша', '№ 25'],
+)
 
 test('Latin Extended-A fits and retains distinct accents on i and j', () => {
   for (const { id } of fonts) {
@@ -51,7 +59,10 @@ test('Latin Extended-A fits and retains distinct accents on i and j', () => {
       const char = String.fromCodePoint(cp)
       const pixels = glyph(char, id)
       assert.ok(pixels?.length && pixels[0] && pixels.at(-1), id + ' ' + char)
-      assert.ok(pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 2047), id + ' ' + char)
+      assert.ok(
+        pixels.every(p => Number.isInteger(p) && p >= 0 && p <= 2047),
+        id + ' ' + char,
+      )
     }
     for (const pair of ['ĐD', 'đd', 'ĔĚ', 'ăǎ', 'ÕŐ', 'ũű', 'ŭǔ', 'ĵj', 'iı', 'įi', 'ȷj']) {
       const [a, b] = pair

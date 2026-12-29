@@ -25,10 +25,10 @@ const alternate: Record<string, string> = {
 // Unicode decomposition keeps the pixel letters consistent across languages.
 const marks: Record<string, string[]> = {
   '\u0300': ['#..', '.#.'], '\u0301': ['..#', '.#.'], '\u0302': ['.#.', '#.#'],
-  '\u0303': ['.#.#', '#.#.'], '\u0304': ['###'], '\u0306': ['#.#', '.#.'],
+  '\u0303': ['.#.#', '#.#.'], '\u0304': ['###'], '\u0306': ['#..#', '.##.'],
   '\u0307': ['#'], '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'],
   '\u0308\u0301': ['..#.', '.#..', '#..#'],
-  '\u030b': ['.#.#', '#.#.'], '\u030c': ['#.#', '.#.'],
+  '\u030b': ['.#..#', '#..#.'], '\u030c': ['#.#', '.#.'],
   '\u0327': ['.#', '#.'], '\u0328': ['#.', '.#'], '\u0326': ['.#', '#.'],
 }
 
@@ -89,14 +89,19 @@ export function glyph(char: string, font: FontId): number[] | null {
 
   const face = font === 'mini' ? small : fullSize
   const base = shared[first] ?? first
-  const letter = mark && base === 'i' ? 'ı' : base
+  const below = ['\u0326', '\u0327', '\u0328'].includes(accent)
+  // Above the stem, the accent replaces the dot. An ogonek sits below the
+  // baseline, so the dot on į must remain.
+  let letter = base
+  if (mark && !below && base === 'i') letter = 'ı'
+  if (mark && !below && base === 'j') letter = 'ȷ'
   const design = face[letter]
   if (!design) return null
   let rows = design.split('/')
   if (font === 'tall' || font === 'bold') rows = stretch(rows, letter, font === 'bold')
   const top = font === 'classic' ? 2 : font === 'mini' ? 3 : 1
   const pixels = mark
-    ? accented(rows, mark, top, ['\u0326', '\u0327', '\u0328'].includes(accent))
+    ? accented(rows, mark, top, below)
     : columns(rows, top)
   while (pixels[0] === 0) pixels.shift()
   while (pixels.at(-1) === 0) pixels.pop()

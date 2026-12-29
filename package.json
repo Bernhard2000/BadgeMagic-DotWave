@@ -8,6 +8,8 @@
     "build": "node scripts/build.mjs",
     "examples": "tsx scripts/examples.ts",
     "package": "python3 scripts/package.py",
+    "firmware": "python3 scripts/firmware.py",
+    "test:firmware": "python3 scripts/firmware.py --test",
     "dev": "node scripts/build.mjs --watch",
     "check": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",

@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import zipfile
 from pathlib import Path
@@ -14,6 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 ANDROID = ROOT / "android"
+NATIVE = BUILD / "native"
+ADAPTER = "libdotwave_isp.so"
+ANDROID_MACHINES = {"arm64-v8a": 183, "armeabi-v7a": 40, "x86": 3, "x86_64": 62}
 ASSETS = {"index.html", "studio.css", "studio.js", "icon.svg", "NOTICES.txt"}
 # AndroidX contributes optimized bytecode profiles outside the shared editor.
 ANDROID_PROFILES = {"assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm"}
@@ -41,7 +45,25 @@ def verify_assets(apk, archive):
                 raise SystemExit("Packaged asset differs from the built editor: " + name)
         if not desktop.getmember("dotwave-linux/dotwave").mode & 0o111:
             raise SystemExit("Linux launcher is not executable.")
-        print("Verified identical offline editor files inside the APK and Linux archive.")
+        native_notices = (NATIVE / "NOTICES.txt").read_bytes()
+        if not native_notices or native_notices not in (DIST / "NOTICES.txt").read_bytes():
+            raise SystemExit("Native installer notices are missing.")
+        engine = desktop.extractfile("dotwave-linux/build/native/linux/" + ADAPTER)
+        if not engine or engine.read() != (NATIVE / "linux" / ADAPTER).read_bytes():
+            raise SystemExit("Linux package does not contain the built firmware adapter.")
+        expected = {f"lib/{abi}/{ADAPTER}" for abi in ANDROID_MACHINES}
+        if {name for name in phone.namelist() if name.endswith(".so")} != expected:
+            raise SystemExit("Android package contains an unexpected set of native libraries.")
+        for abi, machine in ANDROID_MACHINES.items():
+            name = f"lib/{abi}/{ADAPTER}"
+            lib = phone.read(name)
+            if lib != (NATIVE / "android" / abi / ADAPTER).read_bytes():
+                raise SystemExit(f"APK and native firmware builds differ for {abi}.")
+            if lib[:4] != b"\x7fELF" or int.from_bytes(lib[18:20], "little") != machine:
+                raise SystemExit(f"Incorrect Android machine type for {abi}.")
+            if b"Java_app_dotwave_BadgeIsp_runNative" not in lib:
+                raise SystemExit(f"Missing Android firmware interface for {abi}.")
+        print("Verified both offline editors, their notices and all five native USB installers.")
 
 
 def art_archive():
@@ -64,7 +86,9 @@ def art_archive():
 
 def package():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--offline", action="store_true", help="use only cached Gradle dependencies")
+    parser.add_argument(
+        "--offline", action="store_true", help="use only cached firmware, Cargo and Gradle dependencies"
+    )
     parser.add_argument("--instrumentation", action="store_true", help="also build the Android test APK")
     args = parser.parse_args()
     os.chdir(ROOT)
@@ -73,16 +97,20 @@ def package():
     if not (tools / "apksigner").is_file() or not (tools / "aapt").is_file():
         raise SystemExit("Set ANDROID_HOME to an Android SDK with Build Tools 36.0.0.")
 
+    native = [sys.executable, ROOT / "scripts/firmware.py", "--platform", "both"]
+    if args.offline:
+        native.append("--offline")
+    subprocess.run(native, check=True)
     subprocess.run(["npm", "run", "build"], check=True)
     if {entry.name for entry in DIST.iterdir()} != ASSETS:
         raise SystemExit("Unexpected files in dist/. Check that directory before packaging.")
     subprocess.run(["npm", "run", "examples"], check=True)
     subprocess.run(["./dotwave", "--package"], check=True)
-    tasks = ["./gradlew", "--max-workers=2", "--console=plain"]
+    tasks = ["./gradlew", "--max-workers=2", "--console=plain", "-PtestLocalApk"]
     if args.offline:
         tasks.append("--offline")
     if args.instrumentation:
-        tasks.extend(["-PtestLocalApk", ":app:assembleLocalAndroidTest"])
+        tasks.append(":app:assembleLocalAndroidTest")
     tasks.extend([":app:testLocalUnitTest", ":app:lintLocal", ":app:assembleLocal"])
     subprocess.run(tasks, cwd=ANDROID, check=True)
 

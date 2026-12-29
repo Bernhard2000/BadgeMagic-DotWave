@@ -40,6 +40,11 @@ notices.push(
   'ZXing-C++ and ZXingWasm.cpp (Apache-2.0)\n' +
     (await readFile('node_modules/typescript/LICENSE.txt', 'utf8')),
 )
+try {
+  notices.push(await readFile('build/native/NOTICES.txt', 'utf8'))
+} catch (e) {
+  if (e.code !== 'ENOENT') throw e
+}
 const noticeText = notices.join('\n\n')
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
 await writeFile('dist/NOTICES.txt', noticeText)

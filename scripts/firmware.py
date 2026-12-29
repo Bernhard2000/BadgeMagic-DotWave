@@ -102,6 +102,8 @@ def build(args):
     if args.images:
         return
     env = dict(os.environ)
+    if (BUILD / "isp-toolchain/cargo").is_dir():
+        env.setdefault("CARGO_HOME", str(BUILD / "isp-toolchain/cargo"))
     env.setdefault("CARGO_NET_GIT_FETCH_WITH_CLI", "true")
     env.setdefault("CARGO_TARGET_DIR", str(BUILD / "isp-target"))
     env.setdefault("RUSTUP_TOOLCHAIN", "stable")
@@ -141,6 +143,12 @@ def build(args):
             folder.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(target_dir / target / "release" / LIB, folder / LIB)
             print("Android", abi, folder / LIB, flush=True)
+    subprocess.run(
+        [sys.executable, ROOT / "scripts/firmware_notices.py", "--platform", args.platform],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
 
 
 if __name__ == "__main__":

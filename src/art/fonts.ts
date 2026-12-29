@@ -1,5 +1,10 @@
 import { columns } from './bitmap'
 import { classic, mini } from './letters'
+import { greekClassic, greekMini, greekShared } from './greek'
+
+const fullSize: Record<string, string> = { ...classic, ...greekClassic }
+const small: Record<string, string> = { ...mini, ...greekMini }
+const shared: Record<string, string> = { ...greekShared }
 
 export type FontId = 'classic' | 'bold' | 'mini' | 'tall'
 
@@ -13,7 +18,7 @@ export const fonts: { id: FontId, name: string, height: number }[] = [
 const alternate: Record<string, string> = {
   '“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '‚': "'", '′': "'", '″': '"',
   '–': '-', '—': '-', '−': '-', '‑': '-', '‐': '-', '\u00ad': '-', '∕': '/', '∙': '·', '⋅': '·',
-  '❤': '♥', '♫': '♪', '✔': '✓', '✕': '×', 'Đ': 'Ð',
+  '❤': '♥', '♫': '♪', '✔': '✓', '✕': '×', 'Đ': 'Ð', '΄': '´',
 }
 
 // Unicode decomposition keeps the pixel letters consistent across languages.
@@ -21,6 +26,7 @@ const marks: Record<string, string[]> = {
   '\u0300': ['#..', '.#.'], '\u0301': ['..#', '.#.'], '\u0302': ['.#.', '#.#'],
   '\u0303': ['.#.#', '#.#.'], '\u0304': ['###'], '\u0306': ['#.#', '.#.'],
   '\u0307': ['#'], '\u0308': ['#.#'], '\u030a': ['.#.', '#.#', '.#.'],
+  '\u0308\u0301': ['..#.', '.#..', '#..#'],
   '\u030b': ['.#.#', '#.#.'], '\u030c': ['#.#', '.#.'],
   '\u0327': ['.#', '#.'], '\u0328': ['#.', '.#'], '\u0326': ['.#', '#.'],
 }
@@ -28,12 +34,14 @@ const marks: Record<string, string[]> = {
 function stretch(rows: string[], char: string, bold: boolean) {
   // Extend vertical strokes in Tall. Bold reinforces the broad crossbars.
   let repeat = [1, 5]
-  if (bold && /[A-Z0-9]/.test(char)) repeat = [0, 6]
-  if (bold && /[a-z]/.test(char)) repeat = [2, 6]
+  if (bold && /[A-Z0-9Α-Ω]/.test(char)) repeat = [0, 6]
+  if (bold && /[a-zα-ω]/.test(char)) repeat = [2, 6]
   if (bold && 'mwuvxyz'.includes(char)) repeat = [2, 5]
   if ('ij!:;?'.includes(char)) repeat = [2, 4]
   if ('XKkN0'.includes(char)) repeat = [1, 5]
-  if (rows.length === 9) rows.splice(7, 1)
+  // Keep the entire hook on Greek descenders. A straight stem can lose one row.
+  if ('ζξςχ'.includes(char)) repeat.pop()
+  else if (rows.length === 9) rows.splice(7, 1)
   return rows.flatMap((row, i) => repeat.includes(i) ? [row, row] : [row])
 }
 
@@ -60,7 +68,7 @@ function accented(rows: string[], mark: string[], top: number, below: boolean) {
   }
   while (!rows[rows.length - 1].includes('#')) rows.pop()
   // Preserve the full diacritic on tall capitals by shortening a doubled stroke.
-  if (rows.length + mark.length > 11) {
+  while (rows.length + mark.length > 11) {
     const repeated = rows.findIndex((row, i) => row === rows[i - 1])
     rows.splice(repeated > 0 ? repeated : 1, 1)
   }
@@ -73,11 +81,13 @@ function accented(rows: string[], mark: string[], top: number, below: boolean) {
 export function glyph(char: string, font: FontId): number[] | null {
   if ([...char].length !== 1) return null
   if (/^\p{Zs}$/u.test(char)) return Array<number>(font === 'mini' ? 2 : font === 'bold' ? 4 : 3).fill(0)
-  const [base, accent, extra] = [...(alternate[char] ?? char).normalize('NFD')]
+  const [first, ...accents] = [...(alternate[char] ?? char).normalize('NFD')]
+  const accent = accents.join('')
   const mark = marks[accent]
-  if (extra || (accent && !mark)) return null
+  if (accent && !mark) return null
 
-  const face = font === 'mini' ? mini : classic
+  const face = font === 'mini' ? small : fullSize
+  const base = shared[first] ?? first
   const letter = mark && base === 'i' ? 'ı' : base
   const design = face[letter]
   if (!design) return null

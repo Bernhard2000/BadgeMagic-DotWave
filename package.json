@@ -14,8 +14,8 @@
     "test:ui": "playwright test",
     "test:long": "tsx scripts/endurance.ts",
     "verify": "npm run check && npm test && npm run build && npm run test:ui",
-    "format": "prettier --write src tests scripts/*.mjs scripts/*.ts playwright.config.ts",
-    "format:check": "prettier --check src tests scripts/*.mjs scripts/*.ts playwright.config.ts"
+    "format": "prettier --write src tests scripts/*.mjs scripts/*.ts scripts/*.html docs/gallery.html playwright.config.ts",
+    "format:check": "prettier --check src tests scripts/*.mjs scripts/*.ts scripts/*.html docs/gallery.html playwright.config.ts"
   },
   "dependencies": {
     "@bwip-js/generic": "4.11.4",

@@ -6,6 +6,7 @@ import { pack, parseLibrary, parseProject } from '../src/core/files'
 import { artMessage, compile, newProject, textMessage, type Message } from '../src/core/project'
 import { encode } from '../src/core/protocol'
 import { defaults, paginate } from '../src/core/text'
+import { catalogue } from './catalogue'
 
 await mkdir('build', { recursive: true })
 const demo = newProject(true)
@@ -19,6 +20,8 @@ const library = designs().map(({ id, name, frames, speed }) => ({ id, name, fram
 const json = await pack(library).text()
 parseLibrary(JSON.parse(json))
 await writeFile('build/dotwave-clipart.art.json', json + '\n')
+const catalogueFiles = await catalogue('build/dotwave-clipart', json + '\n')
+await writeFile('build/catalogue-files.json', JSON.stringify(catalogueFiles))
 const picked = library.filter(c => quickPicks.includes(c.id))
 const scene = (id: string): Message => {
   const art = scenes.find(s => s.id === id)!

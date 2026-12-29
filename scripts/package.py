@@ -44,6 +44,24 @@ def verify_assets(apk, archive):
         print("Verified identical offline editor files inside the APK and Linux archive.")
 
 
+def art_archive():
+    folder = BUILD / "dotwave-clipart"
+    archive = BUILD / "dotwave-clipart.zip"
+    files = json.loads((BUILD / "catalogue-files.json").read_text())
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as output:
+        for name in sorted(files):
+            path = folder / name
+            if not path.resolve().is_relative_to(folder.resolve()) or path.is_symlink():
+                raise SystemExit("Unexpected catalogue path.")
+            output.write(path, "dotwave-clipart/" + name)
+    with zipfile.ZipFile(archive) as check:
+        if check.testzip() is not None or len(files) != len(set(check.namelist())):
+            raise SystemExit("Clipart archive verification failed.")
+        if check.read("dotwave-clipart/dotwave-clipart.art.json") != (BUILD / SAMPLES[0]).read_bytes():
+            raise SystemExit("Catalogue and sample clipart differ.")
+    return archive
+
+
 def package():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="use only cached Gradle dependencies")
@@ -87,7 +105,7 @@ def package():
     with zipfile.ZipFile(examples, "w", compression=zipfile.ZIP_DEFLATED) as samples:
         for name in SAMPLES:
             samples.write(BUILD / name, name)
-    files = [archive, phone, examples, *(BUILD / name for name in SAMPLES)]
+    files = [archive, phone, examples, art_archive(), *(BUILD / name for name in SAMPLES)]
     with (BUILD / "SHA256SUMS").open("w") as checksums:
         for path in files:
             checksums.write(hashlib.sha256(path.read_bytes()).hexdigest() + "  " + path.name + "\n")

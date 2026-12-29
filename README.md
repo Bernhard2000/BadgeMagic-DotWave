@@ -50,6 +50,12 @@ The editor enforces eight slots and 8 KiB for a stored program. A 64-byte header
 
 Use the import preview to crop, scale, adjust the threshold, dither or invert an image before saving. The editor keeps a working draft on the device. **Saved projects** holds named copies separately. Long text has its own draft and bookmark. Export important work before clearing app data or uninstalling.
 
+## Use the artwork outside the app
+
+Extract `dotwave-clipart.zip` and open `index.html`. This offline catalogue has all 219 designs and 705 individual artwork files. Play or stop the loops, filter by category, or search for a word like `WLAN`. Enter a complete shortcut such as `:bee:` to match just that design. The editor uses the same search terms.
+
+Each design includes a 44 × 11 PNG, SVG and Badge Magic JSON grid. The 16 scenes also include a looping GIF and two horizontal PNG strips with 44 or 48 columns per frame. The other three formats show the first frame. The catalogue shows amber previews. The files are monochrome. **Save Dotwave pack** downloads the entire collection as one editable file for import under **Clipart**.
+
 ## Read a book-length text
 
 Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a four-section tour of the built-in icons. The preview, bookmark and speed controls work without a badge.
@@ -71,7 +77,7 @@ Dotwave checks the encoded image with an offline decoder before enabling **Add m
 
 ## Examples, builds and tests
 
-`npm run examples` generates four files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack. On Linux, preview the three-message demo with `./dotwave --inspect build/hello.bin`. The [terminal sender](docs/linux.md#check-or-send-a-binary-from-a-terminal) can also transfer a binary exported by either app.
+`npm run examples` generates the offline catalogue in `build/dotwave-clipart/` and four sample files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack. On Linux, preview the three-message demo with `./dotwave --inspect build/hello.bin`. The [terminal sender](docs/linux.md#check-or-send-a-binary-from-a-terminal) can also transfer a binary exported by either app.
 
 ```sh
 npm run format:check
@@ -89,7 +95,7 @@ npm run package
 
 The UI tests use Chromium. Set `CHROMIUM` to its executable or install Playwright's browser with `npx playwright install chromium`. The accelerated long-text test checks every USB section and live frame against one continuous rendering of an original 100,000+ character document. Its clock and badge are simulated. The [Linux test notes](docs/linux.md) explain the private D-Bus service and simulated USB checks. The [Android instructions](docs/android.md) cover the SDK, JDK and emulator. No automated test writes to a real badge.
 
-`npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and checks that every packaged editor file matches the shared build. It creates the Linux archive, personal APK, samples ZIP and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
+`npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and checks that every packaged editor file matches the shared build. It creates the Linux archive, personal APK, sample and clipart ZIPs and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
 
 Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to export a project, **Ctrl Shift S** for saved copies, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.
 

@@ -15,15 +15,7 @@ export type Progress = {
 export type ReaderIO = Pick<typeof host,'awake'|'write'|'liveStart'|'liveFrame'|'liveStop'> & {
   now:()=>number, delay:(ms:number,signal:AbortSignal)=>Promise<void>
 }
-function delay(ms:number, signal:AbortSignal) {
-  return new Promise<void>((resolve,reject)=>{
-    if(signal.aborted)return reject(abortError())
-    const onCancel=()=>{clearTimeout(timer);reject(abortError())}
-    const timer=setTimeout(()=>{signal.removeEventListener('abort',onCancel);resolve()},ms)
-    signal.addEventListener('abort',onCancel,{once:true})
-  })
-}
-const defaultIO: ReaderIO = {...host, now:()=>performance.now(), delay}
+const defaultIO: ReaderIO = {...host, now:()=>performance.now()}
 function check(signal:AbortSignal) {if(signal.aborted)throw abortError()}
 
 export function pageProgram(page:Section, r:Pick<Reading,'style'|'speed'|'brightness'>) {

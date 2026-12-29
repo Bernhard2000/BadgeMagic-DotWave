@@ -82,6 +82,14 @@ async function request<T>(params: Request, signal?: AbortSignal, progress?: (p: 
 }
 
 export const host = {
+  delay(ms:number, signal:AbortSignal) {
+    return new Promise<void>((resolve,reject)=>{
+      if(signal.aborted)return reject(abortError())
+      const onCancel=()=>{clearTimeout(timer);reject(abortError())}
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',onCancel);resolve()},ms)
+      signal.addEventListener('abort',onCancel,{once:true})
+    })
+  },
   async info():Promise<HostInfo> {
     return await bridge() ? request({op:'info'}) : {platform:'web',version:'1.0.0'}
   },

@@ -5,6 +5,12 @@ import { usedBytes } from '../core/protocol'
 import type { Notify } from './common'
 
 type Snapshot = {project:Project, active:number, frame:number}
+function snapshotFor(project:Project, active:number, frame:number): Snapshot {
+  const index=Math.max(0,Math.min(project.messages.length-1,active))
+  const content=project.messages[index].content
+  const last=content.kind==='art'?content.frames.length-1:0
+  return {project,active:index,frame:Math.max(0,Math.min(frame,last))}
+}
 const DRAFT = 'dotwave.v1'
 function restore() {
   try {
@@ -63,7 +69,7 @@ export function useEditor(notify: Notify) {
     }
     last.current = {key,time:now}
     future.current = []
-    const next = {project,active,frame}
+    const next = snapshotFor(project,active,frame)
     mem.current = next
     set(next)
   },[])
@@ -83,12 +89,13 @@ export function useEditor(notify: Notify) {
   }
   const select = (i:number, f=0) => {
     last.current.key = ''
-    set({...mem.current,active:i,frame:f})
+    mem.current=snapshotFor(mem.current.project,i,f)
+    set(mem.current)
   }
-  const add = (m:Message) => {
+  const add = (m:Message, frame=0) => {
     const project = mem.current.project
     if(project.messages.length===8){notify('All eight slots are in use. Remove a message first.',true);return false}
-    edit({...project,messages:[...project.messages,m]},'',project.messages.length,0)
+    edit({...project,messages:[...project.messages,m]},'',project.messages.length,frame)
     return true
   }
   const move = (from:number,to:number) => {

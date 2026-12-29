@@ -30,10 +30,8 @@ export function artMessage(frames: Pixels[] = [blank()], name = ''): Message {
 export function newProject(demo = false): Project {
   const skyline = scenes.find(x => x.id === 'skyline')!
   const hello = textMessage('HELLO ♥')
-  hello.name = 'Hello'
   const second = artMessage(skyline.frames, skyline.name)
   const third = textMessage('STAY CURIOUS ✦')
-  third.name = 'Stay curious'
   third.mode = 1
   return {format:'dotwave', version:1, name:demo ? 'My first badge' : 'Untitled badge',
     brightness:100, stride:48, messages:demo ? [hello,second,third] : [textMessage()], library:[] }

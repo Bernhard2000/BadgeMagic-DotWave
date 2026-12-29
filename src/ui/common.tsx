@@ -27,21 +27,51 @@ export function Select<T extends string | number>({label,value,options,change,di
 }
 
 type Option = {text:string,icon:LucideIcon,run:()=>void,disabled?:boolean,danger?:boolean,shortcut?:string}
+
+// Keep Android's Back action tied to the topmost open panel, including
+// nested file and artwork dialogs. Panels may unmount out of order.
+const backActions: (()=>void)[]=[]
+export function useBack(open:boolean,close:()=>void){
+  const handler=useRef(close)
+  handler.current=close
+  useEffect(()=>{
+    if(!open)return
+    const action=()=>handler.current()
+    backActions.push(action)
+    window.dotwaveBack=()=>{
+      const last=backActions.at(-1)
+      last?.()
+      return !!last
+    }
+    return ()=>{backActions.splice(backActions.indexOf(action),1)}
+  },[open])
+}
 export function Menu({children, label, options, className='', icon}: {
   children?:ReactNode, label:string, options:(Option|null)[], className?:string,icon?:LucideIcon
 }) {
   const [pos,set] = useState<{x:number,y:number}|null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const trigger=useRef<HTMLButtonElement|null>(null)
+  const hide=()=>{set(null);trigger.current?.focus({preventScroll:true})}
+  useBack(!!pos,hide)
   useEffect(()=>{
     if (!pos) return
-    const dismiss = (e:Event) => {if (!ref.current?.contains(e.target as Node)) set(null)}
-    const key = (e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();set(null)}}
+    const dismiss = (e:Event) => {if (!ref.current?.contains(e.target as Node)&&!trigger.current?.contains(e.target as Node)) set(null)}
+    const key = (e:KeyboardEvent)=>{
+      if(e.key==='Escape'){e.preventDefault();hide()}
+      if((e.key==='ArrowDown'||e.key==='ArrowUp')&&ref.current){
+        const items=Array.from(ref.current.querySelectorAll('button:not(:disabled)')) as HTMLButtonElement[]
+        const current=items.indexOf(document.activeElement as HTMLButtonElement)
+        e.preventDefault()
+        items[(current+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus()
+      }
+    }
     const close = ()=>set(null)
     document.addEventListener('pointerdown',dismiss,true)
     document.addEventListener('keydown',key)
     window.addEventListener('resize',close)
     window.addEventListener('scroll',dismiss,true)
-    ref.current?.querySelector('button')?.focus({preventScroll:true})
+    ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true})
     return ()=>{
       document.removeEventListener('pointerdown',dismiss,true)
       document.removeEventListener('keydown',key)
@@ -51,13 +81,14 @@ export function Menu({children, label, options, className='', icon}: {
   },[pos])
   return <>
     <Button icon={icon} label={label} className={className} aria-haspopup="true" aria-expanded={!!pos} onClick={e=>{
+      trigger.current=e.currentTarget
       const r=e.currentTarget.getBoundingClientRect()
       const h=options.length*43+16
       set(pos?null:{x:Math.max(8,Math.min(innerWidth-248,r.left)),y:Math.max(8,Math.min(innerHeight-h-8,r.bottom+6))})
     }}>{children}</Button>
     {pos && createPortal(<div className="popup" data-popup ref={ref} style={{left:pos.x,top:pos.y}}>
       {options.map((entry,i)=>entry?<Button key={i} className={entry.danger?'danger':''} disabled={entry.disabled}
-        icon={entry.icon} onClick={()=>{set(null);entry.run()}}>{entry.text}{entry.shortcut && <kbd>{entry.shortcut}</kbd>}</Button>:<hr key={i}/>)}
+        icon={entry.icon} onClick={()=>{hide();entry.run()}}>{entry.text}{entry.shortcut && <kbd>{entry.shortcut}</kbd>}</Button>:<hr key={i}/>)}
     </div>,document.body)}
   </>
 }
@@ -67,12 +98,11 @@ export function Dialog({title,icon: Icon,children,close,wide=false,locked=false,
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  useBack(true,()=>{if(!locked)close()})
   useEffect(()=>{
     const d = ref.current!
     d.showModal()
-    const previous = window.dotwaveBack
-    window.dotwaveBack = () => {d.dispatchEvent(new Event('cancel',{cancelable:true}));return true}
-    return () => {d.close();window.dotwaveBack=previous}
+    return () => d.close()
   },[])
   return createPortal(<dialog ref={ref} aria-labelledby={id} className={(wide?'wide ':'')+className}
     onCancel={e=>{e.stopPropagation();e.preventDefault();if(!locked)close()}}

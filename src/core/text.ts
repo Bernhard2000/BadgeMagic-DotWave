@@ -1,0 +1,110 @@
+import { glyph, icons, type FontId } from '../art'
+import { blank, shiftY, type Pixels } from './matrix'
+import { MAX_COLUMNS } from './protocol'
+
+export type Typesetting = { font: FontId, spacing: number, offset: number }
+export const defaults: Typesetting = {font: 'classic', spacing: 1, offset: 0}
+export const MAX_STORY = 1_000_000
+
+const shorthand: Record<string,string> = {
+  heart: '♥', smile: '☺', wink:'😉', cool:'😎', ghost:'👻', alien:'👾', robot:'🤖', skull:'☠',
+  bee:'🐝', cat:'🐱', paw:'🐾', fish:'🐟', butterfly:'🦋', flower:'🌷', tree:'🌲', mountain:'⛰',
+  star:'★', sparkle:'✦', bolt:'⚡', sun:'☀', moon:'🌙', planet:'🪐', cloud:'☁', snow:'❄',
+  bike:'🚲', rocket:'🚀', coffee:'☕', cake:'🎂', gift:'🎁', camera:'📷', music:'♫', pad:'🎮',
+  check:'✓', cross:'✖', warning:'⚠', right:'→', left:'←', wifi:'📶', peace:'☮', flag:'🏁'
+}
+const inline = new Map(icons.map(icon => [icon.id, icon.pixels]))
+const emoji = new Map(Object.entries(shorthand).map(([id,ch]) => [ch,id]))
+for (const [ch,id] of Object.entries({'❤':'heart','💚':'heart','♡':'heart','⭐':'star','✨':'sparkle','🙂':'smile','😊':'smile','🎵':'music','🐈':'cat'})) emoji.set(ch,id)
+export const token = (id: string) => shorthand[id] || ':' + id + ':'
+
+type Unit = { label: string, pixels: Pixels, space: boolean }
+export type Section = { text: string, columns: number }
+export type Layout = { pages: Section[], missing: string[], width: number }
+const faces = new Map<string, Pixels | null>()
+
+function* units(text: string, font: FontId, missing: Set<string>): Generator<Unit> {
+  const cleaned = text.normalize('NFC').replace(/[\ufe0e\ufe0f\u200b]/gu,'').replace(/\r\n?|\n|\t/g,' ')
+  const pattern = /:([a-z0-9-]{1,48}):/y
+  for (let i=0; i < cleaned.length;) {
+    let char = String.fromCodePoint(cleaned.codePointAt(i)!)
+    let pixels = inline.get(emoji.get(char) || '')
+    if (char === ':') {
+      pattern.lastIndex = i
+      const match = pattern.exec(cleaned)
+      if (match && inline.has(match[1])) {
+        pixels = inline.get(match[1])
+        char = match[0]
+      }
+    }
+    if (!pixels) {
+      const key = font + char
+      if (!faces.has(key)) {
+        if (faces.size > 4096) faces.clear()
+        faces.set(key, glyph(char, font))
+      }
+      pixels = faces.get(key) || undefined
+      if (!pixels) {
+        if (missing.size < 12) missing.add(char)
+        pixels = glyph('?', font)!
+      }
+    }
+    yield {label:char, pixels, space: /^\s$/u.test(char)}
+    i += char.length
+  }
+}
+
+export function textPixels(text: string, style: Typesetting) {
+  const missing = new Set<string>(), columns: Pixels = []
+  const gap = blank(style.spacing)
+  for (const unit of units(text,style.font,missing)) {
+    if (columns.length) columns.push(...gap)
+    for (const c of unit.pixels) columns.push(shiftY(c,style.offset))
+  }
+  return {columns, missing:[...missing]}
+}
+
+/** Keep only page boundaries and widths for long texts. The selected page
+ * is rasterized on demand. A long word is split only if it cannot fit alone. */
+export function paginate(text: string, style: Typesetting, limit = MAX_COLUMNS): Layout {
+  if (!Number.isInteger(limit) || limit < 16 || limit > MAX_COLUMNS) throw new Error('Invalid page width.')
+  if (text.length > MAX_STORY) throw new Error('Choose a text up to one million characters.')
+  const missing = new Set<string>(), pages: Section[] = []
+  let current = '', width = 0, total = 0, breakAt = 0, breakWidth = 0
+  function commit(value: string, columns: number) {
+    if (value) {
+      pages.push({text: value, columns})
+      total += columns
+    }
+  }
+  for (const u of units(text, style.font, missing)) {
+    if (width && width + style.spacing + u.pixels.length > limit) {
+      if (breakAt) {
+        commit(current.slice(0,breakAt), breakWidth)
+        current = current.slice(breakAt)
+        width = current ? width-breakWidth-style.spacing : 0
+        breakAt = 0
+      } else {
+        commit(current, width)
+        current = ''
+        width = 0
+      }
+    }
+    width += (width ? style.spacing : 0) + u.pixels.length
+    current += u.label
+    if (u.space) {
+      breakAt = current.length
+      breakWidth = width
+    }
+  }
+  commit(current,width)
+  return {pages,missing:[...missing],width:total}
+}
+
+export const stepMs = (speed: number) => 25 * (9 - speed)
+export const scrollMs = (width: number, speed: number) => (Math.ceil(width / 8) * 8 + 44) * stepMs(speed)
+export function duration(ms: number, precise = false) {
+  const s = Math.floor(ms/1000)
+  return (s >= 3600 ? Math.floor(s/3600) + ':' : '') + String(Math.floor(s/60) % 60).padStart(2,'0')
+    + ':' + String(s%60).padStart(2,'0') + (precise ? '.' + Math.floor(ms/100)%10 : '')
+}

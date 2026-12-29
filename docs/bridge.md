@@ -13,3 +13,11 @@ The Linux and Android shells load only the packaged, offline editor in `dist/ind
 * On Android back the shell can call `window.dotwaveBack?.() === true` to dismiss an in-app dialog before exiting. Keep editor state across rotation. Use edge-to-edge insets so the content is unobstructed.
 
 The web-only build works as a standalone offline editor and offers download exports. Only the native apps perform hardware I/O.
+
+## Optional FOSSASIA BLE live display
+
+The editor explicitly requests live mode. Never fall back to a persistent write. All operations return true on success and a user-readable error on failure. Only use these commands on a verified F055 service. Subscribe to F056 status notifications, send acknowledged writes to F057 and keep one frame in flight.
+
+* `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service, characteristics and MTU where available, enable notifications and send bytes 02 00.
+* `op:"liveFrame", data:string` decodes to exactly 89 bytes. Require command 03 and 44 little-endian 11-bit words (bit 0 at top). The client awaits each result before sending the next frame.
+* `op:"liveStop"` leaves the live display with bytes 02 01, unsubscribes and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. No other commands or firmware operations are exposed.

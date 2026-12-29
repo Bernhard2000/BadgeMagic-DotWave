@@ -21,3 +21,5 @@ The editor explicitly requests live mode. Never fall back to a persistent write.
 * `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service, characteristics and MTU where available, enable notifications and send bytes 02 00.
 * `op:"liveFrame", data:string` decodes to exactly 89 bytes. Require command 03 and 44 little-endian 11-bit words (bit 0 at top). The client awaits each result before sending the next frame.
 * `op:"liveStop"` leaves the live display with bytes 02 01, unsubscribes and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. No other commands or firmware operations are exposed.
+
+For open firmware that requests pairing, a user-supplied optional string field `pin` on a BLE `write` or `liveStart` must be four decimal digits. Check that the open profile is present before sending the digits as ASCII padded to 16 bytes on FEE1. Keep the PIN in memory only for this dialog and never log it.

@@ -14,6 +14,7 @@ import {
 import { host, errorText, type Device, type HostInfo, type Kind, type Target } from '../core/host'
 import { cleanName } from '../core/files'
 import { encode, MODES, PROGRAM_LIMIT, usedBytes } from '../core/protocol'
+import { STOCK_COLUMNS } from '../core/reader'
 import { label } from '../core/project'
 import { Button, Choice, Dialog, save, Select, type Notify } from './common'
 import { Matrix } from './Matrix'
@@ -337,6 +338,12 @@ export function DeviceDialog({
               <Memory size={size} />
               {selected.some(c => !c.slot.columns.some(Boolean)) && (
                 <p className="warning">At least one selected message is blank.</p>
+              )}
+              {selected.some(c => c.slot.columns.length > STOCK_COLUMNS) && (
+                <p className="warning">
+                  Stock build B can cut off messages over 2,040 columns. Use Long text or Fit for stock in
+                  Animate.
+                </p>
               )}
               {selected.some(c => c.missing.length > 0) && (
                 <p className="warning">Unsupported characters will display as “?”.</p>

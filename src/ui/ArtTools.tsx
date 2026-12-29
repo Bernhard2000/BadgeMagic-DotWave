@@ -57,6 +57,7 @@ import {
   type LayerMode,
 } from '../core/compose'
 import { animate, animationPresets, type Preset } from '../core/motion'
+import { STOCK_COLUMNS } from '../core/reader'
 import { compile, textMessage, MAX_FRAMES, type Message } from '../core/project'
 import { MAX_COLUMNS, PROGRAM_LIMIT, blocks } from '../core/protocol'
 import { defaults, textPixels } from '../core/text'
@@ -330,6 +331,28 @@ export function FrameTools(props: ToolsProps & { startDrawing: () => void }) {
   const available =
     MAX_COLUMNS - ed.compiled.reduce((n, c, i) => n + (i === ed.active ? 0 : 8 * blocks(c.slot.columns)), 0)
   const reduced = exceeds ? shrinkLoop(frames, ed.message.speed, ed.project.stride, available) : null
+  const tooLong = !text && frames.length > 1 && ed.compiled[ed.active].slot.columns.length > STOCK_COLUMNS
+  const limit = Math.min(available, STOCK_COLUMNS)
+  // Packed loops repeat an odd sequence to end on a byte boundary. If the
+  // original fits, hold the last frame once instead of deleting a pose.
+  const pad = ed.project.stride === 44 && frames.length % 2 === 1 && (frames.length + 1) * 44 <= limit
+  const stock =
+    !tooLong || (available <= STOCK_COLUMNS && exceeds)
+      ? null
+      : pad
+        ? { frames: [...frames, frames[frames.length - 1]], speed: ed.message.speed }
+        : shrinkLoop(frames, ed.message.speed, ed.project.stride, limit)
+  function applyFit(fit: NonNullable<typeof reduced>) {
+    ed.patch(
+      {
+        content: { kind: 'art', frames: fit.frames },
+        speed: ed.message.mode === 5 ? fit.speed : ed.message.speed,
+      },
+      '',
+      0,
+    )
+    notify('Fitted to ' + fit.frames.length + ' frames · Undo restores the original')
+  }
   function generate() {
     const next = framePreset(ed.message, frames[ed.frame], preset)
     if (next.length > MAX_FRAMES) {
@@ -349,26 +372,26 @@ export function FrameTools(props: ToolsProps & { startDrawing: () => void }) {
                 The badge has room for {reduced.frames.length} frames here. Keep an evenly spaced selection or
                 send fewer messages.
               </span>
-              <Button
-                className="outline small"
-                onClick={() => {
-                  ed.patch(
-                    {
-                      content: { kind: 'art', frames: reduced.frames },
-                      speed: ed.message.mode === 5 ? reduced.speed : ed.message.speed,
-                    },
-                    '',
-                    0,
-                  )
-                  notify('Reduced to ' + reduced.frames.length + ' frames · Undo restores the original')
-                }}
-              >
+              <Button className="outline small" onClick={() => applyFit(reduced)}>
                 Fit to memory
               </Button>
             </>
           ) : (
             <span>Send fewer messages to make room for this loop.</span>
           )}
+        </div>
+      )}
+      {stock && (
+        <div className="fit-loop">
+          <span>
+            Stock build B may cut off this loop.{' '}
+            {pad
+              ? 'Hold the final frame once to avoid repeating the loop.'
+              : 'Keep ' + stock.frames.length + ' evenly spaced frames to fit.'}
+          </span>
+          <Button className="outline small" onClick={() => applyFit(stock)}>
+            Fit for stock
+          </Button>
         </div>
       )}
       <div className="row anim-ops">

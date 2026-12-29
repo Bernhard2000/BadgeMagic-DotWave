@@ -269,3 +269,40 @@ test('keyboard guide and bundled credits work offline', async ({ editor: p }) =>
   await p.locator('#message').fill('?')
   await expect(p.getByRole('dialog')).toHaveCount(0)
 })
+
+test('stock fit preserves a packed odd sequence and caps padded animations at 42 frames', async ({
+  editor: p,
+}) => {
+  await open(p)
+  const doc = await exportProject(p)
+  const source = doc.messages[1].content
+  if (source.kind !== 'art') throw new Error('Expected animation')
+  const base = source.frames
+  for (const [stride, count, fitted] of [
+    [48, 43, 42],
+    [44, 25, 26],
+    [44, 48, 46],
+  ] as const) {
+    doc.stride = stride
+    source.frames = Array.from({ length: count }, (_, i) => base[i % base.length])
+    await p.getByLabel('Project file').setInputFiles({
+      name: 'stock.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(doc)),
+    })
+    await p.locator('.slot-main').nth(1).click()
+    await p.locator('.send').click()
+    await expect(p.getByText('Stock build B can cut off', { exact: false })).toBeVisible()
+    await p.keyboard.press('Escape')
+    await clicks(p, 'Fit for stock')
+    await expect(p.locator('.film-frame')).toHaveCount(fitted)
+    await expect(button(p, 'Fit for stock')).toHaveCount(0)
+    if (count === 25)
+      expect((await exportProject(p)).messages[1].content).toEqual({
+        kind: 'art',
+        frames: [...source.frames, source.frames.at(-1)],
+      })
+    await clicks(p, 'Undo')
+    await expect(p.locator('.film-frame')).toHaveCount(count)
+  }
+})

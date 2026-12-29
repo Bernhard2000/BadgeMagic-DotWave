@@ -72,7 +72,9 @@ export function Guide({ close }: { close: () => void }) {
           <p>
             <b>Long text</b> opens a UTF-8 file or pasted text. In Preview or Live BLE, drag the timeline to
             seek. Stop to bookmark the current position. Stored uploads use whole sections. Test a short
-            section and adjust the USB queue delay if needed.
+            section and adjust the USB queue delay if needed. Keep <b>Stock safe</b> enabled for unknown
+            badges. It limits each stored section to 2,040 columns, the most stock build B can display. For
+            animations use <b>Fit for stock</b> to stay within the same limit.
           </p>
           <p>
             Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming

@@ -1,6 +1,10 @@
 # Dotwave on Android
 
-Install the debug APK on Android 8.0 or later with a current Android System WebView. The editor runs offline. You can design, preview, scan a QR image from your files and export projects without a badge. Android's system picker handles imports and exports. Save a copy of important projects before clearing app data or uninstalling.
+Open `build/dotwave-android.apk` on an Android 8.0 or later phone with a current Android System WebView. Allow the file manager to install this app if prompted. You can also use `adb install -r build/dotwave-android.apk` when only the intended phone is attached.
+
+The personal build has debugging disabled and uses the building machine's Android development key. It is intended for local installation. For updates, keep the same signing key. Export your work before uninstalling or switching keys. Use the separate release variant with your own private signing configuration for distribution.
+
+The editor runs offline. You can design, preview, scan a QR image from your files and export projects without a badge. Android's system picker handles imports and exports. Save a copy of important projects before clearing app data or uninstalling.
 
 ## Build and verify
 
@@ -10,12 +14,14 @@ Use Node.js with npm, JDK 17 or 21, Android SDK Platform 36 and Build Tools 36.0
 npm ci
 npm run build
 cd android
-./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+./gradlew :app:testLocalUnitTest :app:lintLocal :app:assembleLocal
 ```
 
-The APK is at `android/app/build/outputs/apk/debug/app-debug.apk` relative to the repository root. Rebuild the editor before rebuilding the APK whenever the shared source changes. The Gradle wrapper downloads its dependencies on the first build. The installed app has no Internet permission.
+The APK is at `android/app/build/outputs/apk/local/app-local.apk` relative to the repository root. Rebuild the editor before rebuilding the APK whenever the shared source changes. The Gradle wrapper downloads its dependencies on the first build. The installed app has no Internet permission.
 
-For the Android integration tests, run `./gradlew :app:connectedDebugAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker.
+To build both platforms, use `npm run package` from the repository root after installing the dependencies. It verifies the APK signature, checks the manifest, compares packaged editor assets and writes `build/dotwave-android.apk`. With a warm Gradle cache you can use `npm run package -- --offline`.
+
+For Android integration tests, run `./gradlew -PtestLocalApk :app:connectedLocalAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker.
 
 On Android 10 or later, two more tests exercise the editor's file actions. One exports a project, edits the draft and reopens the export. The other verifies a digital QR scan with the bundled WebAssembly reader, saves a PNG and decodes that PNG through the photo picker. A test monitor supplies the picker decisions using temporary pending MediaStore documents. These tests cover the app's Android document intents, content streams and WebView file inputs. They do not operate the system picker's own screen or scan a physical display. Each test deletes its temporary document.
 

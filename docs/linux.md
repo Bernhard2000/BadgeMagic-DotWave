@@ -44,7 +44,8 @@ Unplug and replug the badge normally, then rerun `./dotwave --diagnose`. To undo
 For one connection only, you can instead grant write access to your account with `setfacl` from the `acl` package. Replace the example path with the exact path in the current diagnostic output. Device numbers can change after reconnecting.
 
 ```sh
-sudo setfacl -m "u:$(id -un):-w-" /dev/hidraw1
+grep -Fxq 'HID_ID=0003:00000416:00005020' /sys/class/hidraw/hidraw1/device/uevent &&
+  sudo setfacl -m "u:$(id -un):-w-" /dev/hidraw1
 ```
 
 Keep the editor running as your usual user. Scan again in the editor and select the badge. A transfer replaces the badge's stored program. Leave it connected until the transfer finishes. If you interrupt a transfer, resend the full program. USB success reports that Linux accepted all [hidraw reports](https://docs.kernel.org/hid/hidraw.html). Check the display to confirm playback.

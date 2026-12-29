@@ -59,6 +59,13 @@ public class BadgeProgramTest {
         assertThrows(IllegalArgumentException.class, () -> BadgeProgram.decode("AAAA", 2));
     }
 
+    @Test public void preservesLeadingZerosInExplicitDisplayPin() {
+        assertArrayEquals(Arrays.copyOf(new byte[]{'0', '1', '2', '3'}, 16), BadgeProgram.pin("0123"));
+        for (String invalid : List.of("", "123", "12345", "-123", "١٢٣٤")) {
+            assertThrows(IllegalArgumentException.class, () -> BadgeProgram.pin(invalid));
+        }
+    }
+
     @Test public void onlyAcceptsFrameCommandsAndElevenBitColumns() {
         byte[] frame = new byte[89];
         frame[0] = 3;

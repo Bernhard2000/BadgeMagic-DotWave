@@ -1,0 +1,211 @@
+package app.dotwave;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.DoubleConsumer;
+
+/** Serialize hardware operations off the UI and WebView threads, including cleanup. */
+final class Bridge {
+    private final MainActivity activity;
+    private final UsbBadges usb;
+    private final BleBadges ble;
+    private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
+
+    // Guarded by this. Keep cancellation joined to the original request, even before it starts.
+    private String operation;
+    private String writeId;
+    private String cancelId;
+    private Thread running;
+    private boolean closed;
+
+    // Worker only.
+    private BadgeGatt live;
+    private ScheduledFuture<?> idle;
+
+    Bridge(MainActivity activity) {
+        this.activity = activity;
+        usb = new UsbBadges(activity);
+        ble = new BleBadges(activity);
+        worker.setRemoveOnCancelPolicy(true);
+        worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+    }
+
+    private static String text(JSONObject request, String key) throws JSONException {
+        if (request.opt(key) instanceof String value) return value;
+        throw new JSONException("Expected " + key);
+    }
+
+    private void send(String id, String field, Object result) {
+        try {
+            String json = new JSONObject().put("id", id).put(field, result).toString()
+                    .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+            activity.reply(json);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    void receive(String source) {
+        String id = "";
+        try {
+            JSONObject request = new JSONObject(source);
+            id = text(request, "id");
+            if (id.isEmpty() || id.length() > 96) throw new JSONException("Invalid ID");
+            dispatch(id, text(request, "op"), request);
+        } catch (JSONException | NullPointerException malformed) {
+            send(id, "error", "Invalid request.");
+        }
+    }
+
+    private synchronized void dispatch(String id, String op, JSONObject request) throws JSONException {
+        if (closed) return;
+        switch (op) {
+            case "info" -> send(id, "result", new JSONObject().put("platform", "android")
+                    .put("version", BuildConfig.VERSION_NAME));
+            case "awake" -> {
+                activity.awake(request.getBoolean("enabled"));
+                send(id, "result", true);
+            }
+            case "cancel" -> {
+                if (!text(request, "requestId").equals(writeId) || cancelId != null) {
+                    send(id, "result", false);
+                    return;
+                }
+                cancelId = id;
+                if (running != null) running.interrupt();
+            }
+            case "liveStop" -> worker.execute(() -> {
+                try {
+                    if (live != null) live.stop();
+                    releaseLive();
+                    send(id, "result", true);
+                } catch (Exception e) {
+                    releaseLive();
+                    send(id, "error", "Could not confirm exit from live mode. Reconnect your badge.");
+                }
+            });
+            case "scan", "write", "liveStart", "liveFrame", "save" -> {
+                if (operation != null) {
+                    send(id, "error", "Finish the current operation first.");
+                    return;
+                }
+                operation = op;
+                if (op.equals("write")) writeId = id;
+                worker.execute(() -> execute(id, op, request));
+            }
+            default -> send(id, "error", "Unknown operation.");
+        }
+    }
+
+    private void execute(String id, String op, JSONObject request) {
+        Object result = null;
+        String error = null;
+        try {
+            synchronized (this) {
+                if (closed || cancelId != null) throw new InterruptedException();
+                running = Thread.currentThread();
+            }
+            result = perform(id, op, request);
+        } catch (Exception ex) {
+            if (op.equals("liveFrame") || op.equals("liveStart")) releaseLive();
+            Throwable cause = ex instanceof ExecutionException ? ex.getCause() : ex;
+            if (cause instanceof IOException || cause instanceof IllegalArgumentException) {
+                error = cause.getMessage();
+            } else if (cause instanceof SecurityException) {
+                error = "Access denied. Check Android permissions and try again.";
+            }
+            if (error == null) error = "Could not complete the request. Please try again.";
+        } finally {
+            synchronized (this) {
+                if (cancelId != null) {
+                    error = "Transfer cancelled. Send the full program again to finish updating the badge.";
+                }
+                operation = null;
+                running = null;
+                writeId = null;
+                Thread.interrupted();
+                if (!closed) {
+                    if (error == null) send(id, "result", result);
+                    else send(id, "error", error);
+                    if (cancelId != null) send(cancelId, "result", true);
+                }
+                cancelId = null;
+            }
+        }
+    }
+
+    private Object perform(String id, String op, JSONObject request) throws Exception {
+        if (op.equals("liveFrame")) {
+            if (live == null) throw new IOException("Live session ended. Connect again.");
+            live.command(BadgeProgram.frame(text(request, "data")));
+            resetIdleTimeout();
+            return true;
+        }
+        if (live != null) throw new IOException("Stop the live display first.");
+        if (op.equals("save")) {
+            String name = text(request, "name").replaceAll("[/\\\\\\p{Cntrl}]", "_").trim();
+            String mime = text(request, "mime").split(";", 2)[0];
+            if (name.isEmpty() || name.length() > 255 || !mime.matches("[\\w.+-]+/[\\w.+-]+")) {
+                throw new IOException("Invalid filename or file type.");
+            }
+            return activity.save(name, mime, BadgeProgram.decode(text(request, "data"), BadgeProgram.MAX_EXPORT));
+        }
+        boolean wireless = op.equals("liveStart") || switch (text(request, "kind")) {
+            case "ble" -> true;
+            case "usb" -> false;
+            default -> throw new IOException("Choose USB or Bluetooth.");
+        };
+        if (op.equals("scan")) {
+            if (!wireless) return usb.scan();
+            activity.requireBluetooth();
+            return ble.scan();
+        }
+        String deviceId = text(request, "deviceId");
+        byte[] pin = request.has("pin") ? BadgeProgram.pin(text(request, "pin")) : null;
+        if (pin != null && !wireless) throw new IOException("PIN entry requires a Bluetooth badge.");
+        if (op.equals("liveStart")) {
+            activity.requireBluetooth();
+            live = ble.connect(deviceId, pin);
+            live.start();
+            resetIdleTimeout();
+            return true;
+        }
+        byte[] data = BadgeProgram.prepare(text(request, "data"), wireless);
+        if (wireless) activity.requireBluetooth();
+        DoubleConsumer progress = value -> send(id, "progress", value);
+        int bytes = wireless ? ble.write(deviceId, pin, data, progress) : usb.write(deviceId, data, progress);
+        return new JSONObject().put("bytes", bytes);
+    }
+
+    private void resetIdleTimeout() {
+        if (idle != null) idle.cancel(false);
+        idle = worker.schedule(this::releaseLive, 15, TimeUnit.SECONDS);
+    }
+
+    private void releaseLive() {
+        if (idle != null) idle.cancel(false);
+        BadgeGatt previous = live;
+        live = null;
+        if (previous != null) {
+            activity.awake(false);
+            previous.close();
+        }
+    }
+
+    synchronized void stopLive() {
+        if (!closed) worker.execute(this::releaseLive);
+    }
+
+    synchronized void close() {
+        closed = true;
+        if (running != null && !"liveFrame".equals(operation)) running.interrupt();
+        worker.execute(this::releaseLive);
+        worker.shutdown();
+    }
+}

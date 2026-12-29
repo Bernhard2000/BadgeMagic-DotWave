@@ -114,11 +114,14 @@ final class UsbBadges {
         Port port = find(id);
         if (!usb.hasPermission(port.device)) throw new IOException("USB access was denied.");
         if (Thread.interrupted()) throw new InterruptedException();
-        try (UsbDeviceConnection connection = usb.openDevice(port.device)) {
-            if (connection == null || !connection.claimInterface(port.hid, true)) {
+        UsbDeviceConnection connection = usb.openDevice(port.device);
+        if (connection == null) throw new IOException("Cannot open USB badge. Scan again.");
+        try {
+            if (!connection.claimInterface(port.hid, true)) {
                 throw new IOException("Cannot claim USB badge. Close other badge apps and reconnect.");
             }
-            try (UsbRequest request = new UsbRequest()) {
+            UsbRequest request = new UsbRequest();
+            try {
                 if (!request.initialize(connection, port.out)) {
                     throw new IOException("Cannot open the USB interrupt endpoint.");
                 }
@@ -138,8 +141,11 @@ final class UsbBadges {
                     }
                 }, progress);
             } finally {
+                request.close();
                 connection.releaseInterface(port.hid);
             }
+        } finally {
+            connection.close();
         }
     }
 }

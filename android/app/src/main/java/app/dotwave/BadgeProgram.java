@@ -24,6 +24,15 @@ final class BadgeProgram {
         return bytes;
     }
 
+    static byte[] pin(String text) {
+        if (!text.matches("[0-9]{4}")) {
+            throw new IllegalArgumentException("Enter the four digits shown on your badge.");
+        }
+        byte[] pin = new byte[16];
+        for (int i = 0; i < 4; i++) pin[i] = (byte) text.charAt(i);
+        return pin;
+    }
+
     static byte[] frame(String data) {
         byte[] frame = decode(data, 89);
         if (frame.length != 89 || frame[0] != 3) {

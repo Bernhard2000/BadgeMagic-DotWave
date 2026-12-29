@@ -15,7 +15,7 @@ import {
   Type,
 } from 'lucide-react'
 import { icons } from '../art'
-import { designs, quickPicks } from '../core/examples'
+import { designs, quickPicks, searchTerms } from '../core/examples'
 import { cleanName, pack, parseLibrary, readJson } from '../core/files'
 import { errorText } from '../core/host'
 import { HEIGHT, trim, type Pixels } from '../core/matrix'
@@ -98,26 +98,15 @@ export function Library({
     [project.library],
   )
   const visible = useMemo(() => {
-    const q = search.trim().toLowerCase().replace(/[- ]/g, '')
+    const shortcut = /^:([a-z0-9-]+):$/.exec(search.trim().toLowerCase())?.[1]
+    const q = search.trim().toLowerCase().replace(/[-: ]/g, '')
     return all.filter(
       i =>
         (category === 'All' ||
           category === i.category ||
           (category === 'Favorites' && fav.includes(favKey(i))) ||
           (category === 'Icons' && i.inline)) &&
-        (!q ||
-          (
-            i.name +
-            ' ' +
-            i.category +
-            ' ' +
-            i.id +
-            (i.id === 'radioactive' ? ' radioactivity nuclear' : '') +
-            (i.id === 'bee' ? ' bumblebee' : '')
-          )
-            .toLowerCase()
-            .replace(/[- ]/g, '')
-            .includes(q)),
+        (!q || (shortcut ? i.id === shortcut : searchTerms(i).includes(q))),
     )
   }, [all, category, fav, search])
   const featured =

@@ -6,6 +6,17 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   const labels = ['Coffee', 'Beer mug', 'Radiation', 'Wi-Fi', 'Fish', 'Chicken', 'Bee', 'Pepe']
   await expect(p.locator('.art-grid').first().getByRole('button')).toHaveText(labels)
   await expect(p.locator('.art-tile')).toHaveCount(219)
+  const search = p.getByRole('searchbox', { name: 'Search clipart' })
+  for (const [term, result] of [
+    ['radioactivity', 'Radiation'],
+    ['WLAN', 'Wi-Fi'],
+    ['Kaffee', 'Coffee'],
+    [':bee:', 'Bee'],
+  ]) {
+    await search.fill(term)
+    await expect(p.locator('.art-tile')).toHaveText([result])
+  }
+  await search.clear()
   await clicks(p, 'Bee')
   await clicks(p, 'Add favorite')
   const file = await download(p, () => clicks(p, 'Export visible designs as a clipart pack'))

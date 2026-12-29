@@ -7,7 +7,7 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const watch = process.argv.includes('--watch');
 await mkdir('dist', { recursive: true });
 
-const packages = ['react', 'react-dom', 'scheduler', 'lucide-react', 'gifuct-js',
+const packages = ['@bwip-js/generic','zxing-wasm','react', 'react-dom', 'scheduler', 'lucide-react', 'gifuct-js',
   'gifenc', 'js-binary-schema-parser', '@fontsource-variable/dm-sans', '@fontsource/ibm-plex-mono'];
 const notices = await Promise.all(packages.map(async name => {
   const pkg = resolve('node_modules', name);
@@ -17,13 +17,15 @@ const notices = await Promise.all(packages.map(async name => {
   }
   throw Error('License missing for ' + name);
 }));
+notices.push('Barcode Writer in Pure PostScript, copyright (c) 2004–2024 Terry Burton, MIT as in bwip-js above.')
+notices.push('ZXing-C++ and ZXingWasm.cpp (Apache-2.0)\n' + await readFile('node_modules/typescript/LICENSE.txt', 'utf8'))
 await writeFile('dist/NOTICES.txt', notices.join('\n\n'));
 for (const name of ['index.html', 'icon.svg']) await copyFile('src/' + name, 'dist/' + name);
 
 const options = {
   entryPoints: ['src/studio.tsx'],
   bundle: true, minify: !watch, target: ['chrome100'], charset: 'utf8',
-  loader: { '.woff2': 'dataurl' },
+  loader: { '.woff2': 'dataurl', '.wasm': 'binary' },
   outfile: 'dist/studio.js', logLevel: 'info',
   define: { 'process.env.NODE_ENV': JSON.stringify(watch ? 'development' : 'production') },
 };

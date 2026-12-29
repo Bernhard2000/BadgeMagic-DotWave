@@ -15,6 +15,7 @@ public class FirmwarePolicyTest {
         assertEquals(stock, FirmwarePolicy.identify(null, "wch.cn CH583", null));
         assertEquals(open, FirmwarePolicy.identify("FOSSASIA WAS HERE", null, null));
         assertEquals(open, FirmwarePolicy.identify(null, "LED Badge Magic", "BM1144 fw: v0.2 UID 1234"));
+        assertEquals(open, FirmwarePolicy.identify(null, "LED Badge Magic", "BM1144-C fw: 01983aaffec"));
         assertEquals("v0.2", FirmwarePolicy.identify(null, "LED Badge Magic", "BM1144-C fw: v0.2").version());
         assertEquals("v0.2", FirmwarePolicy.identify(null, null, "BM1144 fw: v0.2\0").version());
         assertEquals(new FirmwarePolicy.Identity("unknown", null),

@@ -43,6 +43,9 @@ public final class MainActivity extends Activity {
     private ValueCallback<Uri[]> picker;
     private CompletableFuture<Uri> saveDestination;
     private CompletableFuture<Boolean> bluetooth;
+    private AlertDialog firmwareConfirmation;
+    private boolean visible;
+    private volatile boolean installing;
 
     @Override @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
@@ -124,7 +127,7 @@ public final class MainActivity extends Activity {
 
     void awake(boolean enabled) {
         runOnUiThread(() -> {
-            if (enabled) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            if (enabled || installing) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
     }
@@ -136,10 +139,61 @@ public final class MainActivity extends Activity {
         back();
     }
 
+    boolean isInstalling() {
+        return installing;
+    }
+
+    CompletableFuture<Boolean> confirmFirmware(FirmwareImage image, String target) {
+        CompletableFuture<Boolean> consent = new CompletableFuture<>();
+        runOnUiThread(() -> {
+            if (!visible || isFinishing() || isDestroyed() || firmwareConfirmation != null || installing) {
+                consent.complete(false);
+                return;
+            }
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle(R.string.firmware_confirm)
+                    .setMessage(getString(R.string.firmware_warning, BuildConfig.FIRMWARE_VERSION, image.id(), target))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.firmware_install, (d, which) -> {
+                        if (!visible || isFinishing() || isDestroyed() || d != firmwareConfirmation) return;
+                        installing = true;
+                        awake(true);
+                        consent.complete(true);
+                    })
+                    .setOnDismissListener(d -> {
+                        firmwareConfirmation = null;
+                        consent.complete(false);
+                    }).create();
+            firmwareConfirmation = dialog;
+            try {
+                dialog.show();
+            } catch (WindowManager.BadTokenException invalidWindow) {
+                firmwareConfirmation = null;
+                consent.complete(false);
+                return;
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setFocusableInTouchMode(true);
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setFilterTouchesWhenObscured(true);
+        });
+        return consent;
+    }
+
+    void endFirmware() {
+        runOnUiThread(() -> {
+            installing = false;
+            awake(false);
+        });
+    }
+
     private void back() {
+        if (installing) {
+            Toast.makeText(this, R.string.firmware_busy, Toast.LENGTH_SHORT).show();
+            return;
+        }
         editor.evaluateJavascript("window.dotwaveBack?.() ? 'handled' : (" + SAVE_DRAFT
                 + " ? 'saved' : 'unsaved')", result -> {
-            if (isDestroyed() || isFinishing() || "\"handled\"".equals(result)) return;
+            if (installing || isDestroyed() || isFinishing() || "\"handled\"".equals(result)) return;
             if ("\"unsaved\"".equals(result)) {
                 new AlertDialog.Builder(this)
                         .setTitle(R.string.save_failed)
@@ -156,7 +210,7 @@ public final class MainActivity extends Activity {
     private final class FilePicker extends WebChromeClient {
         @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                     FileChooserParams params) {
-            if (picker != null || saveDestination != null) {
+            if (installing || firmwareConfirmation != null || picker != null || saveDestination != null) {
                 callback.onReceiveValue(null);
                 return true;
             }
@@ -282,12 +336,20 @@ public final class MainActivity extends Activity {
         editor.onResume();
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        visible = true;
+    }
+
     @Override protected void onStop() {
+        visible = false;
+        if (firmwareConfirmation != null) firmwareConfirmation.dismiss();
         bridge.stopLive();
         super.onStop();
     }
 
     @Override protected void onDestroy() {
+        if (firmwareConfirmation != null) firmwareConfirmation.dismiss();
         bridge.close();
         if (picker != null) picker.onReceiveValue(null);
         if (saveDestination != null) saveDestination.cancel(false);

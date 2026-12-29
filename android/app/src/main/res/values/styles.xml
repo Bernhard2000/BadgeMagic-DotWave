@@ -6,6 +6,10 @@
     <string name="close_anyway">Close anyway</string>
     <string name="choose_saved_image">Camera unavailable. Choose a saved image instead.</string>
     <string name="empty_image">No photo was saved. Try again or choose a saved image.</string>
+    <string name="firmware_confirm">Replace badge firmware?</string>
+    <string name="firmware_install">Install firmware</string>
+    <string name="firmware_busy">Installation in progress. Keep the badge connected.</string>
+    <string name="firmware_warning">FOSSASIA %1$s\n%2$s\nUSB %3$s\n\nOnly continue if you have checked the CH582M chip, 44 × 11 display, board revision and buttons. A mismatch can permanently disable the badge. The original firmware may be impossible to restore.\n\nKeep Dotwave open and the cable connected. Installation cannot be cancelled.</string>
     <color name="ink">#17191D</color>
     <color name="lime">#C1F86A</color>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">

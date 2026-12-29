@@ -112,6 +112,24 @@ public class EditorTest {
         }
     }
 
+    @Test public void firmwareStatusWorksWithoutAnInstallerAndRejectsUnconfirmedOrStaleRequests() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            ready(app);
+            waitForStartupScan(app);
+            evaluate(app, "Dotwave.postMessage(JSON.stringify({id:'inventory', op:'firmwareStatus'}))");
+            await(app, "Array.isArray(replies.inventory?.result?.loaders) && Array.isArray(replies.inventory.result.badges)");
+            assertEquals(Boolean.toString(BadgeIsp.AVAILABLE), evaluate(app, "replies.inventory.result.available"));
+            evaluate(app, "Dotwave.postMessage(JSON.stringify({id:'absent', op:'firmwareProbe', deviceId:'not-attached'}))");
+            await(app, "replies.absent?.error");
+            evaluate(app, """
+                    Dotwave.postMessage(JSON.stringify({id:'unsafe', op:'firmwareFlash',
+                      deviceId:'not-attached', variant:'unlisted', sha256:'', confirm:'no'}))
+                    """);
+            await(app, "replies.unsafe?.error?.includes('FLASH')");
+            assertEquals("\"undefined\"", evaluate(app, "typeof Dotwave.exchange"));
+        }
+    }
+
     @Test public void preservesDraftAndOpenDialogAcrossRotationAndDismissesWithBack() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             ready(app);

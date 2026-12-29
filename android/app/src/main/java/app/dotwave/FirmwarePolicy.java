@@ -8,10 +8,9 @@ import java.util.regex.Pattern;
 /** Only firmware hints, never a hardware compatibility verdict. */
 final class FirmwarePolicy {
     record Identity(String family, String version) {}
-    record Image(String id, String sha256, int bytes) {}
 
     private static final Pattern SERIAL = Pattern.compile(
-            "^BM1144(?:-C)?\\s+fw:\\s*(v?[0-9][0-9a-zA-Z.+_-]{0,31})$", Pattern.CASE_INSENSITIVE);
+            "^BM1144(?:-C)?\\s+fw:\\s*(v?[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}(?:[-+][0-9a-zA-Z._-]{1,24})?)$", Pattern.CASE_INSENSITIVE);
 
     static Identity identify(String vendor, String product, String serial) {
         String maker = vendor == null ? "" : vendor.trim().toLowerCase(Locale.ROOT);
@@ -27,10 +26,10 @@ final class FirmwarePolicy {
         return new Identity("unknown", null);
     }
 
-    static Image select(String variant, String digest, String confirm) throws IOException {
+    static FirmwareImage select(String variant, String digest, String confirm) throws IOException {
         if (!"FLASH".equals(confirm)) throw new IOException("Type FLASH to confirm installation.");
-        for (Image image : BuildConfig.FIRMWARE_IMAGES) {
-            if (image.id.equals(variant) && image.sha256.equals(digest)) return image;
+        for (FirmwareImage image : BuildConfig.FIRMWARE_IMAGES) {
+            if (image.id().equals(variant) && image.sha256().equals(digest)) return image;
         }
         throw new IOException("Choose a firmware variant from the bundled release. The image or checksum did not match.");
     }

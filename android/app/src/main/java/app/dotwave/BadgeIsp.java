@@ -36,7 +36,7 @@ final class BadgeIsp {
 
     private native String runNative(int action, String variant, String sha256) throws IOException;
 
-    String run(FirmwarePolicy.Image image) throws IOException {
+    String run(FirmwareImage image) throws IOException {
         if (!AVAILABLE) throw new IOException(UNAVAILABLE);
         try {
             return image == null ? runNative(0, "", "") : runNative(1, image.id(), image.sha256());

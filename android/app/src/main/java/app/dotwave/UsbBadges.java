@@ -82,7 +82,7 @@ final class UsbBadges {
         throw new IOException("USB badge disconnected or replaced. Scan again.");
     }
 
-    private void requestAccess(UsbDevice device) throws InterruptedException, IOException {
+    void requestAccess(UsbDevice device) throws InterruptedException, IOException {
         // Use the broadcast as a wake-up only. Recheck permission with the system afterwards.
         String action = context.getPackageName() + ".USB." + UUID.randomUUID();
         CountDownLatch answered = new CountDownLatch(1);

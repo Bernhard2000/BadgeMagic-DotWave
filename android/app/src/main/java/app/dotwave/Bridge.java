@@ -8,11 +8,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.DoubleConsumer;
 
 /** Serialize hardware operations off the UI and WebView threads, including cleanup. */
 final class Bridge {
+    // A replacement activity must not race a previous worker still finishing an installation.
+    private static final AtomicReference<Bridge> DEVICE = new AtomicReference<>();
     private final MainActivity activity;
+    private final UsbFirmware firmware;
     private final UsbBadges usb;
     private final BleBadges ble;
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
@@ -31,6 +35,7 @@ final class Bridge {
     Bridge(MainActivity activity) {
         this.activity = activity;
         usb = new UsbBadges(activity);
+        firmware = new UsbFirmware(activity, usb);
         ble = new BleBadges(activity);
         worker.setRemoveOnCancelPolicy(true);
         worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
@@ -42,8 +47,12 @@ final class Bridge {
     }
 
     private void send(String id, String field, Object result) {
+        send(id, field, result, null);
+    }
+
+    private void send(String id, String field, Object result, String stage) {
         try {
-            String json = new JSONObject().put("id", id).put(field, result).toString()
+            String json = new JSONObject().put("id", id).put(field, result).put("stage", stage).toString()
                     .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
             activity.reply(json);
         } catch (JSONException impossible) {
@@ -90,7 +99,8 @@ final class Bridge {
                     send(id, "error", "Could not confirm exit from live mode. Reconnect your badge.");
                 }
             });
-            case "scan", "write", "liveStart", "liveFrame", "save" -> {
+            case "scan", "write", "liveStart", "liveFrame", "save",
+                    "firmwareStatus", "firmwareProbe", "firmwareFlash" -> {
                 if (operation != null) {
                     send(id, "error", "Finish the current operation first.");
                     return;
@@ -111,6 +121,9 @@ final class Bridge {
                 if (closed || cancelId != null) throw new InterruptedException();
                 running = Thread.currentThread();
             }
+            if (!DEVICE.compareAndSet(null, this) && DEVICE.get() != this) {
+                throw new IOException("Another device operation is in progress.");
+            }
             result = perform(id, op, request);
         } catch (Exception ex) {
             if (op.equals("liveFrame") || op.equals("liveStart")) releaseLive();
@@ -122,6 +135,8 @@ final class Bridge {
             }
             if (error == null) error = "Could not complete the request. Please try again.";
         } finally {
+            // Reserve the device across frames, until the live connection has closed.
+            if (live == null) DEVICE.compareAndSet(this, null);
             synchronized (this) {
                 if (cancelId != null) {
                     error = "Transfer cancelled. Send the full program again to finish updating the badge.";
@@ -148,6 +163,15 @@ final class Bridge {
             return true;
         }
         if (live != null) throw new IOException("Stop the live display first.");
+        if (op.equals("firmwareStatus")) {
+            return firmware.status(Boolean.TRUE.equals(request.opt("requestAccess")));
+        }
+        if (op.equals("firmwareProbe") || op.equals("firmwareFlash")) {
+            FirmwareImage image = op.equals("firmwareProbe") ? null
+                    : FirmwarePolicy.select(text(request, "variant"), text(request, "sha256"), text(request, "confirm"));
+            return firmware.run(text(request, "deviceId"), image,
+                    (stage, fraction) -> send(id, "progress", fraction, stage));
+        }
         if (op.equals("save")) {
             String name = text(request, "name").replaceAll("[/\\\\\\p{Cntrl}]", "_").trim();
             String mime = text(request, "mime").split(";", 2)[0];
@@ -194,7 +218,11 @@ final class Bridge {
         live = null;
         if (previous != null) {
             activity.awake(false);
-            previous.close();
+            try {
+                previous.close();
+            } finally {
+                DEVICE.compareAndSet(this, null);
+            }
         }
     }
 
@@ -204,7 +232,7 @@ final class Bridge {
 
     synchronized void close() {
         closed = true;
-        if (running != null && !"liveFrame".equals(operation)) running.interrupt();
+        if (running != null && !activity.isInstalling() && !"liveFrame".equals(operation)) running.interrupt();
         worker.execute(this::releaseLive);
         worker.shutdown();
     }

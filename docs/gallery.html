@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Dotwave · Screenshots</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1350px;
+        padding: 48px clamp(16px, 4vw, 60px);
+        background: #141518;
+        color: #f0f1f3;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(32px, 5vw, 58px);
+        letter-spacing: -0.05em;
+        line-height: 1.15;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 46px 0 16px;
+        font-weight: 650;
+      }
+      header p,
+      figure p,
+      footer {
+        color: #b6bbc3;
+      }
+      header p {
+        margin-top: 12px;
+        max-width: 63ch;
+      }
+      a {
+        color: #c1f86a;
+        text-underline-offset: 0.2em;
+      }
+      header,
+      nav,
+      footer,
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        justify-content: space-between;
+      }
+      nav {
+        gap: 8px 18px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 26px;
+      }
+      .phones {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        width: 100%;
+        vertical-align: middle;
+        border-radius: 12px;
+        border: 1px solid #3c4047;
+        background: #1b1c20;
+      }
+      figure a {
+        display: block;
+        cursor: zoom-in;
+        border-radius: 12px;
+      }
+      figure a:hover img {
+        border-color: #c1f86a;
+      }
+      figcaption {
+        padding: 12px 4px 0;
+      }
+      figcaption b {
+        font-size: 17px;
+      }
+      figcaption p {
+        font-size: 14px;
+        margin-top: 4px;
+      }
+      footer {
+        margin-top: 48px;
+        padding-top: 20px;
+        border-top: 1px solid #3c4047;
+        font-size: 14px;
+      }
+      dialog {
+        background: #15161a;
+        padding: 0;
+        border: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+      }
+      dialog[open] {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        gap: 12px;
+        padding: 16px;
+      }
+      dialog img {
+        object-fit: contain;
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+      }
+      .controls {
+        justify-content: center;
+        font-size: 14px;
+      }
+      .controls button {
+        cursor: pointer;
+        padding: 10px 16px;
+        border-radius: 8px;
+        border: 1px solid #44454a;
+        color: #f0f1f3;
+        background: #222327;
+        font: inherit;
+      }
+      .controls button:last-child {
+        background: #c1f86a;
+        color: #191d14;
+        border-color: transparent;
+      }
+      :focus-visible {
+        outline: 3px solid #c1f86a;
+        outline-offset: 3px;
+      }
+      @media (max-width: 720px) {
+        body {
+          padding-top: 24px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .phones {
+          justify-items: center;
+        }
+        .phones figure {
+          max-width: 390px;
+        }
+        .controls strong {
+          width: 100%;
+          text-align: center;
+        }
+        .controls button {
+          padding: 9px 13px;
+        }
+        .controls {
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Dotwave</h1>
+        <p>
+          One 44 × 11 canvas, two offline apps. Select a screenshot to enlarge it, then use the arrow keys to
+          browse.
+        </p>
+      </div>
+      <nav aria-label="Screenshot groups">
+        <a href="#linux">Linux</a><a href="#android">Android</a><a href="#codes">Codes</a
+        ><a href="#live">Playback</a>
+      </nav>
+    </header>
+    <main>
+      <h2 id="linux">Linux · Qt WebEngine</h2>
+      <section class="grid" aria-labelledby="linux">
+        <figure>
+          <a href="screenshots/editor.png"
+            ><img
+              src="screenshots/editor.png"
+              alt="Amber HELLO heart preview, three message slots and type controls"
+          /></a>
+          <figcaption>
+            <b>Text and playback</b>
+            <p>Change the font, fit a still or preview a scroll at badge speed.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/clipart.png"
+            ><img src="screenshots/clipart.png" alt="Quick picks and animal icons in the clipart library"
+          /></a>
+          <figcaption>
+            <b>219 designs</b>
+            <p>Search icons and scenes, pin favorites or import your own artwork.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/animation.png"
+            ><img src="screenshots/animation.png" alt="Moonlit skyline and its eight-frame filmstrip"
+          /></a>
+          <figcaption>
+            <b>Animation timeline</b>
+            <p>Scrub to a frame, reverse the order or build a ping-pong loop.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/drawing.png"
+            ><img src="screenshots/drawing.png" alt="Editable LEDs and shape, mirror and transform tools"
+          /></a>
+          <figcaption>
+            <b>Pixel canvas</b>
+            <p>Zoom in, move a shape or apply a change to the whole animation.</p>
+          </figcaption>
+        </figure>
+      </section>
+      <h2 id="android">Android · Android 15 phone emulator</h2>
+      <section class="grid phones" aria-labelledby="android">
+        <figure>
+          <a href="screenshots/android.png"
+            ><img
+              src="screenshots/android.png"
+              alt="Phone layout with a horizontal message strip and finger-sized controls"
+          /></a>
+          <figcaption>
+            <b>Mobile editor</b>
+            <p>Swipe through messages above the LED preview.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-clipart.png"
+            ><img
+              src="screenshots/android-clipart.png"
+              alt="Clipart quick picks and the selected coffee cup on Android"
+          /></a>
+          <figcaption>
+            <b>Mobile library</b>
+            <p>Insert an icon in a sentence or use it as a drawing stamp.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/android-qr.png"
+            ><img
+              src="screenshots/android-qr.png"
+              alt="Creating a small QR code on the Android phone emulator"
+          /></a>
+          <figcaption>
+            <b>Codes on the go</b>
+            <p>Check the digital result before adding it as a message.</p>
+          </figcaption>
+        </figure>
+      </section>
+      <h2 id="codes">Small codes · generated and decoded offline</h2>
+      <section class="grid" aria-labelledby="codes">
+        <figure>
+          <a href="screenshots/codes.png"
+            ><img src="screenshots/codes.png" alt="Rectangular QR symbol with both paper and LED versions"
+          /></a>
+          <figcaption>
+            <b>Rectangular QR</b>
+            <p>This 43 × 7 symbol encodes HELLO in the available 11 rows.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/reader.png"
+            ><img
+              src="screenshots/reader.png"
+              alt="Four handles around the LED grid and the decoded value HELLO"
+          /></a>
+          <figcaption>
+            <b>Photo calibration</b>
+            <p>
+              This test used the LED preview as input. A real photograph may need exposure and corner
+              adjustments.
+            </p>
+          </figcaption>
+        </figure>
+      </section>
+      <h2 id="live">Long text, live display and transfer</h2>
+      <section class="grid" aria-labelledby="live">
+        <figure>
+          <a href="screenshots/long-text.png"
+            ><img
+              src="screenshots/long-text.png"
+              alt="A 4,532 character icon tour laid out over four sections"
+          /></a>
+          <figcaption>
+            <b>Long text</b>
+            <p>
+              Step through sections, use a timed USB queue or stream over compatible F055 Bluetooth firmware.
+            </p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/scores.png"
+            ><img
+              src="screenshots/scores.png"
+              alt="Two-team scoreboard in preview mode with a score of 2 to 1"
+          /></a>
+          <figcaption>
+            <b>Live scoreboard</b>
+            <p>Save a score as a still or keep the broadcast running while you update the numbers.</p>
+          </figcaption>
+        </figure>
+        <figure>
+          <a href="screenshots/usb.png"
+            ><img src="screenshots/usb.png" alt="The Linux USB review detects a CH583 with writing disabled"
+          /></a>
+          <figcaption>
+            <b>Review before sending</b>
+            <p>
+              The connected CH583 was visible with restricted access. This screen shows the permission step
+              before a transfer.
+            </p>
+          </figcaption>
+        </figure>
+      </section>
+    </main>
+    <footer>
+      Captured in the running Linux app and Android emulator. <a href="#linux">Back to the editor</a>
+    </footer>
+    <dialog aria-labelledby="caption">
+      <img alt="" />
+      <div class="controls">
+        <strong id="caption" aria-live="polite"></strong>
+        <button id="prev">Previous</button><button id="next">Next</button><a id="open">Full size</a
+        ><button id="close">Close</button>
+      </div>
+    </dialog>
+    <script>
+      const links = Array.from(document.querySelectorAll('figure a'))
+      const viewer = document.querySelector('dialog')
+      let index = 0
+      function show(n) {
+        index = (n + links.length) % links.length
+        const link = links[index]
+        viewer.querySelector('img').src = link.href
+        viewer.querySelector('img').alt = link.firstElementChild.alt
+        viewer.querySelector('strong').textContent =
+          index + 1 + ' / ' + links.length + ' · ' + link.parentNode.querySelector('b').textContent
+        viewer.querySelector('a').href = link.href
+        if (!viewer.open) viewer.showModal()
+      }
+      links.forEach((link, i) =>
+        link.addEventListener('click', event => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || !viewer.showModal) return
+          event.preventDefault()
+          show(i)
+        }),
+      )
+      document.querySelector('#prev').onclick = () => show(index - 1)
+      document.querySelector('#next').onclick = () => show(index + 1)
+      document.querySelector('#close').onclick = () => viewer.close()
+      viewer.addEventListener('keydown', event => {
+        if (event.key === 'ArrowLeft') show(index - 1)
+        if (event.key === 'ArrowRight') show(index + 1)
+      })
+    </script>
+  </body>
+</html>

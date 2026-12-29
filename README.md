@@ -1,0 +1,99 @@
+# Dotwave
+
+Design, animate and write a **44 × 11 Badge Magic LED badge** on Linux or Android. Both apps work offline and use the same editor, pixel fonts, artwork, file formats and badge encoder. The native hosts handle USB, Bluetooth LE and file dialogs.
+
+![Dotwave running on Linux with three messages and the LED preview](docs/screenshots/editor.png)
+
+[Linux setup](docs/linux.md) · [Android setup](docs/android.md) · [Screenshots](docs/gallery.html) · [Native bridge and packets](docs/bridge.md)
+
+## Get started
+
+**Linux** — Extract `dotwave-linux.tar.gz` and run `./dotwave` in the extracted directory. The archive includes the compiled editor. Install Python 3.10+, PyQt6, Qt WebEngine and Qt WebChannel from your distribution. Bluetooth also needs BlueZ and Python GObject with Gio. Run `./dotwave --install` for an application menu entry. See the [package names and USB access instructions](docs/linux.md).
+
+**Android** — Install `dotwave-android.apk` on Android 8 or later with an up-to-date System WebView. The personal build uses the local Android development key and disables debugging. The app has no Internet permission. For USB use a host-capable phone with a data cable or OTG adapter. See [Android permissions and camera capture](docs/android.md).
+
+**From a source checkout** — With Node.js 22+ and npm installed, build the shared editor first.
+
+```sh
+npm ci
+npm run build
+./dotwave
+```
+
+The first launch includes a greeting, a moonlit city animation and a second scroll. Change the message, select **Fit still** to try fitting a name on one screen, or choose **Scroll left**. Tap Play to preview it. On a phone, find playback settings under **Motion**. The project menu includes **Guide & shortcuts** and **Load demo**.
+
+## Connect and send
+
+1. Attach a USB data cable or put the badge in Bluetooth transfer mode. On Linux, `./dotwave --diagnose` checks the USB interface and write permission without sending anything. Add `--ble` to scan nearby badges.
+2. Select the connection control next to **Send**. Check the device path or Bluetooth address. Linux looks for a compatible 64-byte HID interface at `0416:5020`, sometimes named `wch.cn CH583`. If it is locked, use **Copy command** in the [USB panel](docs/screenshots/usb.png) and run it in a terminal as your regular user. It checks the ID and grants temporary write access. Scan again. The optional [udev rule](linux/70-dotwave.rules) handles future connections.
+3. On Android approve USB access when prompted. For wireless transfers, allow Nearby devices or the older Android Location permission. Enter a four-digit PIN only if the badge displays one.
+4. Open **Send to badge**, check the messages and memory meter, then choose **Send now**. **Sending replaces all stored slots**, including when you choose **Only current**. The stock protocol has no supported read-back command. Keep a project file. A successful transfer confirms delivery to the transport. Check playback on the actual badge.
+
+The editor enforces eight slots and 8 KiB for a stored program. A 64-byte header leaves 738 blocks of eight columns, or up to 5,904 columns for one scroll. The number of letters depends on glyph widths and spacing. Try **Frame layout → 44 columns** for FOSSASIA open firmware. The default 48-column layout includes padding used by many stock animations. LED color is a preview choice. Brightness is part of the stored program.
+
+## Make art and animations
+
+- **Text** offers four pixel fonts, spacing, baseline, inline clipart, emoji and warnings for unsupported characters. Try `BYE :bee:   :coffee: BREAK`. Selecting a custom stamp embeds its pixels in the text, so deleting the original does not break the message.
+- **Draw** supports pen, eraser, lines, rectangles, ellipses, fill, move and stamps. Mirror strokes, change brush size, zoom, pan, flip, center, shift or invert. Drawing on text makes a pixel copy of the first screen when a slot is free. The **Text** tool on artwork can add or cut lettering on one frame or every frame.
+- **Animate** lets you scrub, duplicate, reorder and edit frames. Onion skin shows the previous frame. Reverse a loop, make a ping-pong sequence, generate a motion preset or turn text into pages. **Fit to memory** reduces an oversized animation to the remaining space. Undo restores the original.
+- **Clipart** includes 203 still icons in 21 categories and 16 original animated scenes. Quick picks include coffee, beer, radiation, Wi-Fi, fish, chicken, bee and Pepe. Search, favorite, insert in text, stamp, or make a separate message.
+- **Live display** offers a clock, countdown, two-team scoreboard and playlist. Save the current frame to a regular message or broadcast it over compatible Bluetooth firmware.
+
+| What you want to move | Where to find it |
+| --- | --- |
+| A project with editable text, settings and custom art | Project menu → Export project / Open project, `.dotwave.json` |
+| A reusable pack | Clipart → Save pack / Import, `.art.json` |
+| An image, animation or grid | Clipart → Import for PNG, JPEG, WebP, GIF, 44/48-column strips or Badge Magic JSON. Use the Android camera button for a new photo. |
+| A drawing or loop | Export artwork for PNG, SVG, GIF, 44/48-column PNG strip, JSON grid or a Dotwave clip |
+| The exact program before transport padding | Send to badge → Binary, `.bin` for inspection or compatible external tools |
+| A long source document | Long text → Open .txt / Save source as text |
+
+Use the import preview to crop, scale, adjust the threshold, dither or invert an image before saving. The editor keeps a working draft on the device. **Saved projects** holds named copies separately. Long text has its own draft and bookmark. Export important work before clearing app data or uninstalling.
+
+## Read a book-length text
+
+Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a four-section tour of the built-in icons. The preview, bookmark and speed controls work without a badge.
+
+| Mode | What happens |
+| --- | --- |
+| Preview | Plays a continuous scroll on the computer or phone. |
+| One section | Writes just the selected section over USB or Bluetooth. You choose when to advance. |
+| USB queue | Sends each section in order, waiting an estimated playback time between uploads. Start with a short test. Increase **Time per section** if a line is cut short. There can be gaps, and every upload rewrites the badge's storage. Some models show charging while plugged in. |
+| Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support, F056 status notifications, F057 writes and an ATT MTU of at least 92. Radio speed can limit playback. |
+
+Keep the app in the foreground. Stop and resume from a section if interrupted. Ordinary Bluetooth program uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. Dotwave never flashes firmware or silently switches a live session to stored writes.
+
+## Small scannable codes
+
+Use **QR codes → Create**. **Micro QR M1** fits exactly 11 rows and holds one to five digits. **Rectangular QR** can fit short text or a compact URL. **Data Matrix** offers 8 × 18 and 8 × 32 symbols with space for a quiet margin. A standard QR needs at least 21 rows, so use its phone preview or PNG for longer values.
+
+Dotwave checks the encoded image with an offline decoder before enabling **Add message**. This verifies the digital code. Glare, LED gaps, margins and scanner support still matter on a real badge. Try a still frame without blink or border, reduce brightness and try both polarities. **Read photo** opens a saved image or the Android system camera. If needed, use **Calibrate LED badge** and align the four handles with the full LED array. The [calibration example](docs/screenshots/reader.png) uses the editor's rendered LEDs as input.
+
+## Examples, builds and tests
+
+`npm run examples` generates three files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack.
+
+```sh
+npm run format:check
+npm run verify
+python3 -m unittest discover -s linux -v
+python3 linux/smoke.py --editor dist
+python3 linux/smoke_draft.py
+python3 linux/smoke_transfer.py
+python3 linux/smoke_bluez.py
+python3 linux/smoke_package.py
+npm run package
+(cd build && sha256sum -c SHA256SUMS)
+```
+
+The UI tests use Chromium. Set `CHROMIUM` to its executable or install Playwright's browser with `npx playwright install chromium`. The [Linux test notes](docs/linux.md) explain the private D-Bus service and simulated USB checks. The [Android instructions](docs/android.md) cover the SDK, JDK and emulator. No automated test writes to a real badge.
+
+`npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and checks that every packaged editor file matches the shared build. It creates the Linux archive, personal APK, samples ZIP and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
+
+Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to export a project, **Ctrl Shift S** for saved copies, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.
+
+## References
+
+Dotwave is an independent implementation for the [FOSSASIA Badge Magic](https://badgemagic.fossasia.org/) family. Its packet and playback behavior follows the [USB uploader](https://github.com/fossasia/led-name-badge-ls32/blob/master/lednamebadge.py), [Bluetooth protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md) and [open firmware playback code](https://github.com/fossasia/badgemagic-firmware/blob/master/src/animation.c). See the [official app](https://github.com/fossasia/badgemagic-app) and [art repository](https://github.com/fossasia/badgemagic-art) for related formats.
+
+See DENSO WAVE's [Micro QR](https://www.qrcode.com/en/codes/microqr.html) and [rMQR](https://www.qrcode.com/en/codes/rmqr.html) guides for symbol sizes. Dotwave generates codes with [bwip-js](https://github.com/metafloor/bwip-js) and reads them using [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) through WebAssembly. Bundled editor notices appear in **Guide & shortcuts → About Dotwave** and `dist/NOTICES.txt`.

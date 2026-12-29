@@ -3,11 +3,14 @@ package app.dotwave;
 import android.Manifest;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
@@ -16,12 +19,18 @@ import android.webkit.WebView;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.filters.SdkSuppress;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -169,6 +178,105 @@ public class EditorTest {
             } finally {
                 instrumentation.removeMonitor(monitor);
             }
+        }
+    }
+
+    // Use a trusted key press so Chromium allows the HTML file input to open its picker.
+    private void activate(ActivityScenario<MainActivity> app, String buttons, String caption) throws Exception {
+        app.onActivity(a -> editor(a).requestFocus());
+        String lookup = "Array.from(document.querySelectorAll(" + JSONObject.quote(buttons)
+                + ")).find(b => b.textContent.trim().startsWith(" + JSONObject.quote(caption) + "))";
+        await(app, lookup + "?.disabled === false");
+        evaluate(app, lookup + ".focus()");
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+    }
+
+    /** Substitute only the user's picker decision. The app writes and reads a real private content URI. */
+    private final class TestDocument extends Instrumentation.ActivityMonitor implements AutoCloseable {
+        private final ContentResolver resolver = instrumentation.getTargetContext().getContentResolver();
+        private final Uri uri;
+        final CompletableFuture<Intent> create = new CompletableFuture<>();
+        final CompletableFuture<Intent> open = new CompletableFuture<>();
+
+        @android.annotation.TargetApi(29)
+        TestDocument(String mime, String extension) {
+            ContentValues row = new ContentValues();
+            row.put(MediaStore.MediaColumns.DISPLAY_NAME, "dotwave-test-" + UUID.randomUUID() + extension);
+            row.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            row.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, row);
+            assertNotNull(uri);
+            instrumentation.addMonitor(this);
+        }
+
+        @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+            if (Intent.ACTION_CREATE_DOCUMENT.equals(intent.getAction())) create.complete(intent);
+            else if (Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction())) open.complete(intent);
+            else return null;
+            return new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(uri));
+        }
+
+        JSONObject project() throws Exception {
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    resolver.openInputStream(uri), StandardCharsets.UTF_8))) {
+                return new JSONObject(in.readLine());
+            }
+        }
+
+        @Override public void close() {
+            instrumentation.removeMonitor(this);
+            assertEquals(1, resolver.delete(uri, null, null));
+        }
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void projectRoundTripsThroughNativeSaveAndWebViewFileInput() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
+             TestDocument file = new TestDocument("application/json", ".dotwave.json")) {
+            ready(app);
+            waitForStartupScan(app);
+            String before = evaluate(app, "document.querySelector('#message').value");
+            setMessage(app, "\"FILE CHECK 42\"");
+            await(app, "localStorage.getItem('dotwave.v1')?.includes('FILE CHECK 42')");
+            evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
+            activate(app, "[data-popup] button", "Export project");
+            Intent create = file.create.get(10, TimeUnit.SECONDS);
+            assertEquals("application/json", create.getType());
+            assertTrue(create.getStringExtra(Intent.EXTRA_TITLE).endsWith(".dotwave.json"));
+            await(app, "document.querySelector('.toast')?.textContent.includes('Saved')");
+            JSONObject project = file.project();
+            assertEquals("dotwave", project.getString("format"));
+            assertEquals("FILE CHECK 42", project.getJSONArray("messages").getJSONObject(0)
+                    .getJSONObject("content").getString("text"));
+
+            setMessage(app, "\"DIFFERENT DRAFT\"");
+            await(app, "localStorage.getItem('dotwave.v1')?.includes('DIFFERENT DRAFT')");
+            evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
+            activate(app, "[data-popup] button", "Open project");
+            assertTrue(file.open.get(10, TimeUnit.SECONDS).hasCategory(Intent.CATEGORY_OPENABLE));
+            await(app, "document.querySelector('#message')?.value === 'FILE CHECK 42'");
+            await(app, "localStorage.getItem('dotwave.v1')?.includes('FILE CHECK 42')");
+            setMessage(app, before);
+            await(app, "!localStorage.getItem('dotwave.v1')?.includes('FILE CHECK 42')");
+        }
+    }
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    public void scansGeneratedCodeAndReopensThePngOffline() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
+             TestDocument file = new TestDocument("image/png", ".png")) {
+            ready(app);
+            waitForStartupScan(app);
+            activate(app, ".side-actions button", "QR codes");
+            await(app, "document.querySelector('.code-status.verified')?.textContent.includes('Digital scan matches')");
+            assertEquals("\"HELLO\"", evaluate(app, "document.querySelector('#code-text').value"));
+            activate(app, "dialog footer button", "Save PNG");
+            assertEquals("image/png", file.create.get(10, TimeUnit.SECONDS).getType());
+            await(app, "document.querySelector('.toast')?.textContent.includes('Saved')");
+            activate(app, ".code-tabs button", "Read photo");
+            activate(app, ".code-welcome button", "Choose photo");
+            assertEquals("image/*", file.open.get(10, TimeUnit.SECONDS).getType());
+            await(app, "document.querySelector('[aria-label=\"Decoded text\"]')?.value === 'HELLO'");
         }
     }
 

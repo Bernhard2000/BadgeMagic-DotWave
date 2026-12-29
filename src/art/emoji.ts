@@ -1,5 +1,6 @@
 // One code point per shortcut. Artwork without a corresponding symbol uses :id:.
 export const additionalEmoji: Record<string, string> = {
+  radioactive: '☢', chicken: '🐔', pepe: '🐸',
   badge: '🪪', chat: '💬', mic: '🎤', ticket: '🎟', people: '👥',
   hand: '✋', briefcase: '💼', info: 'ℹ', mail: '✉',
   laptop: '💻', battery: '🔋', disk: '💾', phone: '📱', gear: '⚙', bug: '🐛',

@@ -44,7 +44,7 @@ function message(v: unknown): Message {
 }
 function clip(v: unknown): Clip {
   const c = object(v)
-  return {id:uid(), name:str(c.name), frames:frames(c.frames)}
+  return {id:uid(), name:str(c.name), frames:frames(c.frames), speed:c.speed===undefined?undefined:int(c.speed,1,8)}
 }
 export function parseLibrary(input: unknown) {
   const data = object(input)

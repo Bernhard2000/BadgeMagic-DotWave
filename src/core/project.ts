@@ -6,7 +6,7 @@ import { defaults, paginate, textPixels, type Typesetting } from './text'
 export type Text = Typesetting & { kind: 'text', text: string }
 export type Art = { kind: 'art', frames: Pixels[] }
 export type Message = Motion & { id: string, name: string, invert: boolean, content: Text | Art }
-export type Clip = { id: string, name: string, frames: Pixels[] }
+export type Clip = { id: string, name: string, frames: Pixels[], speed?: number }
 export type Project = {
   format: 'dotwave', version: 1, name: string, brightness: Brightness, stride: 44 | 48,
   messages: Message[], library: Clip[]

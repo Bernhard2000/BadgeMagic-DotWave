@@ -1,5 +1,6 @@
 """Offscreen desktop bridge and save test with an isolated Qt profile."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 from unittest.mock import patch
 
 
-def smoke(root):
+def smoke(root, editor):
     for name in ("XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
         os.environ[name] = str(root)
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -16,6 +17,9 @@ def smoke(root):
 
     from PyQt6.QtCore import QTimer, QUrl
     import window
+
+    if editor:
+        return check_editor(window, QTimer, editor)
 
     (root / "index.html").write_text("""
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' qrc:">
@@ -63,6 +67,42 @@ def smoke(root):
     print("Qt WebEngine · offline bridge, scan, save and navigation checks passed")
 
 
+def check_editor(window, timer, directory):
+    """Load an actual source, installed or extracted build under the desktop shell."""
+    app = window.QApplication([sys.argv[0]])
+    app.setApplicationName("DotwaveSmoke")
+    profile = window.QWebEngineProfile("studio", app)
+    studio = window.Studio(directory, profile)
+    app.aboutToQuit.connect(studio.shutdown)
+    studio.show()
+    ready = False
+
+    def finish(result):
+        nonlocal ready
+        if result is True:
+            ready = True
+            app.quit()
+
+    def probe():
+        studio.page.runJavaScript("""
+            Boolean(window.qt?.webChannelTransport &&
+                    document.querySelector('#root button') &&
+                    document.styleSheets.length && document.fonts.status === 'loaded')
+        """, finish)
+
+    poll = timer()
+    poll.timeout.connect(probe)
+    poll.start(150)
+    timer.singleShot(12000, app.quit)
+    app.exec()
+    if not ready:
+        sys.exit(f"The packaged editor did not render in Qt WebEngine: {directory}")
+    print(f"Qt WebEngine · editor controls, stylesheet, fonts and native transport loaded from {directory}")
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--editor", type=Path, help="check a built dist/ directory instead of the test page")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as path:
-        smoke(Path(path))
+        smoke(Path(path), args.editor.resolve() if args.editor else None)

@@ -18,9 +18,9 @@ Use Node.js with npm, JDK 17 or 21, Android SDK Platform 36 and Build Tools 36.0
 
 ```sh
 npm ci
-npm run build
-# For the USB installer, build the native libraries before Gradle.
+# Optional USB installer. Generate native libraries and notices before the editor.
 python3 scripts/firmware.py --platform android
+npm run build
 cd android
 ./gradlew --max-workers=2 -PtestLocalApk :app:testLocalUnitTest :app:lintLocal :app:assembleLocal
 ```
@@ -31,7 +31,7 @@ Rust strips the installer once. Gradle skips its own stripping step for this lib
 
 The APK is at `android/app/build/outputs/apk/local/app-local.apk` relative to the repository root. Rebuild the editor before rebuilding the APK whenever the shared source changes. The Gradle wrapper downloads its dependencies on the first build. The installed app has no Internet permission.
 
-To build both platforms, use `npm run package` from the repository root after installing the dependencies. It verifies the APK signature, checks the manifest, compares packaged editor assets and writes `build/dotwave-android.apk`. With a warm Gradle cache you can use `npm run package -- --offline`.
+To build both platforms, use `npm run package` from the repository root after installing the dependencies. It verifies the APK signature, checks the manifest, compares packaged editor assets and writes `build/dotwave-android.apk`. With cached firmware, Cargo and Gradle dependencies you can use `npm run package -- --offline`.
 
 For Android integration tests, run `./gradlew --max-workers=2 -PtestLocalApk :app:connectedLocalAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker.
 

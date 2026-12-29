@@ -4,7 +4,7 @@ Design, animate and write a **44 × 11 Badge Magic LED badge** on Linux or Andro
 
 ![Dotwave running on Linux with three messages and the LED preview](docs/screenshots/editor.png)
 
-[Linux setup](docs/linux.md) · [Android setup](docs/android.md) · [Screenshots](docs/gallery.html) · [Native bridge and packets](docs/bridge.md)
+[Linux setup](docs/linux.md) · [Android setup](docs/android.md) · [Firmware](docs/firmware.md) · [Screenshots](docs/gallery.html) · [Native bridge and packets](docs/bridge.md)
 
 ## Get started
 
@@ -20,6 +20,8 @@ npm run build
 ./dotwave
 ```
 
+These commands build the editor with USB and Bluetooth messaging and version checks. For the optional USB firmware installer, [build the native adapter](docs/firmware.md#build-from-source) before building the editor.
+
 The first launch includes a greeting, a moonlit city animation and a second scroll. Change the message, select **Fit still** to try fitting a name on one screen, or choose **Scroll left**. Tap Play to preview it. On a phone, find playback settings under **Motion**. The project menu includes **Guide & shortcuts** and **Load demo**.
 
 ## Connect and send
@@ -30,6 +32,16 @@ The first launch includes a greeting, a moonlit city animation and a second scro
 4. Open **Send to badge**, check the messages and memory meter, then choose **Send now**. **Sending replaces all stored slots**, including when you choose **Only current**. The stock protocol has no supported read-back command. Keep a project file. A successful transfer confirms delivery to the transport. Check playback on the actual badge.
 
 The editor enforces eight slots and 8 KiB for a stored program. A 64-byte header leaves 738 blocks of eight columns, or up to 5,904 columns for one scroll. The number of letters depends on glyph widths and spacing. Try **Frame layout → 44 columns** for FOSSASIA open firmware. The default 48-column layout includes padding used by many stock animations. LED color is a preview choice. Brightness is part of the stored program.
+
+Some stock badges use an 8-bit block counter for each message. [Stock build B](https://github.com/fossasia/badgemagic-firmware#original-oem-firmware-builds) can truncate a message longer than 2,040 columns even if the program fits in 8 KiB. Dotwave warns before sending. In **Animate**, choose **Fit for stock** for up to 42 padded or 46 packed frames. Undo preserves the original loop.
+
+## Check and update firmware
+
+Open **Connect badge → Firmware** or **Project menu → Badge firmware**. The app can read USB details, request a Bluetooth firmware revision, and check the original four-byte settings marker on a supported USB bootloader. The stock `wch.cn CH583` label alone identifies neither the exact build nor the silicon.
+
+![Dotwave identifies a connected USB badge and displays the separate optional update](docs/screenshots/firmware.png)
+
+**Flashing is optional and can permanently disable the wrong board.** Dotwave includes seven verified, standalone [FOSSASIA v0.2 images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) for supported 44 × 11 CH582M hardware. Check the physical board and wiring first. The installer requires the CH582 USB bootloader revision 02.40, a matching bundled image and two-stage confirmation. It checks the firmware after programming. There is no automatic backup or rollback. [Read the installation and recovery notes](docs/firmware.md).
 
 ## Make art and animations
 
@@ -58,7 +70,7 @@ Each design includes a 44 × 11 PNG, SVG and Badge Magic JSON grid. The 16 scene
 
 ## Read a book-length text
 
-Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a four-section tour of the built-in icons. The preview, bookmark and speed controls work without a badge.
+Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a 4,532-character tour of the built-in icons. With default settings it has four continuous sections or [twelve stored sections](docs/screenshots/stock-reader.png). Stored transfers default to **Stock safe** at 2,040 columns per section. The reader keeps separate section sizes for continuous and stored playback and preserves the bookmark when switching. The preview, bookmark and speed controls work without a badge.
 
 | Mode | What happens |
 | --- | --- |
@@ -67,7 +79,7 @@ Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up
 | USB queue | Sends each section in order, waiting an estimated playback time between uploads. Start with a short test. Increase **Time per section** if a line is cut short. There can be gaps, and every upload rewrites the badge's storage. Some models show charging while plugged in. |
 | Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support, F056 status notifications, F057 writes and an ATT MTU of at least 92. Radio speed can limit playback. |
 
-Keep the app in the foreground. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. Dotwave never flashes firmware or silently switches a live session to stored writes.
+Keep the app in the foreground. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
 
 ## Small scannable codes
 
@@ -80,6 +92,9 @@ Dotwave checks the encoded image with an offline decoder before enabling **Add m
 `npm run examples` generates the offline catalogue in `build/dotwave-clipart/` and four sample files in `build/`. Open `eight-little-scenes.dotwave.json` as a project, import `dotwave-clipart.art.json` as a library, or load `pixel-parade.txt` in Long text. The built-in library is already available without importing the pack. On Linux, preview the three-message demo with `./dotwave --inspect build/hello.bin`. The [terminal sender](docs/linux.md#check-or-send-a-binary-from-a-terminal) can also transfer a binary exported by either app.
 
 ```sh
+# For a full package, install the native build tools described in docs/firmware.md.
+npm run firmware
+npm run test:firmware
 npm run format:check
 npm run verify
 npm run test:long
@@ -88,6 +103,8 @@ python3 linux/smoke.py --editor dist
 python3 linux/smoke_draft.py
 python3 linux/smoke_transfer.py
 python3 linux/smoke_bluez.py
+python3 linux/smoke_firmware.py
+python3 linux/smoke_install.py
 python3 linux/smoke_package.py
 npm run package
 (cd build && sha256sum -c SHA256SUMS)
@@ -95,9 +112,9 @@ npm run package
 
 The UI tests use Chromium. Set `CHROMIUM` to its executable or install Playwright's browser with `npx playwright install chromium`. The accelerated long-text test checks every USB section and live frame against one continuous rendering of an original 100,000+ character document. Its clock and badge are simulated. The [Linux test notes](docs/linux.md) explain the private D-Bus service and simulated USB checks. The [Android instructions](docs/android.md) cover the SDK, JDK and emulator. No automated test writes to a real badge.
 
-**Physical USB test, 29 December 2026.** The Linux terminal sender wrote the 779-byte `hello.bin` demo once to a CH583 (`0416:5020`) with write-only user access. Linux accepted all 13 HID reports, 832 bytes with padding. The [desktop editor found the badge ready afterward](docs/screenshots/usb-ready.png). The protocol provides no read-back of the stored messages.
+**Physical USB test, 29 December 2026.** The Linux terminal sender wrote the 779-byte `hello.bin` demo once to a badge labelled `wch.cn CH583` (`0416:5020`) with write-only user access. Linux accepted all 13 HID reports, 832 bytes with padding. The [desktop editor found the badge ready afterward](docs/screenshots/usb-ready.png). The protocol provides no read-back of the stored messages. Visibility of the LEDs, physical Bluetooth playback and firmware installation on real hardware are unverified. The firmware tests exercise an in-memory bootloader.
 
-`npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and checks that every packaged editor file matches the shared build. It creates the Linux archive, personal APK, sample and clipart ZIPs and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
+`npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and alignment, and compares every packaged editor file and native installer against the build. It creates the Linux archive, personal APK, sample and clipart ZIPs and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
 
 Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to export a project, **Ctrl Shift S** for saved copies, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.
 

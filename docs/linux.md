@@ -94,7 +94,7 @@ To check over Bluetooth, open **Firmware → Read a Bluetooth version**, choose 
 5. Check the exact variant, type `FLASH` and choose Install. Recheck the target and variant in the Linux confirmation dialog. **No** is the default. The installer requires a CH582 with bootloader `02.40` and verifies the bundled image before resetting the chip configuration and writing firmware. Dotwave requests a system sleep inhibitor from logind when available and warns if that fails. Once approved, installation cannot be cancelled. Leave the badge connected until verification finishes.
 6. Reconnect normally and check the reported firmware. A reset can disconnect the USB interface before the final acknowledgement. If installation failed after writing began, the badge may need recovery in ISP mode. Review the error and board choice before attempting another install. Dotwave never retries automatically.
 
-An editor-only build can still identify normal badges and send messages. To include the installer when building from source, install Rust with Cargo and run `python3 scripts/firmware.py --platform linux` before `./dotwave --package` or `./dotwave --install`. This build step fetches and verifies the release images. The editor itself runs offline. Both commands include `build/native/linux/libdotwave_isp.so` when available. Installing an editor-only update removes an older installed adapter.
+An editor-only build can still identify normal badges and send messages. To include the installer when building from source, install Rust with Cargo and run `python3 scripts/firmware.py --platform linux` followed by `npm run build` before `./dotwave --package` or `./dotwave --install`. This build step fetches and verifies the release images. The editor itself runs offline. Both commands include `build/native/linux/libdotwave_isp.so` when available. Installing an editor-only update removes an older installed adapter.
 
 ## Build and verify a Linux archive
 
@@ -107,6 +107,8 @@ python3 linux/smoke.py --editor dist
 python3 linux/smoke_draft.py
 python3 linux/smoke_transfer.py
 python3 linux/smoke_firmware.py
+# With the optional native adapter built
+python3 linux/smoke_install.py
 python3 linux/smoke_package.py
 ./dotwave --package
 ```

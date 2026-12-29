@@ -49,7 +49,7 @@ function Artwork({item,color,stride}:{item:Item,color:string,stride:44|48}) {
 }
 
 export function Library({ed,close,color,notify,insert,stamp}:{
-  ed:Editor,close:()=>void,color:string,notify:Notify,insert:(id:string)=>void,stamp:(p:Pixels)=>void
+  ed:Editor,close:()=>void,color:string,notify:Notify,insert:(item:string|Clip)=>void,stamp:(p:Pixels)=>void
 }) {
   const {project,message,edit} = ed
   const [category,setCategory]=useState('All')
@@ -146,11 +146,11 @@ export function Library({ed,close,color,notify,insert,stamp}:{
       {confirm?<><Button onClick={()=>setConfirm(false)}>Cancel</Button><Button className="destructive" onClick={()=>{
         edit({...project,library:project.library.filter(c=>c.id!==item.id)});setConfirm(false)
       }}>Delete from library</Button></>:<>
-        <Button icon={Plus} className={item.inline&&message.content.kind==='text'?'outline':'primary'} disabled={project.messages.length===8}
+        <Button icon={Plus} className={item.frames.length===1&&message.content.kind==='text'?'outline':'primary'} disabled={project.messages.length===8}
           onClick={()=>{if(ed.add({...artMessage(item.frames,item.name),speed:item.speed??7}))close()}}>New message</Button>
-        {item.frames.length===1 && <Button icon={Stamp} className="outline" onClick={()=>stamp(trim(item.frames[0]))}>Stamp</Button>}
-        {item.inline && message.content.kind==='text' && <Button icon={Type} className="primary"
-          onClick={()=>{try{insert(item.inline!)}catch(e){setError(errorText(e))}}}>Insert in text</Button>}
+        {item.frames.length===1 && <Button icon={Stamp} className="outline" disabled={!item.frames[0].some(Boolean)} onClick={()=>stamp(trim(item.frames[0]))}>Stamp</Button>}
+        {item.frames.length===1 && message.content.kind==='text' && <Button icon={Type} className="primary" disabled={!item.frames[0].some(Boolean)}
+          onClick={()=>{try{insert(item.inline??item)}catch(e){setError(errorText(e))}}}>Insert in text</Button>}
       </>}
     </footer>}
     {source && <ImageImport source={source.image} name={source.name} close={()=>setSource(undefined)} color={color} stride={project.stride}

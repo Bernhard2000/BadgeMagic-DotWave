@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bluetooth, Download, FileText, Pause, Play, Plus, ScrollText, Send, Square, Undo2, Usb } from 'lucide-react'
 import { fonts, type FontId } from '../art'
 import { errorText } from '../core/host'
+import { readStamps } from '../core/files'
 import { centered, clamp } from '../core/matrix'
 import { MAX_TEXT, textMessage } from '../core/project'
 import { MAX_COLUMNS } from '../core/protocol'
@@ -25,19 +26,25 @@ function readDraft(){
     return {text:typeof d.text==='string'?d.text.slice(0,MAX_STORY):'',
       speed:Number.isInteger(d.speed)&&d.speed>=1&&d.speed<=8?Number(d.speed):6,
       font:fonts.find(f=>f.id===d.font)?.id??defaults.font,
+      spacing:Number.isInteger(d.spacing)&&d.spacing>=0&&d.spacing<=4?Number(d.spacing):defaults.spacing,
+      offset:Number.isInteger(d.offset)&&d.offset>=-5&&d.offset<=5?Number(d.offset):defaults.offset,
+      stamps:readStamps(d.stamps),
       page:Number.isInteger(d.page)?Math.max(0,Number(d.page)):0,
       limit:[1024,3072,MAX_COLUMNS].includes(d.limit)?Number(d.limit):MAX_COLUMNS,
       timing:Number.isInteger(d.timing)&&d.timing>=25&&d.timing<=400?Number(d.timing):110}
-  } catch{return {text:'',speed:6,font:defaults.font,page:0,limit:MAX_COLUMNS,timing:110}}
+  } catch{return {text:'',speed:6,...defaults,page:0,limit:MAX_COLUMNS,timing:110}}
 }
 export function Reader({ed,b,color,close,seed,notify}:{
   ed:Editor,b:Badges,color:string,close:()=>void,seed?:string,notify:Notify
 }) {
   const [initial]=useState(readDraft)
-  const [draft,setDraft]=useState(()=>seed!==undefined?{...initial,text:seed,page:0,speed:ed.message.speed,
-      font:ed.message.content.kind==='text'?ed.message.content.font:initial.font}:initial)
+  const [draft,setDraft]=useState(()=>{
+    const source=ed.message.content
+    return seed!==undefined&&source.kind==='text'?{...initial,text:seed,page:0,speed:ed.message.speed,
+      font:source.font,spacing:source.spacing,offset:source.offset,stamps:source.stamps}:initial
+  })
   const [previous,setPrevious]=useState<typeof initial|undefined>(seed!==undefined&&initial.text&&seed!==initial.text?initial:undefined)
-  const {text,font,speed,limit,timing}=draft
+  const {text,font,speed,limit,timing,spacing,offset,stamps}=draft
   const [mode,setMode]=useState<ReaderMode>('preview')
   const [error,setError]=useState('')
   const [saved,isSaved]=useState(true)
@@ -49,7 +56,7 @@ export function Reader({ed,b,color,close,seed,notify}:{
   const held=useRef(false)
   const pause=(on:boolean)=>{held.current=on;setPaused(on)}
   const job=useRef<AbortController|null>(null)
-  const style=useMemo(()=>({...defaults,font}),[font])
+  const style=useMemo(()=>({font,spacing,offset,stamps}),[font,spacing,offset,stamps])
   const plan=useMemo(()=>paginate(text,style,limit),[text,style,limit])
   const pages=plan.pages
   const pageIndex=clamp(draft.page,0,Math.max(0,pages.length-1))
@@ -152,6 +159,7 @@ export function Reader({ed,b,color,close,seed,notify}:{
             }}
             onChange={e=>change({text:e.target.value,page:0})}/>
           {previous&&<Button className="small link" icon={Undo2} onClick={()=>{setPrevious(draft);change(previous)}}>Restore previous draft</Button>}
+          {stamps&&<p>Text files keep stamp names. Export the original project to keep the artwork too.</p>}
           <div className="section-pick">
             <Button label="Previous section" icon={ArrowLeft} disabled={!pageIndex} onClick={()=>change({page:pageIndex-1})}/>
             <label>Section <input type="number" min={1} max={pages.length||1} aria-label="Section number" disabled={!pages.length} value={pageIndex+1}
@@ -168,6 +176,8 @@ export function Reader({ed,b,color,close,seed,notify}:{
             <label>Section size<Select label="Section size" value={limit} options={[[1024,'Short'],[3072,'Medium'],[MAX_COLUMNS,'Maximum']]} change={limit=>change({limit,page:0})}/></label>
           </div>
           <Speed value={speed} change={speed=>change({speed})}/>
+          {(offset||spacing!==defaults.spacing)?<Button className="link small" icon={Undo2}
+            onClick={()=>change({spacing:defaults.spacing,offset:0,page:0})}>Reset spacing and baseline</Button>:null}
           {mode==='preview'?<p>Preview the entire text from the current section. Word breaks and pixel widths determine the sections.</p>:
             <>
               <DevicePicker b={b} pin={pin} setPin={setPin} only={mode==='relay'?'usb':mode==='live'?'ble':undefined}/>
@@ -192,7 +202,7 @@ export function Reader({ed,b,color,close,seed,notify}:{
       <Button className="outline" icon={Square} disabled={stop} onClick={()=>{setStop(true);job.current?.abort()}}>{stop?'Stopping…':'Stop'}</Button></>:
       <><Button icon={Plus} disabled={!page||ed.project.messages.length>=8||page.text.length>MAX_TEXT} onClick={()=>{
         const m=textMessage(page.text)
-        if(m.content.kind==='text')m.content.font=font
+        if(m.content.kind==='text')m.content={...m.content,...style}
         if(ed.add({...m,name:'Section '+(pageIndex+1),speed}))close()
       }}>Add section as message</Button>
       <span className="spacer"/>

@@ -2,6 +2,7 @@ import { fonts } from '../art'
 import { MASK, WIDTH, type Pixels } from './matrix'
 import { type Clip, type Message, type Project, MAX_CLIPS, MAX_TEXT, MAX_FRAMES, uid } from './project'
 import { type Brightness, type Mode } from './protocol'
+import { MAX_STAMPS, type Stamps } from './text'
 
 function object(value: unknown): Record<string,unknown> {
   if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Invalid Dotwave document.')
@@ -28,6 +29,17 @@ function list<T>(values: unknown, max: number, convert: (v: unknown) => T, min =
 function frames(v: unknown): Pixels[] {
   return list(v,MAX_FRAMES, frame => list(frame,WIDTH, n=>int(n,0,MASK), WIDTH))
 }
+export function readStamps(value:unknown):Stamps|undefined{
+  if(value===undefined)return
+  const pairs=Object.entries(object(value))
+  if(pairs.length>MAX_STAMPS)throw new Error('Too many custom stamps in a message.')
+  const stamps:Stamps={}
+  for(const [name,columns] of pairs){
+    if(!/^my-[a-z0-9-]{1,45}$/.test(name))throw new Error('Invalid custom stamp name.')
+    stamps[name]=list(columns,WIDTH,n=>int(n,0,MASK))
+  }
+  return stamps
+}
 function message(v: unknown): Message {
   const m = object(v), content = object(m.content)
   const base = {id:uid(), name:str(m.name), mode:int(m.mode,0,8) as Mode, speed:int(m.speed,1,8),
@@ -39,7 +51,8 @@ function message(v: unknown): Message {
   }
   const font = fonts.find(f=>f.id === content.font)
   if (content.kind !== 'text' || !font) throw new Error('Unknown font or message type.')
-  return {...base,content:{kind:'text', text:str(content.text,MAX_TEXT), font:font.id,
+  const stamps=readStamps(content.stamps)
+  return {...base,content:{kind:'text', text:str(content.text,MAX_TEXT), font:font.id,...(stamps?{stamps}:{}),
     spacing:int(content.spacing,0,4),offset:int(content.offset,-5,5)}}
 }
 function clip(v: unknown): Clip {

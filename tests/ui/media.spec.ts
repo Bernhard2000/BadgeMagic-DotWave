@@ -78,3 +78,23 @@ test('all four code formats verify offline, block oversized content and round-tr
   const entry=(await exportProject(p)).messages[3]
   expect(entry).toMatchObject({name:'Micro QR',mode:4,blink:false,border:false,invert:false,content:{kind:'art'}})
 })
+
+test('custom library stamps remain inline and self-contained after deletion',async({editor:p})=>{
+  await open(p)
+  await p.locator('#message').fill('MY ')
+  await p.locator('.tab-art').click()
+  await p.getByLabel('Import clipart file').setInputFiles({name:'Mini logo.json',mimeType:'application/json',buffer:Buffer.from('[[1,0,1],[0,1,0]]')})
+  await clicks(p,'Insert in text')
+  await expect(p.locator('#message')).toHaveValue('MY :my-mini-logo:')
+  await p.locator('.tab-art').click()
+  await clicks(p,'Mini logo')
+  await clicks(p,'Delete clipart')
+  await clicks(p,'Delete from library')
+  await p.keyboard.press('Escape')
+  const doc=await exportProject(p)
+  expect(doc.library).toHaveLength(0)
+  expect(doc.messages[0].content).toMatchObject({stamps:{'my-mini-logo':[16,32,16]}})
+  await p.getByLabel('Project file').setInputFiles({name:'custom.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(doc))})
+  const restored=await exportProject(p)
+  expect(restored.messages[0].content).toEqual(doc.messages[0].content)
+})

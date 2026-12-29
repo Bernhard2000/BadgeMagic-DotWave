@@ -1,9 +1,11 @@
 import { glyph, icons, additionalEmoji, type FontId } from '../art'
-import { blank, shiftY, type Pixels } from './matrix'
+import { blank, shiftY, trim, type Pixels } from './matrix'
 import { MAX_COLUMNS } from './protocol'
 
-export type Typesetting = { font: FontId, spacing: number, offset: number }
+export type Stamps = Record<string,Pixels>
+export type Typesetting = { font: FontId, spacing: number, offset: number, stamps?:Stamps }
 export const defaults: Typesetting = {font: 'classic', spacing: 1, offset: 0}
+export const MAX_STAMPS = 256
 export const MAX_STORY = 1_000_000
 
 const shorthand: Record<string,string> = {
@@ -19,12 +21,30 @@ const emoji = new Map(Object.entries(shorthand).map(([id,ch]) => [ch,id]))
 for (const [ch,id] of Object.entries({'❤':'heart','💚':'heart','♡':'heart','⭐':'star','✨':'sparkle','🙂':'smile','😊':'smile','🎵':'music','🐈':'cat'})) emoji.set(ch,id)
 export const token = (id: string) => shorthand[id] || ':' + id + ':'
 
+// Keep a compact copy in the message. Removing a library item must not
+// change an existing message, even after exporting and reopening a project.
+export function attachStamp(existing:Stamps={},name:string,frame:Pixels){
+  const pixels=trim(frame)
+  if(!pixels.length)throw new Error('Choose a design with at least one lit pixel.')
+  const slug=name.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-')
+    .slice(0,35).replace(/^-+|-+$/g,'')||'art'
+  const base='my-'+slug
+  let id=base
+  for(let n=2;existing[id];n++){
+    const saved=existing[id]
+    if(saved.length===pixels.length&&saved.every((v,i)=>v===pixels[i]))return {id,stamps:existing}
+    id=base+'-'+n
+  }
+  if(Object.keys(existing).length>=MAX_STAMPS)throw new Error('This message already has 256 custom stamps.')
+  return {id,stamps:{...existing,[id]:pixels}}
+}
+
 type Unit = { label: string, pixels: Pixels, space: boolean }
 export type Section = { text: string, columns: number }
 export type Layout = { pages: Section[], missing: string[], width: number }
 const faces = new Map<string, Pixels | null>()
 
-function* units(text: string, font: FontId, missing: Set<string>): Generator<Unit> {
+function* units(text: string, {font,stamps}:Typesetting, missing: Set<string>): Generator<Unit> {
   const cleaned = text.normalize('NFC').replace(/[\ufe0e\ufe0f\u200b]/gu,'').replace(/\r\n?|\n|\t/g,' ')
   const pattern = /:([a-z0-9-]{1,48}):/iy
   for (let i=0; i < cleaned.length;) {
@@ -33,9 +53,10 @@ function* units(text: string, font: FontId, missing: Set<string>): Generator<Uni
     if (char === ':') {
       pattern.lastIndex = i
       const match = pattern.exec(cleaned)
-      if (match && inline.has(match[1].toLowerCase())) {
-        pixels = inline.get(match[1].toLowerCase())
-        char = match[0]
+      if (match) {
+        const key=match[1].toLowerCase()
+        const stamp=inline.get(key)??(key.startsWith('my-')?stamps?.[key]:undefined)
+        if(stamp){pixels=stamp;char=match[0]}
       }
     }
     if (!pixels) {
@@ -58,7 +79,7 @@ function* units(text: string, font: FontId, missing: Set<string>): Generator<Uni
 export function textPixels(text: string, style: Typesetting) {
   const missing = new Set<string>(), columns: Pixels = []
   const gap = blank(style.spacing)
-  for (const unit of units(text,style.font,missing)) {
+  for (const unit of units(text,style,missing)) {
     if (columns.length) columns.push(...gap)
     for (const c of unit.pixels) columns.push(shiftY(c,style.offset))
   }
@@ -78,7 +99,8 @@ export function paginate(text: string, style: Typesetting, limit = MAX_COLUMNS):
       total += columns
     }
   }
-  for (const u of units(text, style.font, missing)) {
+  for (const u of units(text, style, missing)) {
+    if (u.pixels.length>limit)throw new Error('This stamp is wider than a page.')
     // A wide stamp can still overflow after carrying the last word to
     // the next page. In that case, split the word before the stamp too.
     while (width && width + style.spacing + u.pixels.length > limit) {

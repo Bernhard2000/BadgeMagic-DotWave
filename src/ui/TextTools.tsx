@@ -1,21 +1,22 @@
 import { useRef, type RefObject } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Blend, CaseUpper, ChevronDown, ChevronsDown, Film, Frame, Lightbulb, Maximize2, Minus, MoveHorizontal, MoveVertical, Zap } from 'lucide-react'
 import { fonts, icons } from '../art'
-import { MAX_TEXT, type Text } from '../core/project'
-import { defaults, textPixels, token } from '../core/text'
+import { MAX_TEXT, type Clip, type Text } from '../core/project'
+import { attachStamp, defaults, textPixels, token } from '../core/text'
 import { MODES, type Mode } from '../core/protocol'
 import { Button, Stepper, Toggle } from './common'
 import type { Editor } from './useEditor'
 import { Matrix } from './Matrix'
 
 export type Caret = RefObject<{start:number,end:number}|null>
-export function insertStamp(content:Text,id:string,caret:Caret) {
+export function insertStamp(content:Text,item:string|Clip,caret:Caret) {
   const {start,end} = caret.current ?? {start:content.text.length,end:content.text.length}
+  const {id,stamps}=typeof item==='string'?{id:item,stamps:content.stamps}:attachStamp(content.stamps,item.name,item.frames[0])
   const value = token(id)
   const text = content.text.slice(0,start)+value+content.text.slice(end)
   if(text.length>MAX_TEXT)throw new Error('Use Long text for longer messages.')
   caret.current={start:start+value.length,end:start+value.length}
-  return {...content,text}
+  return {...content,text,...(stamps?{stamps}:{})}
 }
 export const fontExamples = fonts.map(f=>({...f, pixels:textPixels('Aa',{...defaults,font:f.id}).columns}))
 export function FontPicker({font,change}:{font:Text['font'],change:(id:Text['font'])=>void}) {

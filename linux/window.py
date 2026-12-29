@@ -13,6 +13,7 @@ from PyQt6.QtCore import (
     QSettings,
     QStandardPaths,
     Qt,
+    QTimer,
     QUrl,
     pyqtSignal,
     pyqtSlot,
@@ -188,6 +189,8 @@ class Studio(QMainWindow):
         self.bridge = Bridge(self)
         self.channel.registerObject("Dotwave", self.bridge)
         self.page.setWebChannel(self.channel)
+        self.allow_close = False
+        self.save_attempt = None
         self.view.load(self.page.index)
 
     @pyqtSlot(object)
@@ -196,6 +199,12 @@ class Studio(QMainWindow):
             self.page.runJavaScript(f"window.dotwaveReceive?.({json.dumps(payload, allow_nan=False)})")
 
     def closeEvent(self, event):
+        if self.allow_close:
+            super().closeEvent(event)
+            return
+        event.ignore()
+        if self.save_attempt is not None:
+            return
         pending = self.worker.pending
         if pending and pending[1] == "write":
             buttons = QMessageBox.StandardButton
@@ -207,11 +216,39 @@ class Studio(QMainWindow):
                 buttons.Cancel,
             )
             if choice != buttons.Close:
-                event.ignore()
                 return
-        super().closeEvent(event)
+        # Destruction of a WebEngine view need not dispatch pagehide. Get the
+        # draft into local storage before letting Qt end the application.
+        self.view.setEnabled(False)
+        attempt = self.save_attempt = object()
+        QTimer.singleShot(4000, lambda: self.finish_close(attempt, False))
+        self.page.runJavaScript(
+            "window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))",
+            lambda saved: QTimer.singleShot(0, lambda: self.finish_close(attempt, saved is True)),
+        )
+
+    def finish_close(self, attempt, saved):
+        if self.allow_close or attempt is not self.save_attempt:
+            return
+        self.save_attempt = None
+        if not saved:
+            buttons = QMessageBox.StandardButton
+            choice = QMessageBox.warning(
+                self,
+                "Draft not saved",
+                "Dotwave could not confirm the last save. Cancel to export your work or close anyway.",
+                buttons.Close | buttons.Cancel,
+                buttons.Cancel,
+            )
+            if choice != buttons.Close:
+                self.view.setEnabled(True)
+                return
+        self.allow_close = True
+        self.close()
 
     def shutdown(self):
+        self.allow_close = True
+        self.save_attempt = None
         QSettings().setValue("geometry", self.saveGeometry())
         self.worker.stop()
         self.screen_lock.set(False)

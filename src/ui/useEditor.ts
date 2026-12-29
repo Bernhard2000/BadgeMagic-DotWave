@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseProject } from '../core/files'
 import { compile, newProject, type Project, type Message } from '../core/project'
 import { usedBytes } from '../core/protocol'
@@ -61,21 +61,24 @@ export function useEditor(notify: Notify) {
     if (!initial.recovered)
       notify('Could not read the previous draft. Export your work before closing.', true)
   }, [initial, notify])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!initial.recovered && project === initial.project) return
-    const store = () => {
+    const store = (event?: Event) => {
       try {
         localStorage.setItem(DRAFT, JSON.stringify(project))
         setSaved(true)
       } catch {
+        event?.preventDefault()
         setSaved(false)
       }
     }
     const timer = setTimeout(store, 240)
+    window.addEventListener('dotwave-save', store)
     window.addEventListener('pagehide', store)
     document.addEventListener('visibilitychange', store)
     return () => {
       clearTimeout(timer)
+      window.removeEventListener('dotwave-save', store)
       window.removeEventListener('pagehide', store)
       document.removeEventListener('visibilitychange', store)
     }

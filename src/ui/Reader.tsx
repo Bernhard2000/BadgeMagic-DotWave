@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -154,13 +154,19 @@ export function Reader({
   }, [draft])
   const latest = useRef(draft)
   latest.current = draft
-  useEffect(() => {
-    const background = () => {
+  useLayoutEffect(() => {
+    const background = (event: Event) => {
       if (document.hidden && job.current) job.current.abort()
-      writeSetting(settingsKey, JSON.stringify(latest.current))
+      const ok = writeSetting(settingsKey, JSON.stringify(latest.current))
+      if (!ok) event.preventDefault()
+      isSaved(ok)
     }
+    window.addEventListener('dotwave-save', background)
+    window.addEventListener('pagehide', background)
     document.addEventListener('visibilitychange', background)
     return () => {
+      window.removeEventListener('dotwave-save', background)
+      window.removeEventListener('pagehide', background)
       document.removeEventListener('visibilitychange', background)
       job.current?.abort()
       writeSetting(settingsKey, JSON.stringify(latest.current))

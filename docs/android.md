@@ -23,6 +23,8 @@ To build both platforms, use `npm run package` from the repository root after in
 
 For Android integration tests, run `./gradlew -PtestLocalApk :app:connectedLocalAndroidTest` from `android/` with only a disposable phone emulator connected. The tests edit a draft, rotate the screen with a dialog open, press Back, recreate the activity and check the restored draft. They also check Back navigation in the project menu and nested preview controls, offline WebView restrictions, native replies and cancellation of an intercepted document picker.
 
+A persistence test saves a named project, edits the working draft and recreates the activity. It checks that both versions can be recovered, that opening a project can be undone and that deleting one copy removes it from the list.
+
 On Android 10 or later, two more tests exercise the editor's file actions. One exports a project, edits the draft and reopens the export. The other verifies a digital QR scan with the bundled WebAssembly reader, saves a PNG and decodes that PNG through the photo picker. A test monitor supplies the picker decisions using temporary pending MediaStore documents. These tests cover the app's Android document intents, content streams and WebView file inputs. They do not operate the system picker's own screen or scan a physical display. Each test deletes its temporary document.
 
 The unit tests cover payload bounds, packet order, cancellation, PIN formatting, live frames, and Bluetooth acknowledgements and disconnects. Neither suite writes to a badge.

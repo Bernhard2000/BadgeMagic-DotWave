@@ -244,11 +244,7 @@ export function Timeline({ player }: { player: ReturnType<typeof usePlayback> })
   const { position, running, play, seek, total } = player
   return (
     <div className="timeline">
-      <Button
-        label="Restart preview"
-        icon={RotateCcw}
-        onClick={() => play(true, true)}
-      />
+      <Button label="Restart preview" icon={RotateCcw} onClick={() => play(true, true)} />
       <Button
         className="play"
         label={running ? 'Pause preview' : 'Play preview'}

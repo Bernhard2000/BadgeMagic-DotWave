@@ -3,6 +3,7 @@ package app.dotwave;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -32,6 +33,8 @@ import java.util.concurrent.TimeoutException;
 
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
+    private static final String SAVE_DRAFT =
+            "window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))";
     private static final int OPEN = 10, CREATE = 11, BLUETOOTH = 12;
     private WebView editor;
     private Bridge bridge;
@@ -131,8 +134,19 @@ public final class MainActivity extends Activity {
     }
 
     private void back() {
-        editor.evaluateJavascript("window.dotwaveBack?.() === true", result -> {
-            if (!"true".equals(result)) finish();
+        editor.evaluateJavascript("window.dotwaveBack?.() ? 'handled' : (" + SAVE_DRAFT
+                + " ? 'saved' : 'unsaved')", result -> {
+            if (isDestroyed() || isFinishing() || "\"handled\"".equals(result)) return;
+            if ("\"unsaved\"".equals(result)) {
+                new AlertDialog.Builder(this)
+                        .setTitle(R.string.save_failed)
+                        .setMessage(R.string.close_warning)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.close_anyway, (dialog, button) -> finish())
+                        .show();
+                return;
+            }
+            finish();
         });
     }
 
@@ -240,6 +254,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (!isFinishing()) editor.evaluateJavascript(SAVE_DRAFT, null);
         editor.onPause();
         super.onPause();
     }

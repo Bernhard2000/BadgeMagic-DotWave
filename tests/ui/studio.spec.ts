@@ -1,5 +1,26 @@
 import { button, clicks, draft, expect, exportProject, open, test } from './editor'
 
+test('a native close can flush both drafts and veto a close when storage is full', async ({ editor: p }) => {
+  await open(p)
+  await p.locator('#message').fill('NEW MESSAGE')
+  await clicks(p, 'Long text')
+  await p.locator('#story').fill('last sentence')
+  const flush = () => p.evaluate(() => window.dispatchEvent(new Event('dotwave-save', { cancelable: true })))
+  expect(await flush()).toBe(true)
+  expect((await draft(p)).messages[0].content).toMatchObject({ text: 'NEW MESSAGE' })
+  expect(await p.evaluate(() => JSON.parse(localStorage.getItem('dw.reader')!).text)).toBe('last sentence')
+  await p.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('Full', 'QuotaExceededError')
+    }
+  })
+  await p.locator('#story').fill('unsaved sentence')
+  expect(await flush()).toBe(false)
+  await expect(p.getByText('Draft too large', { exact: false })).toBeVisible()
+  await expect(p.getByText('Export to save')).toBeAttached()
+  expect(await p.evaluate(() => JSON.parse(localStorage.getItem('dw.reader')!).text)).toBe('last sentence')
+})
+
 test('typing, inline art and playback settings survive reload and project import', async ({ editor: p }) => {
   await open(p)
   const field = p.getByRole('textbox', { name: 'Message', exact: true })

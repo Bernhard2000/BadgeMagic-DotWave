@@ -134,6 +134,54 @@ public class EditorTest {
         }
     }
 
+    @Test public void savesBeforeLeavingAndKeepsNamedCopiesSeparate() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            ready(app);
+            await(app, "document.querySelector('#message')");
+            String before = evaluate(app, "document.querySelector('#message').value");
+            setMessage(app, "\"NAMED COPY 42\"");
+            evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
+            activate(app, "[data-popup] button", "Saved projects");
+            String name = "Test-" + UUID.randomUUID();
+            await(app, "document.querySelector('.store-copy input')");
+            evaluate(app, """
+                    (() => {
+                      const input = document.querySelector('.store-copy input')
+                      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'COPY_NAME')
+                      input.dispatchEvent(new Event('input',{bubbles:true}))
+                    })()
+                    """.replace("COPY_NAME", name));
+            activate(app, ".store-copy button", "Save a copy");
+            String open = "document.querySelector('[aria-label=\"Open " + name + "\"]')";
+            await(app, open);
+            evaluate(app, "document.querySelector('dialog[open] [aria-label=\"Close\"]').click()");
+            await(app, "!document.querySelector('dialog[open]')");
+            // A different document must be restored by autosave after onPause.
+            evaluate(app, "window.addEventListener('dotwave-save', () => localStorage.setItem('test.flush','ok'))");
+            setMessage(app, "\"CURRENT DRAFT 42\"");
+            app.recreate();
+            ready(app);
+            await(app, "localStorage.getItem('test.flush') === 'ok'");
+            evaluate(app, "localStorage.removeItem('test.flush')");
+            await(app, "document.querySelector('#message')?.value === 'CURRENT DRAFT 42'");
+            evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
+            activate(app, "[data-popup] button", "Saved projects");
+            await(app, open);
+            evaluate(app, open + ".click()");
+            await(app, "document.querySelector('#message')?.value === 'NAMED COPY 42'");
+            evaluate(app, "document.querySelector('[aria-label=\"Undo\"]').click()");
+            await(app, "document.querySelector('#message')?.value === 'CURRENT DRAFT 42'");
+            setMessage(app, before);
+            evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
+            activate(app, "[data-popup] button", "Saved projects");
+            await(app, open);
+            evaluate(app, "document.querySelector('[aria-label=\"Delete " + name + "\"]').click()");
+            activate(app, ".record-actions button", "Delete copy");
+            await(app, "!document.querySelector('.project-list')?.innerText.includes('" + name + "')");
+            await(app, "!localStorage.getItem('dotwave.v1')?.includes('CURRENT DRAFT 42')");
+        }
+    }
+
     @Test public void backDismissesTheMenuAndNestedPreviewControlsInOrder() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             ready(app);

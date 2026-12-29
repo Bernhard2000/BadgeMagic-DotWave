@@ -68,3 +68,15 @@ test('wide icons do not overflow the carried word in a packed frame',()=>{
   }
   assert.deepEqual(textPixels(':PEPE:',defaults),textPixels(':pepe:',defaults))
 })
+
+test('fit still selects a drawn font without cropping and declines long labels', async () => {
+  const {fitStill}=await import('../src/core/text')
+  assert.deepEqual(fitStill('HELLO ♥',defaults),defaults)
+  assert.equal(fitStill('123456789',defaults)?.font,'mini')
+  assert.equal(fitStill('HELLO ♥',{...defaults,offset:5})?.offset,0)
+  assert.equal(fitStill('AN IMPOSSIBLY LONG BADGE NAME',defaults),null)
+  for(const item of ['ABC','Badges!','123456789','😎🐝☕','0123456789012','123456789abcdef']){
+    const style=fitStill(item,{...defaults,spacing:4})
+    if(style)assert.ok(textPixels(item,style).columns.length<=44)
+  }
+})

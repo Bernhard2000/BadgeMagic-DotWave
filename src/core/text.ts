@@ -1,5 +1,5 @@
 import { glyph, icons, additionalEmoji, type FontId } from '../art'
-import { blank, shiftY, trim, type Pixels } from './matrix'
+import { blank, shiftY, trim, WIDTH, type Pixels } from './matrix'
 import { MAX_COLUMNS } from './protocol'
 
 export type Stamps = Record<string,Pixels>
@@ -84,6 +84,27 @@ export function textPixels(text: string, style: Typesetting) {
     for (const c of unit.pixels) columns.push(shiftY(c,style.offset))
   }
   return {columns, missing:[...missing]}
+}
+
+/** Choose one of the drawn fonts. A one-column gap matters more than
+ * preserving the original face when the alternative joins adjacent strokes. */
+export function fitStill(text:string,style:Typesetting) {
+  if(!text.trim())return null
+  const faces=new Set<FontId>([style.font,'classic','tall','mini'])
+  for(const spaced of [true,false]){
+    for(const font of faces){
+      for(let spacing=spaced?Math.max(1,style.spacing):0;spacing>=(spaced?1:0);spacing--){
+        const candidate={...style,font,spacing,offset:0}
+        let length=0
+        for(const unit of units(text,candidate,new Set())){
+          length+=unit.pixels.length+(length?spacing:0)
+          if(length>WIDTH)break
+        }
+        if(length<=WIDTH)return candidate
+      }
+    }
+  }
+  return null
 }
 
 /** Keep only page boundaries and widths for long texts. The selected page

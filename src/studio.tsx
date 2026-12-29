@@ -160,7 +160,7 @@ function Studio() {
               {tabs.map(([id,text,Icon])=><button type="button" className={'tab tab-'+id}
                 key={id} aria-pressed={tab===id} onClick={()=>openTab(id)}><Icon size={17}/>{text}</button>)}
             </nav>
-            {tab==='text'&&(message.content.kind==='text'?<TextTools ed={ed} caret={caret} showLibrary={()=>openTab('art')} toReader={value=>{
+            {tab==='text'&&(message.content.kind==='text'?<TextTools ed={ed} caret={caret} notify={notify} showLibrary={()=>openTab('art')} toReader={value=>{
               if(value.length>MAX_STORY){notify('This text exceeds one million characters. Split the source into smaller files.',true);return}
               setSeed(value);setDialog('reader')
             }}/>:<TextLayer key={message.id} ed={ed} color={color} done={()=>openTab('draw')}/>)}

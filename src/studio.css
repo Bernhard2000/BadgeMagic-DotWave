@@ -150,6 +150,10 @@ input[type=range]{width:100%;flex:1;cursor:pointer;margin:0;height:28px}
 .quick-stamp{min-width:30px}
 .quick-stamp .matrix{width:auto;height:20px}
 .more-art{font-size:12px;font-weight:540;color:#afb1ba;gap:5px}
+.font-label{gap:10px;margin-top:-5px;margin-bottom:6px}
+.font-label .button{color:#c1cfad;padding:0 6px;gap:6px}
+.font-label svg{width:15px}
+.page-count{font-size:12px;color:var(--muted);margin:0 0 9px}
 .font-picker{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .font-picker button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;font-size:13px;border:1px solid #3a3c43;border-radius:8px;background:#222328;color:#ccced4}
 .font-picker button[aria-pressed=true]{color:var(--lime);border-color:#a1c663;background:#2c3224}

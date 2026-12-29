@@ -152,3 +152,17 @@ test('named copies survive a restart and can be reopened, undone and explicitly 
   await clicks(p,'Delete copy')
   await expect(p.getByText('No saved copies yet.')).toBeVisible()
 })
+
+test('fit still finds a legible font and leaves overlong text intact',async({editor:p})=>{
+  await open(p)
+  await p.locator('#message').fill('123456789')
+  await clicks(p,'Fit as one still frame')
+  await expect(button(p,'Mini font')).toHaveAttribute('aria-pressed','true')
+  await expect(p.getByRole('combobox',{name:'Motion',exact:true})).toHaveValue('4')
+  const long='Too much for a single screen!'
+  await p.locator('#message').fill(long)
+  await clicks(p,'Fit as one still frame')
+  await expect(p.locator('.toast')).toContainText('Too wide')
+  await expect(p.locator('#message')).toHaveValue(long)
+  await expect(p.locator('.page-count')).toContainText('pages')
+})

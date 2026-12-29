@@ -1,10 +1,10 @@
 import { useRef, type RefObject } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Blend, CaseUpper, ChevronDown, ChevronsDown, Film, Frame, Lightbulb, Maximize2, Minus, MoveHorizontal, MoveVertical, Zap } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Blend, CaseUpper, ChevronDown, ChevronsDown, Film, Frame, Lightbulb, Maximize2, Minus, MoveHorizontal, MoveVertical, Scan, Zap } from 'lucide-react'
 import { fonts, icons } from '../art'
 import { MAX_TEXT, type Clip, type Text } from '../core/project'
-import { attachStamp, defaults, textPixels, token } from '../core/text'
+import { attachStamp, defaults, fitStill, textPixels, token } from '../core/text'
 import { MODES, type Mode } from '../core/protocol'
-import { Button, Stepper, Toggle } from './common'
+import { Button, Stepper, Toggle, type Notify } from './common'
 import type { Editor } from './useEditor'
 import { Matrix } from './Matrix'
 
@@ -24,12 +24,18 @@ export function FontPicker({font,change}:{font:Text['font'],change:(id:Text['fon
     onClick={()=>change(f.id)} aria-label={f.name+' font'}>
     <Matrix mini pixels={f.pixels} color={font===f.id?'#c1f86a':'#d0d1d6'} name={f.name+' sample'}/>{f.name}</button>)}</div>
 }
-export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret,showLibrary:()=>void,toReader:(value:string)=>void}) {
+export function TextTools({ed,caret,showLibrary,toReader,notify}:{ed:Editor,caret:Caret,showLibrary:()=>void,toReader:(value:string)=>void,notify:Notify}) {
   const {message,compiled,active,patch} = ed
   const area=useRef<HTMLTextAreaElement>(null)
   const content = message.content
   if (content.kind!=='text') return null
   const c=compiled[active]
+  const fit=()=>{
+    const style=fitStill(content.text,content)
+    if(!style){notify('Too wide for one screen. Try scrolling, text pages or a shorter message.',true);return}
+    patch({content:{...content,...style},mode:4})
+    notify('Fits one screen · '+fonts.find(f=>f.id===style.font)!.name+' · '+textPixels(content.text,style).columns.length+' of 44 columns')
+  }
   function remember() {
     const input=area.current
     if(input)caret.current={start:input.selectionStart,end:input.selectionEnd}
@@ -45,7 +51,7 @@ export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret
   }
   return <div className="text-panel">
     <div className="field-label"><label htmlFor="message">Message</label>
-      <span className="count">{Array.from(content.text).length.toLocaleString()} characters</span></div>
+      <span className="count">{Array.from(content.text).length.toLocaleString()} characters · {c.width.toLocaleString()} px</span></div>
     <div className="message-field">
       <textarea id="message" rows={2} placeholder="Type a message…" aria-label="Message" value={content.text} maxLength={MAX_TEXT}
         ref={area} spellCheck={false} onBlur={remember} onSelect={remember}
@@ -68,7 +74,9 @@ export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret
     </div>
     {!!c.missing.length && <p className="warning">Shown as “?” on the badge · {c.missing.join(' ')}</p>}
     {c.width>5000 && <Button className="link" onClick={()=>toReader(content.text)}>Open in Long text</Button>}
-    <div className="field-label"><span>Pixel font</span><span className="count">{fonts.find(f=>f.id===content.font)!.height} px high</span></div>
+    <div className="field-label font-label"><span>Pixel font</span><span className="count">{fonts.find(f=>f.id===content.font)!.height} px high</span>
+      <span className="spacer"/><Button className="small" icon={Scan} disabled={!content.text.trim()} label="Fit as one still frame" onClick={fit}>Fit still</Button></div>
+    {message.mode>=2&&c.frames.length>1&&<p className="page-count">This motion uses {c.frames.length} pages. Play the preview to see them all.</p>}
     <FontPicker font={content.font} change={font=>update({font})}/>
     <div className="text-steps">
       <span><MoveHorizontal size={16}/>Spacing</span><Stepper label="spacing" value={content.spacing} min={0} max={4} onChange={spacing=>update({spacing})}/>

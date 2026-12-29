@@ -170,7 +170,7 @@ export function Reader({ed,b,color,close,seed,notify}:{
           <Speed value={speed} change={speed=>change({speed})}/>
           {mode==='preview'?<p>Preview the entire text from the current section. Word breaks and pixel widths determine the sections.</p>:
             <>
-              <DevicePicker b={b} pin={pin} setPin={setPin}/>
+              <DevicePicker b={b} pin={pin} setPin={setPin} only={mode==='relay'?'usb':mode==='live'?'ble':undefined}/>
               {mode==='live'?<p>Live frames require FOSSASIA firmware with the F055 service. Stored messages stay intact. Speed depends on radio acknowledgements.</p>:<>
                 <p className="warning">{mode==='single'?'This section will replace all stored messages.':
                   'Each section replaces all messages over USB. There may be pauses. Repeated uploads wear storage.'}</p>

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { ArrowDown, ArrowUp, Copy, Ellipsis, GripVertical, PencilLine, Plus, QrCode, ScrollText, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Ellipsis, GripVertical, PencilLine, Plus, QrCode, Radio, ScrollText, Trash2 } from 'lucide-react'
 import { label, uid } from '../core/project'
 import { PROGRAM_LIMIT } from '../core/protocol'
 import { Button, Menu, type Ask } from './common'
@@ -14,8 +14,8 @@ export function Memory({size}:{size:number}) {
     {over&&<small>Send fewer messages or use Long text.</small>}
   </div>
 }
-export function Sidebar({ed,add,showQr,showReader,ask,color,select}:{
-  ed:Editor,add:()=>void,showQr:()=>void,showReader:()=>void,ask:(a:Ask)=>void,color:string,select:(i:number)=>void
+export function Sidebar({ed,add,showQr,showReader,showLive,ask,color,select}:{
+  ed:Editor,add:()=>void,showQr:()=>void,showReader:()=>void,showLive:()=>void,ask:(a:Ask)=>void,color:string,select:(i:number)=>void
 }) {
   const {project,active,compiled,size,edit,remove,move}=ed
   const messages = project.messages
@@ -60,6 +60,7 @@ export function Sidebar({ed,add,showQr,showReader,ask,color,select}:{
       <Button icon={Plus} className="add-mobile" disabled={messages.length===8} onClick={add} label="Add message">Add <span>{messages.length}/8</span></Button>
       <Button icon={ScrollText} onClick={showReader}>Long text</Button>
       <Button icon={QrCode} onClick={showQr}>QR codes</Button>
+      <Button icon={Radio} label="Live display" onClick={showLive}><span>Live<span className="desktop"> display</span></span></Button>
     </div>
     <Memory size={size}/>
   </aside>

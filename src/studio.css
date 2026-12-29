@@ -244,7 +244,7 @@ dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:c
   .slot-num{font-size:10px}
   .slot .slot-menu{width:31px;height:32px;min-height:32px;right:0;top:-2px}
   .slot-thumb{padding:3px 4px}
-  .side-actions{padding:3px 9px;display:grid;grid-template-columns:auto;gap:1px;flex-shrink:0;border-top:none;position:relative}
+  .side-actions{padding:3px 9px;display:grid;grid-template-columns:auto auto;gap:1px;flex-shrink:0;border-top:none;position:relative}
   .side-actions:before{content:'';position:absolute;top:6px;bottom:6px;left:0;width:1px;background:var(--line)}
   .side-actions .button{min-height:37px;gap:7px;padding:0 6px;font-size:12px}
   .side-actions svg{width:15px}
@@ -331,5 +331,7 @@ dialog footer{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:c
   .quick-stamp{min-width:28px}
   .message-bar .button{padding:0 5px}
   .tabs{padding-inline:7px}
+  .side-actions .button{gap:4px;padding-inline:3px}
+  .add-mobile span{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

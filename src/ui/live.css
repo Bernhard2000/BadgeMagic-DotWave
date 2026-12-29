@@ -1,0 +1,39 @@
+.live-state,.live-state span:first-child,.time-settings,.score-teams,.score-teams>div,.score-options,.playlist-choose{display:flex;align-items:center;gap:12px}
+.live-state{justify-content:space-between;margin:13px 0 16px;font:500 12px var(--mono);color:var(--muted)}
+.live-state span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.live-state span:first-child{gap:7px;flex-shrink:0;max-width:65%}
+.live-state i{width:7px;height:7px;background:#a5a9b5;border-radius:50%}
+.live-state .live{color:var(--lime)}
+.live-state .live i{background:var(--lime);box-shadow:0 0 7px #c1f86a55}
+.live-controls{padding:16px 0}
+.clock-settings,.playlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+.clock-settings>.toggle,.playlist>.toggle{background:#24252a;border-radius:9px;padding-inline:14px}
+.playlist{gap:8px 18px}
+.playlist progress{grid-column:1/-1}
+.playlist-choose .select{flex:1;min-width:0}
+.time-settings label{display:flex;align-items:center;gap:8px;font-size:13px;color:#c5c6cf}
+.time-settings input{width:78px;text-align:center;font:500 16px var(--mono)}
+.score-teams{justify-content:space-around;gap:18px}
+.score-teams>div{justify-content:center;gap:12px}
+.score-teams input{width:66px;text-align:center;letter-spacing:1px;font-weight:650}
+.score-teams output{font:500 21px var(--mono);width:40px;text-align:center}
+.score-options{justify-content:center;margin-top:11px}
+.score-options .button svg{width:15px}
+.live-desk .broadcast-note{border-top:1px solid var(--line);padding-top:15px;color:var(--muted);font-size:13px}
+.broadcast-note .device-picker,.broadcast-note p+p{margin-top:12px}
+.live-desk footer{position:sticky;bottom:0;background:var(--panel)}
+@media(max-width:640px){
+ .clock-settings,.playlist{grid-template-columns:1fr;gap:8px}
+ .live-controls{padding:12px 0}
+ .live-state{font-size:10px}
+ .time-settings{flex-wrap:wrap;justify-content:center;gap:8px}
+ .time-settings label{flex-direction:column;gap:4px}
+ .time-settings .spacer{display:none}
+ .time-settings .field{width:66px}
+ .score-teams{gap:10px;flex-direction:column}
+ .score-teams>div{justify-content:space-between;width:100%;max-width:330px}
+ .score-options{gap:2px}
+ .live-desk footer{gap:4px}
+ .live-desk footer .button{padding:0 10px;font-size:12px}
+}
+@media(max-width:365px){.live-desk footer .button{padding:0 6px;gap:4px}.live-desk footer svg{display:none}}

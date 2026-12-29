@@ -42,20 +42,21 @@ export function target(b:Badges,pin:string): Target|undefined {
   return {kind:b.kind,deviceId:b.device.id,...(pin&&b.kind==='ble'?{pin}:{})}
 }
 
-export function DevicePicker({b,pin,setPin,disabled=false,showPin=true}:{
-  b:Badges,pin:string,setPin:(pin:string)=>void,disabled?:boolean,showPin?:boolean
+export function DevicePicker({b,pin,setPin,disabled=false,showPin=true,only}:{
+  b:Badges,pin:string,setPin:(pin:string)=>void,disabled?:boolean,showPin?:boolean,only?:Kind
 }) {
   const {kind,device,info,list,busy,error}=b
   const web=info?.platform==='web'
   const scan=(next:Kind)=>{setPin('');void b.scan(next)}
   return <div className="device-picker">
     <div className="device-kinds">
-      {kinds.map(([id,text,I])=><Button key={id} icon={I} aria-pressed={kind===id} disabled={disabled||busy||web}
+      {kinds.filter(([key])=>!only||key===only).map(([id,text,I])=><Button key={id} icon={I} aria-pressed={kind===id} disabled={disabled||busy||web}
         onClick={()=>scan(id)}>{text}</Button>)}
-      <Button icon={RefreshCw} label="Scan again" className={busy?'scanning':''} disabled={disabled||busy||web} onClick={()=>scan(kind)}/>
+      <Button icon={RefreshCw} label="Scan again" className={busy?'scanning':''} disabled={disabled||busy||web} onClick={()=>scan(only??kind)}/>
     </div>
     <div className="device-results" aria-live="polite">
       {web ? <p>Open the Linux or Android app to connect a badge. You can export your project here.</p>:
+        only&&only!==kind?<p>Choose {only==='ble'?'Bluetooth':'USB'} to connect.</p>:
         error?<p className="warning">{error}</p>:
         busy?<p>{kind==='usb'?'Looking for USB badges…':'Scanning for nearby badges…'}</p>:
         !list.length?<p>{kind==='usb'?'Connect a 44 × 11 badge with a USB data cable, then scan again.':
@@ -63,14 +64,14 @@ export function DevicePicker({b,pin,setPin,disabled=false,showPin=true}:{
         list.map(item=><Choice key={item.id} title={item.name} description={item.detail.split(' · Grant access')[0]}
           active={item.id===device?.id} onClick={()=>{b.choose(item.id);setPin('')}} disabled={disabled}/>)}
     </div>
-    {device && !device.writable && <div className="permission-note">
+    {device && !device.writable && kind==='usb' && only!=='ble' && <div className="permission-note">
       <b>USB access needed</b>
       <p>Grant your account access to this badge in a terminal, then scan again. This lasts until you unplug it.</p>
       {/^\/dev\/hidraw\d+$/.test(device.detail.split(' ')[0])&&
-        <code>sudo setfacl -m "u:$USER:rw" {device.detail.split(' ')[0]}</code>}
+        <code>sudo setfacl -m "u:$USER:-w-" {device.detail.split(' ')[0]}</code>}
       <p>For future connections, install the supplied 70-dotwave.rules file.</p>
     </div>}
-    {showPin && kind==='ble' && device && <label className="pin"><span>Badge PIN <small>Only if shown on your badge</small></span>
+    {showPin && kind==='ble' && only!=='usb' && device && <label className="pin"><span>Badge PIN <small>Only if shown on your badge</small></span>
       <input className="field" placeholder="Optional" autoComplete="off" type="password" inputMode="numeric"
         disabled={disabled} value={pin} maxLength={4} onChange={e=>setPin(e.target.value.replace(/\D/g,''))}/></label>}
   </div>

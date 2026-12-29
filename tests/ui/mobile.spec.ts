@@ -67,6 +67,12 @@ for(const [width,height] of [[320,680],[390,844],[610,740],[830,610],[1070,730],
     await clicks(p,'Long text')
     await check('long text')
     await p.keyboard.press('Escape')
+    await clicks(p,'Live display')
+    for(const mode of ['Clock','Countdown','Scores','Playlist']) {
+      await clicks(p,mode)
+      await check(mode)
+    }
+    await p.keyboard.press('Escape')
     await p.locator('.send').click()
     await check('transfer')
   })

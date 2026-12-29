@@ -12,6 +12,7 @@ import { MAX_STORY } from './core/text'
 import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
+import { Live } from './ui/Live'
 import { Codes } from './ui/Codes'
 import { Library } from './ui/Library'
 import { DrawTools, FrameTools, TextLayer, tools } from './ui/ArtTools'
@@ -39,7 +40,7 @@ function Studio() {
   const [hue,setHue]=useState<Hue>(()=>{const h=readSetting('hue','Amber');return Object.hasOwn(colors,h)?h as Hue:'Amber'})
   const [brush,setBrush]=useState<Brush>(defaultBrush)
   const [onion,setOnion]=useState(false)
-  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|null>(null)
+  const [dialog,setDialog]=useState<'art'|'qr'|'reader'|'send'|'device'|'export'|'live'|null>(null)
   const close=()=>setDialog(null)
   const color=colors[hue]
   const caret=useRef<{start:number,end:number}|null>(null)
@@ -142,7 +143,7 @@ function Studio() {
       <Button className="primary send" icon={Send} onClick={()=>setDialog('send')}><span>Send<span className="desktop"> to badge</span></span></Button>
     </header>
     <div className="workspace">
-      <Sidebar ed={ed} select={select} color={color} add={next} showReader={showReader} showQr={()=>setDialog('qr')} ask={setAsk}/>
+      <Sidebar ed={ed} select={select} color={color} add={next} showReader={showReader} showQr={()=>setDialog('qr')} showLive={()=>setDialog('live')} ask={setAsk}/>
       <main>
         <Preview ed={ed} hue={hue} setHue={h=>{setHue(h);writeSetting('hue',h)}} player={player}
           ghost={onion && frames.length>1?frames[(frame+frames.length-1)%frames.length]:undefined}
@@ -167,6 +168,7 @@ function Studio() {
     </div>
     {(dialog==='send'||dialog==='device')&&<DeviceDialog b={badges} ed={ed} send={dialog==='send'} color={color} close={close} notify={notify}/>}
     {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify}/>}
+    {dialog==='live'&&<Live ed={ed} b={badges} color={color} close={close}/>}
     {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} stride={project.stride} color={color} notify={notify} close={close}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}

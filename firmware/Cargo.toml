@@ -1,0 +1,28 @@
+[package]
+name = "dotwave-isp"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Dotwave USB adapter for the CH582 Badge Magic bootloader"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+sha2 = "0.10"
+wchisp = { git = "https://github.com/ch32-rs/wchisp.git", rev = "f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21.1", default-features = false }
+
+[build-dependencies]
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = "symbols"
+codegen-units = 1

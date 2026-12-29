@@ -127,11 +127,19 @@ test('animation generation, non-destructive frame operations, caption and timeli
   await clicks(p, 'Onion skin')
   await p.keyboard.press(']')
   await expect(button(p, 'Frame 2')).toHaveAttribute('aria-pressed', 'true')
+  const playhead = p.getByLabel('Playback position')
+  const frameTime = (Number(await playhead.getAttribute('max')) + 1) / 24
+  await expect(playhead).toHaveValue(String(frameTime))
   await clicks(p, 'Play preview')
   await expect(button(p, 'Pause preview')).toBeVisible()
   await clicks(p, 'Pause preview')
+  const pausedTime = Number(await playhead.inputValue())
+  expect(pausedTime).toBeGreaterThanOrEqual(frameTime)
+  // Wall time can advance more than one frame between Playwright actions.
+  const pausedFrame = button(p, 'Frame ' + (1 + Math.floor(pausedTime / frameTime)))
   await clicks(p, 'Edit frame')
   await expect(p.locator('.matrix.editable')).toBeVisible()
+  await expect(pausedFrame).toHaveAttribute('aria-pressed', 'true')
   await clicks(p, 'Options for message 4')
   await clicks(p, 'Move up')
   await expect(p.locator('.slot.active .slot-num')).toHaveText('03')
@@ -139,7 +147,10 @@ test('animation generation, non-destructive frame operations, caption and timeli
   await clicks(p, 'Remove')
   await expect(p.locator('.slot')).toHaveCount(3)
   await clicks(p, 'Undo')
-  await expect(button(p, 'Frame 2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(pausedFrame).toHaveAttribute('aria-pressed', 'true')
+  await clicks(p, 'Options for message 1')
+  await clicks(p, 'Remove')
+  await expect(pausedFrame).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('named copies survive a restart and can be reopened, undone and explicitly deleted', async ({

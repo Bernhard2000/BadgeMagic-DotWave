@@ -138,7 +138,7 @@ export function useEditor(notify: Notify) {
       { ...project, messages },
       '',
       i === active ? Math.min(i, messages.length - 1) : messages.indexOf(message),
-      0,
+      i === active ? 0 : frame,
     )
   }
   return {

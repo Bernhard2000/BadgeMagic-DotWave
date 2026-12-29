@@ -85,7 +85,7 @@ function Studio() {
   const color = colors[hue]
   const caret = useRef<{ start: number; end: number } | null>(null)
   const projectFile = useRef<HTMLInputElement>(null)
-  const player = usePlayback(compiled[active])
+  const player = usePlayback(compiled[active], frame)
   useEffect(() => {
     if (dialog || ask) player.play(false)
   }, [dialog, ask])

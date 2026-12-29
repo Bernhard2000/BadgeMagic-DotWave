@@ -203,17 +203,24 @@ export function Matrix({
   )
 }
 
-export function usePlayback(c: Compiled) {
+export function usePlayback(c: Compiled, selectedFrame: number) {
   const [ms, setMs] = useState<number | null>(null)
-  const [running, play] = useState(false)
+  const [running, setRunning] = useState(false)
   const total = period(c)
+  // Keep the timeline on the selected frame when leaving the player to draw.
+  // A null playhead still distinguishes the editable canvas from a paused effect.
+  const position = ms ?? Math.floor((total * selectedFrame) / c.frames.length)
   const time = useRef(0)
   const seek = (t: number | null) => {
     time.current = t ?? 0
     setMs(t)
   }
+  const play = (enabled: boolean, restart = false) => {
+    if (enabled && (restart || ms === null)) seek(restart ? 0 : position)
+    setRunning(enabled)
+  }
   useEffect(() => {
-    play(false)
+    setRunning(false)
     seek(null)
   }, [c])
   useEffect(() => {
@@ -231,19 +238,16 @@ export function usePlayback(c: Compiled) {
     token = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(token)
   }, [running, total])
-  return { ms, running, play, seek, total }
+  return { ms, position, running, play, seek, total }
 }
 export function Timeline({ player }: { player: ReturnType<typeof usePlayback> }) {
-  const { ms, running, play, seek, total } = player
+  const { position, running, play, seek, total } = player
   return (
     <div className="timeline">
       <Button
         label="Restart preview"
         icon={RotateCcw}
-        onClick={() => {
-          seek(0)
-          play(true)
-        }}
+        onClick={() => play(true, true)}
       />
       <Button
         className="play"
@@ -255,16 +259,16 @@ export function Timeline({ player }: { player: ReturnType<typeof usePlayback> })
         type="range"
         min={0}
         max={Math.max(1, total - 1)}
-        value={ms ?? 0}
+        value={position}
         aria-label="Playback position"
-        style={{ '--progress': (100 * (ms ?? 0)) / total + '%' } as React.CSSProperties}
+        style={{ '--progress': (100 * position) / total + '%' } as React.CSSProperties}
         onChange={e => {
           play(false)
           seek(Number(e.target.value))
         }}
       />
       <span className="clock">
-        {duration(ms ?? 0, true)}
+        {duration(position, true)}
         <span> / {duration(total, true)}</span>
       </span>
     </div>

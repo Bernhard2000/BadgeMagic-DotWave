@@ -67,9 +67,12 @@ From a source checkout with the editor built, run
 python3 -m unittest discover -s linux -v
 python3 linux/smoke.py
 python3 linux/smoke.py --editor dist
+python3 linux/smoke_transfer.py
 ./dotwave --package
 ```
 
 The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine and WebChannel offscreen with a temporary local page and profile. The second smoke check loads the actual editor bundle in an isolated profile. The archive at `build/dotwave-linux.tar.gz` includes the application, built editor, notices, this guide and the optional USB rule. It needs the system runtime packages above. Extract it and run `./dotwave-linux/dotwave`.
 
 For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It exercises Gio's live command and notification handling against a test service on a private D-Bus daemon. No badge or adapter is required.
+
+The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.

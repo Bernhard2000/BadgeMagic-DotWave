@@ -167,7 +167,7 @@ function Studio() {
     </div>
     {(dialog==='send'||dialog==='device')&&<DeviceDialog b={badges} ed={ed} send={dialog==='send'} color={color} close={close} notify={notify}/>}
     {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify}/>}
-    {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} color={color} notify={notify} close={close}/>}
+    {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} stride={project.stride} color={color} notify={notify} close={close}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}
     {dialog==='art'&&<Library ed={ed} color={color} close={close} notify={notify}

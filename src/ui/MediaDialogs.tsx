@@ -6,7 +6,7 @@ import { errorText } from '../core/host'
 import { blank, HEIGHT, WIDTH, type Pixels } from '../core/matrix'
 import { exportArt, type ImageSettings, type MediaSource } from '../core/media'
 import { uid, type Clip } from '../core/project'
-import { stepMs } from '../core/text'
+import { animationMs } from '../core/motion'
 import { Button, Dialog, save, Select, Toggle, type Notify } from './common'
 import { Matrix } from './Matrix'
 import './media.css'
@@ -14,8 +14,8 @@ import './media.css'
 const progress = (value: number, min: number, max: number) =>
   ({'--progress': 100*(value-min)/(max-min) + '%'} as CSSProperties)
 
-function ArtPreview({frames, color, speed, name, detail}: {
-  frames: Pixels[], color: string, speed: number, name: string, detail: string
+function ArtPreview({frames, color, speed, name, detail,stride}: {
+  frames: Pixels[], color: string, speed: number, name: string, detail: string, stride:44|48
 }) {
   const [index, seek] = useState(0)
   const [playing, play] = useState(false)
@@ -27,9 +27,9 @@ function ArtPreview({frames, color, speed, name, detail}: {
   }, [count])
   useEffect(() => {
     if (!playing || count <= 1) return
-    const id = window.setInterval(() => seek(n => (n+1)%count), stepMs(speed)*5)
+    const id = window.setInterval(() => seek(n => (n+1)%count), animationMs(speed,stride))
     return () => clearInterval(id)
-  }, [count, speed, playing])
+  }, [count, speed, playing,stride])
   return <div className="media-preview">
     <div className="media-preview-meta"><span>{detail}</span><span>44 × 11 LEDs</span></div>
     <div className="media-display">
@@ -61,8 +61,8 @@ function Range({label, value, min, max, step=1, display=String(value), change, d
 
 const fitOptions = [['contain','Contain'],['cover','Cover'],['stretch','Stretch']] as const
 
-export function ImageImport({source, name, close, add, color}: {
-  source: MediaSource, name: string, close: ()=>void, add: (clip:Clip,speed:number)=>void, color: string
+export function ImageImport({source, name, close, add, color,stride}: {
+  source: MediaSource, name: string, close: ()=>void, add: (clip:Clip,speed:number)=>void, color: string, stride:44|48
 }) {
   const [title, rename] = useState(name.slice(0,80) || 'Imported image')
   const [settings, set] = useState(source.suggested)
@@ -81,7 +81,7 @@ export function ImageImport({source, name, close, add, color}: {
   return <Dialog wide title="Import image" icon={FileImage} close={close} className="media-dialog">
     <section>
       <div className="media-summary">
-        <ArtPreview frames={frames} color={color} speed={source.speed} name={title}
+        <ArtPreview frames={frames} color={color} speed={source.speed} name={title} stride={stride}
           detail={`Source · ${source.width} × ${source.height} px`}/>
         <label className="media-name"><span className="field-label">Name</span>
           <input className="field" form={formId} required maxLength={80}
@@ -143,8 +143,8 @@ const formats: {id:Kind, title:string, suffix:string, icon:LucideIcon, hint:stri
   {id:'json',title:'Badge Magic',suffix:'.json',icon:FileJson,hint:'JSON pixel grid',first:true}
 ]
 
-export function ArtExport({clip, speed, close, notify, color}: {
-  clip: Clip, speed: number, close: ()=>void, notify: Notify, color: string
+export function ArtExport({clip, speed, close, notify, color,stride}: {
+  clip: Clip, speed: number, close: ()=>void, notify: Notify, color: string, stride:44|48
 }) {
   const [kind, select] = useState<Kind>(clip.frames.length>1 ? 'gif' : 'png')
   const [busy, setBusy] = useState(false)
@@ -158,7 +158,7 @@ export function ArtExport({clip, speed, close, notify, color}: {
     fail('')
     try {
       const {id, name, frames} = clip
-      const file = kind === 'pack' ? pack([{id, name, frames, speed}]) : exportArt(frames,kind,speed)
+      const file = kind === 'pack' ? pack([{id, name, frames, speed}]) : exportArt(frames,kind,speed,stride)
       await save(filename,file,(message,isError) => {
         if (isError) fail(message)
         else {close(); notify(message)}
@@ -169,7 +169,7 @@ export function ArtExport({clip, speed, close, notify, color}: {
   return <Dialog wide title="Export artwork" icon={Download} close={close} className="media-dialog" locked={busy}>
     <section>
       <div className="media-summary">
-        <ArtPreview frames={current.first ? clip.frames.slice(0,1) : clip.frames} color={color}
+        <ArtPreview frames={current.first ? clip.frames.slice(0,1) : clip.frames} color={color} stride={stride}
           speed={speed} name={clip.name} detail={detail}/>
         <div className="media-filename" title={filename}>{filename}</div>
       </div>

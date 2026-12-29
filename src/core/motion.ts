@@ -33,17 +33,25 @@ export function animate(pixels: Pixels, preset: Preset, count = 12): Pixels[] {
   })
 }
 
+// FOSSASIA's lednamebadge.py reports these approximate animation rates for
+// the original 48-column layout. Open firmware advances after five ticks.
+const originalFrameRate=[1.2,1.3,2,2.4,2.8,4.5,7.5,15]
+export function animationMs(speed:number,stride:44|48) {
+  return stride===44 ? 5*stepMs(speed) : Math.round(1000/originalFrameRate[speed-1])
+}
+const stepsPerFrame=[0,0,33,33,44,1,66,66,132]
+const tickMs=(c:Compiled)=>c.slot.mode===5?animationMs(c.slot.speed,c.stride):stepMs(c.slot.speed)
 export function period(c: Compiled) {
   const { mode, speed, columns } = c.slot
   const step = stepMs(speed)
   if (mode <= 1) return step * (Math.ceil(columns.length / 8)*8 + WIDTH)
-  return step * c.frames.length * [0,0,33,33,44,5,66,66,132][mode]
+  return tickMs(c) * c.frames.length * stepsPerFrame[mode]
 }
 
 export function playback(c: Compiled, ms: number | null): Pixels {
-  const {mode,speed,columns,border,blink} = c.slot
+  const {mode,columns,border,blink} = c.slot
   const t = ms ?? 0
-  const step = Math.floor(mod(t,period(c))/stepMs(speed))
+  const step = Math.floor(mod(t,period(c))/tickMs(c))
   let frame = c.frames[0]
   if (ms !== null && mode <= 1) {
     const gap = Math.ceil(columns.length/8)*8
@@ -51,7 +59,7 @@ export function playback(c: Compiled, ms: number | null): Pixels {
   } else if (ms === null && mode <= 1) {
     frame = centered(columns)
   } else if (ms !== null) {
-    const n = [0,0,33,33,44,5,66,66,132][mode]
+    const n = stepsPerFrame[mode]
     const sub = step%n
     frame = c.frames[Math.floor(step/n) % c.frames.length]
     if (mode === 2 || mode === 3) {

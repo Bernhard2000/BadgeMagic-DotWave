@@ -2,7 +2,7 @@ import gifenc from 'gifenc'
 import { decompressFrame, parseGIF } from 'gifuct-js'
 import { blank, clamp, HEIGHT, MASK, WIDTH, type Pixels } from './matrix'
 import { MAX_FRAMES } from './project'
-import { stepMs } from './text'
+import { animationMs } from './motion'
 
 export type ImageSettings = {
   threshold: number, invert: boolean, dither: boolean,
@@ -19,7 +19,6 @@ export type MediaSource = {
 type Format = 'png' | 'strip44' | 'strip48' | 'svg' | 'gif' | 'json'
 type Raster = { width: number, height: number, data: Uint8ClampedArray }
 const maxFile = 16 * 1024 * 1024
-const frameMs = (speed: number) => stepMs(speed) * 5
 
 export function parseBadgeArt(input: unknown): Pixels {
   const error = 'Expected a rectangular grid of 0s and 1s, up to 44 × 11.'
@@ -114,7 +113,7 @@ function checkGif(data: Uint8Array) {
 
 // Limit the logical screen *and* individual patches before entering the LZW decoder.
 // Keep just the displayed RGBA frames, never a full set of decompressed patch indices.
-function decodeGif(buffer: ArrayBuffer) {
+function decodeGif(buffer: ArrayBuffer, stride:44|48) {
   const gif = parseGIF(buffer)
   const { width, height, backgroundColorIndex } = gif.lsd
   const frames = gif.frames.filter(item => 'image' in item)
@@ -168,7 +167,7 @@ function decodeGif(buffer: ArrayBuffer) {
   // reserving at least one slot for every distinct source frame.
   let speed = 1, best = Infinity
   for (let candidate=1; candidate<=8; candidate++) {
-    const tick = frameMs(candidate)
+    const tick = animationMs(candidate,stride)
     const slots = delays.map(ms => Math.max(1, Math.round(ms/tick)))
     if (candidate > 1 && slots.reduce((n,k) => n+k, 0) > MAX_FRAMES) continue
     const error = delays.reduce((n,ms,i) => n + Math.abs(ms-slots[i]*tick), 0)
@@ -177,7 +176,7 @@ function decodeGif(buffer: ArrayBuffer) {
       best = error
     }
   }
-  const holds = delays.map(ms => Math.max(1, Math.round(ms / frameMs(speed))))
+  const holds = delays.map(ms => Math.max(1, Math.round(ms / animationMs(speed,stride))))
   const extras = holds.reduce((n, count) => n + count - 1, 0)
   const scale = extras ? Math.min(1, (MAX_FRAMES-images.length)/extras) : 1
   let elapsed = 0
@@ -309,17 +308,17 @@ export async function openPhoto(file: File): Promise<ImageData> {
   return (await bitmap(file, true)).image
 }
 
-export async function openArt(file: File): Promise<MediaSource> {
+export async function openArt(file: File,stride:44|48=44): Promise<MediaSource> {
   const gif = await preflight(file)
   if (gif) {
-    const {images, speed} = decodeGif(gif)
+    const {images, speed} = decodeGif(gif,stride)
     return source(images, images.length === 1 ? 7 : speed, images[0].width, images[0].height)
   }
   const {image, width, height} = await bitmap(file, false)
   return source([image], 7, width, height)
 }
 
-export function exportArt(frames: Pixels[], format: Format, speed: number): Blob {
+export function exportArt(frames: Pixels[], format: Format, speed: number, frameWidth:44|48=44): Blob {
   if (!frames.length || frames.length > MAX_FRAMES || frames.some(frame => frame.length !== WIDTH ||
       frame.some(column => !Number.isInteger(column) || column < 0 || column > MASK)))
     throw new Error('Choose valid 44 × 11 frames to export.')
@@ -342,7 +341,7 @@ export function exportArt(frames: Pixels[], format: Format, speed: number): Blob
     for (const [i,frame] of frames.entries()) {
       for (let x=0; x<WIDTH; x++) for (let y=0; y<HEIGHT; y++)
         index[y*WIDTH+x] = (frame[x]>>y)&1
-      gif.writeFrame(index, WIDTH, HEIGHT, {delay: frameMs(speed), repeat: 0,
+      gif.writeFrame(index, WIDTH, HEIGHT, {delay: animationMs(speed,frameWidth), repeat: 0,
         palette: i ? undefined : [[0,0,0],[255,255,255]]})
     }
     gif.finish()

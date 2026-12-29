@@ -171,3 +171,13 @@ test('oversized PNG, JPEG, WebP and truncated GIF are rejected before bitmap dec
   const gif = new Uint8Array(await exportArt([a], 'gif', 7).arrayBuffer())
   await assert.rejects(openArt(gifFile(gif.slice(0,-1))), /incomplete/)
 })
+
+test('padded animation GIF timing follows the original firmware rate at each speed',async()=>{
+  for (const [speed,delay] of [830,770,500,420,360,220,130,70].entries()) {
+    const blob=exportArt([a,b],'gif',speed+1,48)
+    assert.equal(decompressFrames(parseGIF(await blob.arrayBuffer()),true)[0].delay,delay)
+    const media=await openArt(gifFile(blob),48)
+    assert.equal(media.speed,speed+1)
+    assert.deepEqual(media.render(media.suggested),[a,b])
+  }
+})

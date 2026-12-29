@@ -6,7 +6,7 @@ import { errorText } from '../core/host'
 import { centered, HEIGHT, trim, type Pixels } from '../core/matrix'
 import { openArt, parseBadgeArt, type MediaSource } from '../core/media'
 import { artMessage, MAX_CLIPS, uid, type Clip } from '../core/project'
-import { stepMs } from '../core/text'
+import { animationMs } from '../core/motion'
 import { Button, Dialog, FileButton, save, Select, type Notify } from './common'
 import { ArtExport, ImageImport } from './MediaDialogs'
 import { Matrix } from './Matrix'
@@ -38,13 +38,13 @@ function PixelMark({columns}:{columns:Pixels}) {
   </svg>
 }
 
-function Artwork({item,color}:{item:Item,color:string}) {
+function Artwork({item,color,stride}:{item:Item,color:string,stride:44|48}) {
   const [index,set]=useState(0)
   useEffect(()=>{
     if(item.frames.length<2 || matchMedia('(prefers-reduced-motion: reduce)').matches)return
-    const t=setInterval(()=>set(i=>(i+1)%item.frames.length),stepMs(item.speed??7)*5)
+    const t=setInterval(()=>set(i=>(i+1)%item.frames.length),animationMs(item.speed??7,stride))
     return ()=>clearInterval(t)
-  },[item])
+  },[item,stride])
   return <Matrix name={item.name} color={color} pixels={item.frames[index]??item.frames[0]}/>
 }
 
@@ -96,7 +96,7 @@ export function Library({ed,close,color,notify,insert,stamp}:{
       if(file.name.toLowerCase().endsWith('.json') || file.type==='application/json'){
         const data = await readJson(file)
         include(Array.isArray(data)?[{id:uid(),name,frames:[parseBadgeArt(data)]}]:parseLibrary(data))
-      } else setSource({image:await openArt(file),name})
+      } else setSource({image:await openArt(file,project.stride),name})
     }catch(e){setError(errorText(e))}
     finally{setBusy(false)}
   }
@@ -137,7 +137,7 @@ export function Library({ed,close,color,notify,insert,stamp}:{
       </div>
     </section>
     {item && <footer>
-      <div className="selection-graphic"><Artwork key={item.id} item={item} color={color}/></div>
+      <div className="selection-graphic"><Artwork key={item.id} item={item} color={color} stride={project.stride}/></div>
       <div className="art-name"><b>{item.name}</b><small>{item.frames.length>1?item.frames.length+' frames':item.category}</small></div>
       <Button icon={Heart} className={pinned?'pinned':''} label={pinned?'Remove favorite':'Add favorite'} onClick={togglePin}/>
       <Button icon={Download} label="Export selected design" onClick={()=>setExport(item)}/>
@@ -153,8 +153,8 @@ export function Library({ed,close,color,notify,insert,stamp}:{
           onClick={()=>{try{insert(item.inline!)}catch(e){setError(errorText(e))}}}>Insert in text</Button>}
       </>}
     </footer>}
-    {source && <ImageImport source={source.image} name={source.name} close={()=>setSource(undefined)} color={color}
+    {source && <ImageImport source={source.image} name={source.name} close={()=>setSource(undefined)} color={color} stride={project.stride}
       add={(entry,speed)=>{setSource(undefined);include([{...entry,speed}])}}/>}
-    {exporting && <ArtExport clip={exporting} speed={exporting.speed??7} color={color} notify={notify} close={()=>setExport(undefined)}/>}
+    {exporting && <ArtExport clip={exporting} speed={exporting.speed??7} color={color} stride={project.stride} notify={notify} close={()=>setExport(undefined)}/>}
   </Dialog>
 }

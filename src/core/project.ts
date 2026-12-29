@@ -11,7 +11,7 @@ export type Project = {
   format: 'dotwave', version: 1, name: string, brightness: Brightness, stride: 44 | 48,
   messages: Message[], library: Clip[]
 }
-export type Compiled = { slot: Slot, frames: Pixels[], width: number, missing: string[] }
+export type Compiled = { slot: Slot, frames: Pixels[], width: number, missing: string[], stride:44|48 }
 export const MAX_FRAMES = 134
 export const MAX_TEXT = 12000
 export const MAX_CLIPS = 256
@@ -46,11 +46,11 @@ export function compile(message: Message, stride: 44 | 48): Compiled {
   const apply = (pixels: Pixels) => message.invert ? invert(pixels) : pixels
   if (mode === 0 || mode === 1) {
     const columns = apply(strip.length ? strip : blank(8))
-    return {slot: {...motion,columns}, frames:[centered(columns)], width, missing}
+    return {slot: {...motion,columns}, frames:[centered(columns)], width, missing, stride}
   }
   const screens = content.kind === 'art' ? content.frames :
     width <= WIDTH ? [centered(strip)] :
     paginate(content.text,content,WIDTH).pages.map(page => centered(textPixels(page.text.trimEnd(), content).columns))
   const frames = screens.map(apply)
-  return {slot: {...motion,columns:filmstrip(frames,stride)}, frames,width,missing}
+  return {slot: {...motion,columns:filmstrip(frames,stride)}, frames,width,missing,stride}
 }

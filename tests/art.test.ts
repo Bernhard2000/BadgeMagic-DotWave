@@ -22,15 +22,15 @@ function preview(items: {name: string, pixels: number[]}[], count: number) {
 }
 
 test('inline icons have unique IDs and fit the badge without side bearings', () => {
-  assert.ok(icons.length >= 160)
-  assert.ok(new Set(icons.map(icon => icon.category)).size >= 16)
+  assert.ok(icons.length >= 200)
+  assert.ok(new Set(icons.map(icon => icon.category)).size >= 21)
   assert.equal(new Set(icons.map(icon => icon.pixels.join(','))).size, icons.length)
   assert.equal(new Set(icons.map(icon => icon.id)).size, icons.length)
   for (const { id, pixels } of icons) {
     assert.match(id, /^[a-z0-9-]{1,48}$/)
     checkPixels(pixels)
     assert.ok(pixels.length >= 7 && pixels.length <= 13)
-    assert.ok(pixels[0] && pixels.at(-1))
+    assert.ok(pixels[0] && pixels.at(-1), id)
   }
   preview(icons, 4)
 })
@@ -40,6 +40,7 @@ test('all built-in icons survive text insertion, including emoji and colon short
   assert.equal(new Set(values).size, values.length)
   for (const [id, value] of Object.entries(additionalEmoji)) {
     assert.equal([...value].length, 1, id)
+    assert.equal(token(id), value)
     assert.ok(icons.some(icon => icon.id === id), id)
   }
   for (const { id, pixels } of icons) {

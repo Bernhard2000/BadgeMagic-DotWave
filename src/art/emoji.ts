@@ -23,4 +23,12 @@ export const additionalEmoji: Record<string, string> = {
   bat: '🦇', pumpkin: '🎃', candle: '🕯',
   up: '↑', down: '↓', diagonal: '↗', enter: '↵', refresh: '🔄', fast: '⏩',
   repeat: '🔁', shuffle: '🔀', switch: '⇄', target: '🎯',
+  love: '😍', broken: '💔', thumb: '👍', wow: '😮', sad: '😢', rage: '😡',
+  sunglass: '👓', hug: '🤗', idea: '💡', question: '❓',
+  clock: '🕒', house: '🏠', book: '📖', key: '🔑', lock: '🔒', calendar: '📅',
+  bed: '🛏', cart: '🛒', shirt: '👕', watch: '⌚',
+  wrench: '🔧', hammer: '🔨', scissors: '✂', pencil: '✏', brush: '🖌', palette: '🎨',
+  ruler: '📏', 'bolt-nut': '🔩', magnet: '🧲', search: '🔍',
+  leaf: '🍃', sprout: '🌱', cactus: '🌵', mushroom: '🍄', clover: '☘',
+  palm: '🌴', rose: '🌹', wheat: '🌾',
 }

@@ -1,6 +1,7 @@
 """Offline desktop editor. Only the packaged main page gets a WebChannel."""
 
 import json
+import os
 import sys
 import threading
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from PyQt6.QtCore import (
     pyqtSlot,
 )
 from PyQt6.QtGui import QColor, QIcon
+from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtWebChannel import QWebChannel
 from PyQt6.QtWebEngineCore import (
     QWebEnginePage,
@@ -221,6 +223,7 @@ class Studio(QMainWindow):
         self.install_requested.connect(self.confirm_install)
         self.show_changed.connect(self.update_tray)
         self.tray = None
+        self.quitting = False
         self.worker = DeviceWorker(
             self.received.emit, self.live_ended.emit, self.ask_install, self.show_changed.emit
         )
@@ -301,10 +304,11 @@ class Studio(QMainWindow):
         self.activateWindow()
 
     def stop_and_quit(self):
+        # A badge out of reach may need a moment to let go. Shutdown waits for the worker.
+        self.quitting = True
         self.worker.show_request({"op": "showStop"})
         self.reopen()
-        # The worker leaves live mode before the regular shutdown continues.
-        QTimer.singleShot(400, self.close)
+        self.close()
 
     @pyqtSlot()
     def update_tray(self):
@@ -312,7 +316,7 @@ class Studio(QMainWindow):
         if self.tray:
             words = {"playing": "Live", "reconnecting": "Reconnecting", "ended": "Finished"}
             self.tray.setToolTip(f"Dotwave · {words.get(status['state'], 'Live')}")
-        if status["state"] == "ended" and self.tray and self.tray.isVisible():
+        if status["state"] == "ended" and self.tray and self.tray.isVisible() and not self.quitting:
             # The person already closed this window. Bring it back only to report a problem.
             self.reopen()
             if not status["error"]:
@@ -322,7 +326,7 @@ class Studio(QMainWindow):
         if self.worker.installing:
             event.ignore()
             return
-        if self.worker.showing and not self.allow_close:
+        if self.worker.showing and not self.allow_close and not self.quitting:
             event.ignore()
             self.continue_hidden()
             return
@@ -368,6 +372,7 @@ class Studio(QMainWindow):
                 buttons.Cancel,
             )
             if choice != buttons.Close:
+                self.quitting = False
                 self.view.setEnabled(True)
                 return
         self.allow_close = True
@@ -382,14 +387,44 @@ class Studio(QMainWindow):
         self.worker.join(timeout=None if self.worker.installing else 8)
 
 
+def already_open(name):
+    """Bring back a window that is hidden behind a running show instead of opening a second one."""
+    socket = QLocalSocket()
+    socket.connectToServer(name)
+    found = socket.waitForConnected(300)
+    if found:
+        socket.disconnectFromServer()
+    return found
+
+
+def listen(name, window):
+    server = QLocalServer(window)
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    # Nobody answered, so a socket with this name was left behind by a crash.
+    QLocalServer.removeServer(name)
+
+    def opened():
+        while connection := server.nextPendingConnection():
+            connection.disconnected.connect(connection.deleteLater)
+            window.reopen()
+
+    server.newConnection.connect(opened)
+    server.listen(name)
+    return server
+
+
 def run(directory):
     app = QApplication([sys.argv[0]])
     app.setApplicationName("Dotwave")
     app.setOrganizationName("Dotwave")
     app.setApplicationVersion(VERSION)
     app.setDesktopFileName("dotwave")
+    instance = f"dotwave-{os.getuid()}"
+    if already_open(instance):
+        return 0
     profile = QWebEngineProfile("studio", app)
     window = Studio(directory, profile)
     app.aboutToQuit.connect(window.shutdown)
+    listen(instance, window)
     window.show()
     return app.exec()

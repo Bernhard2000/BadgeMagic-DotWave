@@ -16,6 +16,18 @@ android {
         versionName = '1.0.0'
         testInstrumentationRunner = 'androidx.test.runner.AndroidJUnitRunner'
     }
+    // Installable on the developer's devices without exposing a debugger.
+    // Keep the release variant separate for a distributor's own signing key.
+    buildTypes {
+        local {
+            initWith release
+            debuggable false
+            signingConfig signingConfigs.debug
+        }
+    }
+    if (project.hasProperty('testLocalApk')) {
+        testBuildType = 'local'
+    }
     buildFeatures {
         buildConfig = true
     }
@@ -35,7 +47,7 @@ tasks.register('checkEditor') {
     }
 }
 // Native tests and lint also work while the shared editor is being developed.
-tasks.matching { it.name.matches('merge(Debug|Release)Assets') }.configureEach { dependsOn 'checkEditor' }
+tasks.matching { it.name.matches('merge(Debug|Local|Release)Assets') }.configureEach { dependsOn 'checkEditor' }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { icons, fonts, glyph } from '../src/art'
+import { icons, fonts, glyph, scenes } from '../src/art'
 
 function checkPixels(pixels: number[]) {
   assert.ok(pixels.some(Boolean))
@@ -54,4 +54,18 @@ test('all four faces render ASCII and European names with clear margins', () => 
       pixels: [...name].flatMap(char => [...glyph(char, id)!, 0]),
     })), 1)
   }
+})
+
+test('each animation uses even groups of complete 44-column frames', () => {
+  assert.ok(scenes.length >= 6)
+  assert.equal(new Set(scenes.map(scene => scene.id)).size, scenes.length)
+  for (const { frames } of scenes) {
+    assert.equal(frames.length % 2, 0)
+    assert.ok(new Set(frames.map(frame => frame.join(','))).size >= 4)
+    for (const frame of frames) {
+      assert.equal(frame.length, 44)
+      checkPixels(frame)
+    }
+  }
+  preview(scenes.map(({ name, frames }) => ({ name, pixels: frames[0] })), 1)
 })

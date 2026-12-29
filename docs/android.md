@@ -43,7 +43,9 @@ The camera test substitutes an activity monitor for the camera app. It writes a 
 
 On Android 10 or later, two more tests exercise the editor's file actions. One exports a project, edits the draft and reopens the export. The other verifies a digital QR scan with the bundled WebAssembly reader, saves a PNG and decodes that PNG through the photo picker. A test monitor supplies the picker decisions using temporary pending MediaStore documents. These tests cover the app's Android document intents, content streams and WebView file inputs. They do not operate the system picker's own screen or scan a physical display. Each test deletes its temporary document.
 
-The unit tests cover payload bounds, packet order, cancellation, PIN formatting, live frames, Bluetooth acknowledgements and disconnects, USB firmware identification, target selection, release hashes and short transfers. The Android tests also check installer result handling and cancellation of native confirmation when the app leaves the screen. With a matching native library, they probe an in-memory CH582 simulator and check a USB failure. These tests never write to a physical badge.
+The unit tests cover payload bounds, packet order, cancellation, PIN formatting, live frames, Bluetooth acknowledgements and disconnects, USB firmware identification, target selection, release hashes and short transfers. The Android tests also check installer result handling and cancellation of native confirmation when the app leaves the screen.
+
+With a matching native library, the Android tests probe an in-memory CH582 simulator, simulate a disconnect and run a complete installation against a byte array. The simulator compares each verification packet with the programmed bytes and accepts reset only after checking the entire padded image. The test checks progress across thousands of JNI exchanges. These tests never write to a physical badge.
 
 ## Connect a badge
 

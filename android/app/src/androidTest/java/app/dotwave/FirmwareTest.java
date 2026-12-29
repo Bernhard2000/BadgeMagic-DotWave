@@ -15,6 +15,8 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -117,10 +119,17 @@ public class FirmwareTest {
         assertThrows(IOException.class, () -> UsbFirmware.result(data.toString(), image));
     }
 
-    /** Simulated CH582 replies, served from memory only. Any other operation fails. */
-    private static final class ProbeOnly implements BadgeIsp.Bulk {
+    /** In-memory protocol peer. Probe mode has neither a target buffer nor any write commands. */
+    private static final class SimulatedCh582 implements BadgeIsp.Bulk {
         final List<Integer> commands = new ArrayList<>();
+        final byte[] memory;
+        int written, verified;
+        boolean configured, erased, reset;
         private byte[] response;
+
+        SimulatedCh582(FirmwareImage image) {
+            memory = image == null ? null : new byte[((image.bytes() + 1023) / 1024) * 1024];
+        }
 
         @Override public int transfer(boolean input, byte[] buffer, int timeoutMs) {
             if (input) {
@@ -130,32 +139,70 @@ public class FirmwareTest {
                 response = null;
                 return count;
             }
-            if (response != null || commands.size() >= 10) return -1;
+            if (response != null || reset || commands.size() >= (memory == null ? 10 : 10_000)
+                    || buffer.length < 3 || buffer.length > 64 || buffer.length != (buffer[1] & 0xff) + 3) return -1;
             int op = buffer[0] & 0xff;
             commands.add(op);
-            byte[] payload;
-            switch (op) {
-                case 0xa1 -> payload = new byte[]{(byte) 0x82, 0x16};
-                case 0xa7 -> {
-                    payload = new byte[26];
-                    payload[0] = 0x1f;
-                    payload[15] = 2;
-                    payload[16] = 4;
-                }
-                case 0xab -> payload = new byte[]{4, 0, 0x57, 0x41, 0x4e, 0};
-                default -> { return -1; }
-            }
+            byte[] payload = reply(op, buffer);
+            if (payload == null) return -1;
             response = new byte[4 + payload.length];
             response[0] = (byte) op;
             response[2] = (byte) payload.length;
             System.arraycopy(payload, 0, response, 4, payload.length);
             return buffer.length;
         }
+
+        private byte[] reply(int op, byte[] request) {
+            if (op == 0xa1) return new byte[]{(byte) 0x82, 0x16};
+            if (op == 0xa7 && request[3] == 0x1f) {
+                byte[] identity = new byte[26];
+                identity[0] = 0x1f;
+                identity[15] = 2;
+                identity[16] = 4;
+                return identity;
+            }
+            if (memory == null) return op == 0xab ? new byte[]{4, 0, 0x57, 0x41, 0x4e, 0} : null;
+            switch (op) {
+                case 0xa7 -> {
+                    if (request[3] != 7) return null;
+                    byte[] config = new byte[14];
+                    config[0] = 7;
+                    return config;
+                }
+                case 0xa8 -> configured = true;
+                case 0xa3 -> { return new byte[]{(byte) 0x82}; }
+                case 0xa4 -> {
+                    if (!configured || erased) return null;
+                    erased = true;
+                }
+                case 0xa5, 0xa6 -> {
+                    if (!erased || request.length < 8) return null;
+                    int address = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN).getInt(3);
+                    int count = request.length - 8;
+                    if (address < 0 || address > memory.length - count) return null;
+                    if (op == 0xa5) {
+                        if (verified != 0 || address != written) return null;
+                        System.arraycopy(request, 8, memory, address, count);
+                        written += count;
+                    } else {
+                        if (written != memory.length || address != verified) return null;
+                        for (int i = 0; i < count; i++) if (memory[address + i] != request[8 + i]) return null;
+                        verified += count;
+                    }
+                }
+                case 0xa2 -> {
+                    if (verified != memory.length) return null;
+                    reset = true;
+                }
+                default -> { return null; }
+            }
+            return new byte[]{0, 0};
+        }
     }
 
     @Test public void nativeProbeRecognizesSimulatedCh582WithoutWriting() throws Exception {
         Assume.assumeTrue("Optional installer absent", BadgeIsp.AVAILABLE);
-        ProbeOnly usb = new ProbeOnly();
+        SimulatedCh582 usb = new SimulatedCh582(null);
         List<Double> progress = new ArrayList<>();
         BadgeIsp adapter = new BadgeIsp(usb, (stage, fraction) -> progress.add(fraction));
         JSONObject result = UsbFirmware.result(adapter.run(null), null);
@@ -166,6 +213,36 @@ public class FirmwareTest {
         assertEquals(Double.valueOf(1), progress.get(progress.size() - 1));
         assertTrue(usb.commands.contains(0xa1) && usb.commands.contains(0xa7) && usb.commands.contains(0xab));
         for (int op : usb.commands) assertTrue(op == 0xa1 || op == 0xa7 || op == 0xab);
+    }
+
+    @Test public void nativeInstallProgramsAndVerifiesEntireSimulatedCh582BeforeReset() throws Exception {
+        Assume.assumeTrue("Optional installer absent", BadgeIsp.AVAILABLE);
+        FirmwareImage image = BuildConfig.FIRMWARE_IMAGES[0];
+        SimulatedCh582 usb = new SimulatedCh582(image);
+        List<Double> progress = new ArrayList<>();
+        List<String> stages = new ArrayList<>();
+        BadgeIsp adapter = new BadgeIsp(usb, (stage, fraction) -> {
+            progress.add(fraction);
+            stages.add(stage);
+        });
+        JSONObject report = UsbFirmware.result(adapter.run(image), image);
+        assertEquals(image.id(), report.getString("variant"));
+        assertEquals(image.bytes(), report.getInt("bytes"));
+        assertTrue(report.getBoolean("verified"));
+        assertTrue(report.getBoolean("rebooted"));
+        assertEquals(usb.memory.length, usb.written);
+        assertEquals(usb.written, usb.verified);
+        assertTrue(usb.reset);
+        assertTrue(usb.commands.size() >= 2 * ((usb.memory.length + 55) / 56));
+        assertEquals(Integer.valueOf(0xa2), usb.commands.get(usb.commands.size() - 1));
+        assertFalse(usb.commands.contains(0xab));
+        assertTrue(stages.contains("Writing firmware"));
+        assertTrue(stages.contains("Verifying firmware"));
+        assertEquals("Image verified", stages.get(stages.size() - 1));
+        assertTrue(progress.size() > 85 && progress.size() <= 105);
+        assertEquals(Double.valueOf(0), progress.get(0));
+        assertEquals(Double.valueOf(1), progress.get(progress.size() - 1));
+        for (int i = 1; i < progress.size(); i++) assertTrue(progress.get(i - 1) <= progress.get(i));
     }
 
     @Test public void nativeProbeReportsDisconnectedTransport() throws Exception {

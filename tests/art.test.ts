@@ -21,9 +21,12 @@ function preview(items: {name: string, pixels: number[]}[], count: number) {
 }
 
 test('inline icons have unique IDs and fit the badge without side bearings', () => {
-  assert.ok(icons.length >= 40)
+  assert.ok(icons.length >= 160)
+  assert.ok(new Set(icons.map(icon => icon.category)).size >= 16)
+  assert.equal(new Set(icons.map(icon => icon.pixels.join(','))).size, icons.length)
   assert.equal(new Set(icons.map(icon => icon.id)).size, icons.length)
-  for (const { pixels } of icons) {
+  for (const { id, pixels } of icons) {
+    assert.match(id, /^[a-z0-9-]{1,48}$/)
     checkPixels(pixels)
     assert.ok(pixels.length >= 7 && pixels.length <= 13)
     assert.ok(pixels[0] && pixels.at(-1))

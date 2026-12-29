@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bluetooth, FileText, Play, Plus, ScrollText, Send, Square, Usb } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bluetooth, Download, FileText, Pause, Play, Plus, ScrollText, Send, Square, Undo2, Usb } from 'lucide-react'
 import { fonts, type FontId } from '../art'
 import { errorText } from '../core/host'
 import { centered, clamp } from '../core/matrix'
-import { textMessage } from '../core/project'
+import { MAX_TEXT, textMessage } from '../core/project'
 import { MAX_COLUMNS } from '../core/protocol'
 import { playReading, type Progress, type ReaderMode } from '../core/reader'
 import { defaults, duration, MAX_STORY, paginate, scrollMs, stepMs, textPixels } from '../core/text'
-import { Button, Dialog, FileButton, Select } from './common'
+import { Button, Dialog, FileButton, save, Select, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
 import { Speed } from './TextTools'
@@ -19,21 +19,24 @@ const modeOptions = [
   ['preview','Preview',Play],['single','One section',Send],['relay','USB queue',Usb],['live','Live BLE',Bluetooth]
 ] as const
 const demo = 'At sunrise, a bee sets off from the roof garden. She crosses the railway, follows the scent of wild mint and lands in a window box. A tiny yellow dot in a city of a million windows. '
-function readDraft(seed?:string){
+function readDraft(){
   try {
     const d=JSON.parse(readSetting(settingsKey,'{}'))
-    return {text:seed??(typeof d.text==='string'?d.text.slice(0,MAX_STORY):''),
+    return {text:typeof d.text==='string'?d.text.slice(0,MAX_STORY):'',
       speed:Number.isInteger(d.speed)&&d.speed>=1&&d.speed<=8?Number(d.speed):6,
       font:fonts.find(f=>f.id===d.font)?.id??defaults.font,
-      page:!seed&&Number.isInteger(d.page)?Math.max(0,Number(d.page)):0,
+      page:Number.isInteger(d.page)?Math.max(0,Number(d.page)):0,
       limit:[1024,3072,MAX_COLUMNS].includes(d.limit)?Number(d.limit):MAX_COLUMNS,
       timing:Number.isInteger(d.timing)&&d.timing>=25&&d.timing<=400?Number(d.timing):110}
-  } catch{return {text:seed??'',speed:6,font:defaults.font,page:0,limit:MAX_COLUMNS,timing:110}}
+  } catch{return {text:'',speed:6,font:defaults.font,page:0,limit:MAX_COLUMNS,timing:110}}
 }
-export function Reader({ed,b,color,close,seed}:{
-  ed:Editor,b:Badges,color:string,close:()=>void,seed?:string
+export function Reader({ed,b,color,close,seed,notify}:{
+  ed:Editor,b:Badges,color:string,close:()=>void,seed?:string,notify:Notify
 }) {
-  const [draft,setDraft]=useState(()=>readDraft(seed))
+  const [initial]=useState(readDraft)
+  const [draft,setDraft]=useState(()=>seed!==undefined?{...initial,text:seed,page:0,speed:ed.message.speed,
+      font:ed.message.content.kind==='text'?ed.message.content.font:initial.font}:initial)
+  const [previous,setPrevious]=useState<typeof initial|undefined>(seed!==undefined&&initial.text&&seed!==initial.text?initial:undefined)
   const {text,font,speed,limit,timing}=draft
   const [mode,setMode]=useState<ReaderMode>('preview')
   const [error,setError]=useState('')
@@ -42,6 +45,9 @@ export function Reader({ed,b,color,close,seed}:{
   const [running,setRunning]=useState(false)
   const [pin,setPin]=useState('')
   const [stop,setStop]=useState(false)
+  const [paused,setPaused]=useState(false)
+  const held=useRef(false)
+  const pause=(on:boolean)=>{held.current=on;setPaused(on)}
   const job=useRef<AbortController|null>(null)
   const style=useMemo(()=>({...defaults,font}),[font])
   const plan=useMemo(()=>paginate(text,style,limit),[text,style,limit])
@@ -85,6 +91,7 @@ export function Reader({ed,b,color,close,seed}:{
       if(file.size>4*MAX_STORY)throw new Error('Choose a smaller UTF-8 text file.')
       const content=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
       if(content.length>MAX_STORY)throw new Error('Limit this draft to 1,000,000 UTF-16 units.')
+      if(text && content!==text)setPrevious(draft)
       change({text:content,page:0})
     }catch(e){setError(errorText(e))}
   }
@@ -97,11 +104,11 @@ export function Reader({ed,b,color,close,seed}:{
     if(!enabled||job.current)return
     const controller=new AbortController()
     job.current=controller
-    setRunning(true);setStop(false);setError('');setStatus(undefined)
+    setRunning(true);setStop(false);setError('');setStatus(undefined);pause(false)
     let last=pageIndex
     try {
       await playReading({pages,start:pageIndex,style,speed,timing:timing/100,
-        brightness:ed.project.brightness,mode,target:destination},controller.signal,progress=>{
+        brightness:ed.project.brightness,mode,target:destination,paused:()=>held.current},controller.signal,progress=>{
         setStatus(progress)
         if(last!==progress.index){last=progress.index;change({page:last},false)}
       })
@@ -109,7 +116,7 @@ export function Reader({ed,b,color,close,seed}:{
     } catch(e) {
       setError(controller.signal.aborted?'Stopped at section '+(last+1)+'. Restart to replay this section.':errorText(e))
       setStatus(undefined)
-    }finally{setRunning(false);job.current=null;setStop(false)}
+    }finally{setRunning(false);job.current=null;setStop(false);pause(false)}
   }
   const done=status?.stage==='complete'
   return <Dialog wide title="Long text" icon={ScrollText} close={close} locked={running} className="reader">
@@ -124,16 +131,27 @@ export function Reader({ed,b,color,close,seed}:{
         <Button key={id} icon={I} disabled={running||b.busy} aria-pressed={mode===id} onClick={()=>select(id)}>{text}</Button>)}</div>
       {running ? <div className="reader-running">
         <span>Section {pageIndex+1} of {pages.length}</span>
-        <b>{status?.stage==='connecting'?'Connecting to the badge…':status?.stage==='writing'?'Sending section…':
+        <b>{paused?'Paused':status?.stage==='connecting'?'Connecting to the badge…':status?.stage==='writing'?'Sending section…':
           mode==='relay'?'Estimated time on badge':'Playing'} {status&&Math.floor(status.fraction*100)+'%'}</b>
         <progress value={status?.fraction??0} max={1}/>
-        <p>Keep this window open. The reader stops if the app moves to the background.</p>
+        <p>{paused&&mode==='relay'?'The queue timer is paused. The badge can still repeat the current section.':
+          'Keep this window open. The reader stops if the app moves to the background.'}</p>
       </div>:<div className="reader-settings">
         <div>
           <div className="field-label"><label htmlFor="story">Source text</label>
-            <Button className="link small" onClick={()=>change({text:demo.repeat(36),page:0})} disabled={!!text}>Try a sample</Button>
+            <span className="spacer"/>
+            {text?<Button icon={Download} label="Save source as text" onClick={()=>void save('dotwave.txt',new Blob([text],{type:'text/plain;charset=utf-8'}),notify)}/>:
+              <Button className="link small" onClick={()=>change({text:demo.repeat(36),page:0})}>Try a sample</Button>}
             <FileButton label="Open text file" icon={FileText} className="outline small" accept="text/plain,.txt,.md" open={load}>Open .txt</FileButton></div>
-          <textarea id="story" className="field" placeholder="Paste a long text or open a UTF-8 file…" maxLength={MAX_STORY} value={text} onChange={e=>change({text:e.target.value,page:0})}/>
+          <textarea id="story" className="field" placeholder="Paste a long text or open a UTF-8 file…" maxLength={MAX_STORY} spellCheck={false} value={text}
+            onPaste={e=>{
+              const el=e.currentTarget
+              if(text.length-(el.selectionEnd-el.selectionStart)+e.clipboardData.getData('text/plain').length>MAX_STORY){
+                e.preventDefault();setError('Paste up to one million characters at a time. Your draft is unchanged.')
+              }
+            }}
+            onChange={e=>change({text:e.target.value,page:0})}/>
+          {previous&&<Button className="small link" icon={Undo2} onClick={()=>{setPrevious(draft);change(previous)}}>Restore previous draft</Button>}
           <div className="section-pick">
             <Button label="Previous section" icon={ArrowLeft} disabled={!pageIndex} onClick={()=>change({page:pageIndex-1})}/>
             <label>Section <input type="number" min={1} max={pages.length||1} aria-label="Section number" disabled={!pages.length} value={pageIndex+1}
@@ -169,8 +187,10 @@ export function Reader({ed,b,color,close,seed}:{
       {done&&<p className="reader-success">{mode==='single'?'Section sent. Select the next section to continue.':'Finished through section '+(pageIndex+1)+'.'}</p>}
       {error&&<p className="warning" role="alert">{error}</p>}
     </section>
-    <footer>{running?<Button className="outline" icon={Square} disabled={stop} onClick={()=>{setStop(true);job.current?.abort()}}>{stop?'Stopping…':'Stop'}</Button>:
-      <><Button icon={Plus} disabled={!page||ed.project.messages.length>=8} onClick={()=>{
+    <footer>{running?<>{mode!=='single'&&<Button icon={paused?Play:Pause} className={paused?'primary':'outline'} disabled={stop||status?.stage!=='playing'}
+      onClick={()=>pause(!paused)}>{paused?'Resume':'Pause'}</Button>}
+      <Button className="outline" icon={Square} disabled={stop} onClick={()=>{setStop(true);job.current?.abort()}}>{stop?'Stopping…':'Stop'}</Button></>:
+      <><Button icon={Plus} disabled={!page||ed.project.messages.length>=8||page.text.length>MAX_TEXT} onClick={()=>{
         const m=textMessage(page.text)
         if(m.content.kind==='text')m.content.font=font
         if(ed.add({...m,name:'Section '+(pageIndex+1),speed}))close()

@@ -57,3 +57,21 @@ test('streaming has no blank 44-pixel gaps between storage pages',()=>{
   const strip=textPixels(text,defaults).columns
   assert.deepEqual(columns.slice(0,strip.length),strip)
 })
+test('a live pause holds the last frame and keeps the session active without storage writes',async()=>{
+  const h=harness()
+  let hold=false
+  const stream={...session,pages:[pages[0]],mode:'live' as const,target:{kind:'ble' as const,deviceId:'test'},paused:()=>hold&&h.io.now()<12300}
+  await playReading(stream,new AbortController().signal,()=>{hold=true},h.io)
+  assert.deepEqual(h.frames[1],h.frames[0])
+  assert.deepEqual(h.frames[2],h.frames[0])
+  assert.notDeepEqual(h.frames[3],h.frames[0])
+  assert.equal(h.writes.length,0)
+  assert.deepEqual(h.actions,['awake true','start','stop','awake false'])
+})
+
+test('holding the USB timer delays the next upload while the badge continues locally',async()=>{
+  const h=harness()
+  await playReading({...session,paused:()=>h.io.now()<10000},new AbortController().signal,()=>{},h.io)
+  assert.equal(h.writes[0],0)
+  assert.equal(h.writes[1],10000+scrollMs(pages[0].columns,8)*1.2)
+})

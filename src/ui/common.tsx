@@ -140,7 +140,7 @@ export function FileButton({label,accept,open,icon,className='',children}:{
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return <>
-    <input type="file" ref={ref} accept={accept} hidden aria-label={label+' file'} onChange={e=>{
+    <input type="file" ref={ref} accept={accept} hidden aria-label={label.endsWith(' file')?label:label+' file'} onChange={e=>{
       const file = e.target.files?.[0]; e.target.value=''
       if(file)open(file)
     }}/>

@@ -7,6 +7,7 @@ export type ReaderMode = 'preview'|'single'|'relay'|'live'
 export type Reading = {
   pages:Section[], start:number, speed:number, style:Typesetting, brightness:Brightness,
   timing:number, mode:ReaderMode, target?:Target
+  paused?:()=>boolean
 }
 export type Progress = {
   index:number, fraction:number, stage:'connecting'|'writing'|'playing'|'complete', pixels:Pixels
@@ -66,6 +67,21 @@ export async function playReading(r:Reading, signal:AbortSignal, update:(p:Progr
   if(!Number.isInteger(r.speed)||r.speed<1||r.speed>8||!Number.isFinite(r.timing)||r.timing<.25||r.timing>4)
     throw new Error('Choose a valid playback speed.')
   let live=false, index=start
+  async function waitForResume(frame:Pixels) {
+    const begin=io.now()
+    let refreshed=begin
+    while(r.paused?.()){
+      check(signal)
+      // Both native transports have an idle watchdog. Keep a paused
+      // display stationary without piling up writes or touching storage.
+      if(live && io.now()-refreshed>=5000) {
+        await io.liveFrame(livePacket(frame))
+        refreshed=io.now()
+      }
+      await io.delay(100,signal)
+    }
+    return io.now()-begin
+  }
   check(signal)
   try {
     if(mode!=='preview')await io.awake(true).catch(()=>false)
@@ -89,6 +105,7 @@ export async function playReading(r:Reading, signal:AbortSignal, update:(p:Progr
         // instead of dropping columns or queueing frames indefinitely.
         const remaining=stepMs(r.speed)-(io.now()-begin)
         if(remaining>0)await io.delay(remaining,signal)
+        if(r.paused?.())await waitForResume(step.pixels)
       }
     } else {
       for (let i=start;i<pages.length;i++){
@@ -101,14 +118,18 @@ export async function playReading(r:Reading, signal:AbortSignal, update:(p:Progr
         await io.write(target!,raw,signal,writing)
         check(signal)
         if(mode==='single')break
-        const begin=io.now(), total=scrollMs(page.columns,r.speed)*r.timing
+        let begin=io.now()
+        const total=scrollMs(page.columns,r.speed)*r.timing
         while(io.now()-begin<total){
           check(signal)
           const fraction=(io.now()-begin)/total
           const x=Math.floor(fraction*(Math.ceil(strip.length/8)*8+WIDTH))-WIDTH
-          update({index,fraction,stage:'playing',pixels:blank().map((_,j)=>strip[x+j]||0)})
+          const pixels=blank().map((_,j)=>strip[x+j]||0)
+          update({index,fraction,stage:'playing',pixels})
+          if(r.paused?.())begin+=await waitForResume(pixels)
           await io.delay(Math.max(1,Math.min(90,total-(io.now()-begin))),signal)
         }
+        if(r.paused?.())await waitForResume(blank())
       }
     }
     check(signal)

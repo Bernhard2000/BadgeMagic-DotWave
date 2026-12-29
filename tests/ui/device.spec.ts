@@ -1,4 +1,4 @@
-import { button, calls, clicks, draft, expect, open, test } from './editor'
+import { button, calls, clicks, download, draft, expect, open, test } from './editor'
 
 test('USB waits for confirmation, validates selections and can retry a partial write',async({editor:p})=>{
   await open(p,true)
@@ -123,4 +123,34 @@ test('live BLE frames use acknowledgements, close cleanly and never fall back to
   expect(data.length).toBe(89)
   expect(await calls(p,'liveStop')).toHaveLength(1)
   expect(await calls(p,'write')).toHaveLength(0)
+})
+
+test('long pastes and million-character UTF-8 files stay intact, pause, export and restore',async({editor:p})=>{
+  test.setTimeout(45000)
+  await open(p)
+  const long='One little bee on a window ledge. '.repeat(2800)
+  await p.locator('#message').evaluate((el:HTMLTextAreaElement,value:string)=>{
+    el.select()
+    const clipboardData=new DataTransfer()
+    clipboardData.setData('text/plain',value)
+    el.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}))
+  },long)
+  await expect(p.locator('#story')).toHaveValue(long)
+  await expect(p.locator('.reader-stats')).toContainText('95,200 characters')
+  await p.locator('.reader').getByRole('button',{name:'Play preview'}).click()
+  await clicks(p,'Pause')
+  await expect(p.locator('.reader-running')).toContainText('Paused')
+  await clicks(p,'Resume')
+  await clicks(p,'Stop')
+  await expect(p.getByRole('alert')).toContainText('Stopped at section')
+  const story='Hallo, Frühstück! '.repeat(56000).slice(0,1000000)
+  const input=p.locator('input[aria-label="Open text file"]')
+  await input.setInputFiles({name:'one-million.txt',mimeType:'text/plain',buffer:Buffer.from(story)})
+  await expect(p.locator('.reader-stats')).toContainText('1,000,000 characters',{timeout:15000})
+  const save=await download(p,()=>clicks(p,'Save source as text'))
+  expect(save.data.compare(Buffer.from(story))).toBe(0)
+  await clicks(p,'Restore previous draft')
+  await expect(p.locator('#story')).toHaveValue(long)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('#message')).toHaveValue('HELLO ♥')
 })

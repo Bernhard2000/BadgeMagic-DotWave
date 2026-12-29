@@ -55,3 +55,16 @@ test('default program fits, previews are well-formed and loops are periodic', ()
   for(const name of animationPresets)
     assert.equal(animate(blank().fill(42),name).length,12)
 })
+
+test('wide icons do not overflow the carried word in a packed frame',()=>{
+  for (const limit of [16,44,1024,MAX_COLUMNS]) {
+    const source=' '+'W'.repeat(Math.floor((limit-3)/6))+':Pepe:'
+    const plan=paginate(source,defaults,limit)
+    assert.equal(plan.pages.map(p=>p.text).join(''),source)
+    for(const page of plan.pages) {
+      assert.ok(page.columns<=limit)
+      assert.equal(textPixels(page.text,defaults).columns.length,page.columns)
+    }
+  }
+  assert.deepEqual(textPixels(':PEPE:',defaults),textPixels(':pepe:',defaults))
+})

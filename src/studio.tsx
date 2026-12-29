@@ -8,6 +8,7 @@ import { cleanName, jsonBlob, parseProject, readJson } from './core/files'
 import { artMessage, label, MAX_CLIPS, newProject, textMessage, uid, type Message } from './core/project'
 import { DeviceDialog, useBadges } from './ui/Devices'
 import { errorText } from './core/host'
+import { MAX_STORY } from './core/text'
 import { Preview, usePlayback, colors, type Hue } from './ui/Matrix'
 import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
@@ -152,7 +153,10 @@ function Studio() {
               {tabs.map(([id,text,Icon])=><button type="button" className={'tab tab-'+id}
                 key={id} aria-pressed={tab===id} onClick={()=>openTab(id)}><Icon size={17}/>{text}</button>)}
             </nav>
-            {tab==='text'&&(message.content.kind==='text'?<TextTools ed={ed} caret={caret} showLibrary={()=>openTab('art')} toReader={()=>{if(message.content.kind==='text'){setSeed(message.content.text);setDialog('reader')}}}/>:<TextLayer key={message.id} ed={ed} color={color} done={()=>openTab('draw')}/>)}
+            {tab==='text'&&(message.content.kind==='text'?<TextTools ed={ed} caret={caret} showLibrary={()=>openTab('art')} toReader={value=>{
+              if(value.length>MAX_STORY){notify('This text exceeds one million characters. Split the source into smaller files.',true);return}
+              setSeed(value);setDialog('reader')
+            }}/>:<TextLayer key={message.id} ed={ed} color={color} done={()=>openTab('draw')}/>)}
             {tab==='draw'&&<DrawTools key={message.id} {...artTools} brush={brush} setBrush={setBrush} newDrawing={()=>add(artMessage())}/>}
             {tab==='frames'&&<FrameTools key={message.id} {...artTools} startDrawing={()=>openTab('draw')}/>}
             {tab==='motion'&&<MotionTools ed={ed}/>}
@@ -162,7 +166,7 @@ function Studio() {
       </main>
     </div>
     {(dialog==='send'||dialog==='device')&&<DeviceDialog b={badges} ed={ed} send={dialog==='send'} color={color} close={close} notify={notify}/>}
-    {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed}/>}
+    {dialog==='reader'&&<Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify}/>}
     {dialog==='export'&&<ArtExport clip={{id:message.id,name:label(message),frames}} speed={message.speed} color={color} notify={notify} close={close}/>}
     {dialog==='qr'&&<Codes close={close} color={color} notify={notify} full={project.messages.length===8}
       add={(name,f)=>{if(add(artMessage([f],name)))close()}}/>}

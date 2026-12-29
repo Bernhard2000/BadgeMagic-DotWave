@@ -26,15 +26,15 @@ const faces = new Map<string, Pixels | null>()
 
 function* units(text: string, font: FontId, missing: Set<string>): Generator<Unit> {
   const cleaned = text.normalize('NFC').replace(/[\ufe0e\ufe0f\u200b]/gu,'').replace(/\r\n?|\n|\t/g,' ')
-  const pattern = /:([a-z0-9-]{1,48}):/y
+  const pattern = /:([a-z0-9-]{1,48}):/iy
   for (let i=0; i < cleaned.length;) {
     let char = String.fromCodePoint(cleaned.codePointAt(i)!)
     let pixels = inline.get(emoji.get(char) || '')
     if (char === ':') {
       pattern.lastIndex = i
       const match = pattern.exec(cleaned)
-      if (match && inline.has(match[1])) {
-        pixels = inline.get(match[1])
+      if (match && inline.has(match[1].toLowerCase())) {
+        pixels = inline.get(match[1].toLowerCase())
         char = match[0]
       }
     }
@@ -79,7 +79,9 @@ export function paginate(text: string, style: Typesetting, limit = MAX_COLUMNS):
     }
   }
   for (const u of units(text, style.font, missing)) {
-    if (width && width + style.spacing + u.pixels.length > limit) {
+    // A wide stamp can still overflow after carrying the last word to
+    // the next page. In that case, split the word before the stamp too.
+    while (width && width + style.spacing + u.pixels.length > limit) {
       if (breakAt) {
         commit(current.slice(0,breakAt), breakWidth)
         current = current.slice(breakAt)

@@ -23,7 +23,7 @@ export function FontPicker({font,change}:{font:Text['font'],change:(id:Text['fon
     onClick={()=>change(f.id)} aria-label={f.name+' font'}>
     <Matrix mini pixels={f.pixels} color={font===f.id?'#c1f86a':'#d0d1d6'} name={f.name+' sample'}/>{f.name}</button>)}</div>
 }
-export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret,showLibrary:()=>void,toReader:()=>void}) {
+export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret,showLibrary:()=>void,toReader:(value:string)=>void}) {
   const {message,compiled,active,patch} = ed
   const area=useRef<HTMLTextAreaElement>(null)
   const content = message.content
@@ -48,6 +48,11 @@ export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret
     <div className="message-field">
       <textarea id="message" rows={2} placeholder="Type a message…" aria-label="Message" value={content.text} maxLength={MAX_TEXT}
         ref={area} spellCheck={false} onBlur={remember} onSelect={remember}
+        onPaste={e=>{
+          const el=e.currentTarget
+          const next=el.value.slice(0,el.selectionStart)+e.clipboardData.getData('text/plain')+el.value.slice(el.selectionEnd)
+          if(next.length>MAX_TEXT){e.preventDefault();toReader(next)}
+        }}
         onChange={e=>{remember();update({text:e.target.value},'type')}}/>
       <div className="message-bar">
         {['heart','star','smile','bolt','alien'].map(id=>{
@@ -61,7 +66,7 @@ export function TextTools({ed,caret,showLibrary,toReader}:{ed:Editor,caret:Caret
       </div>
     </div>
     {!!c.missing.length && <p className="warning">Shown as “?” on the badge · {c.missing.join(' ')}</p>}
-    {c.width>5000 && <Button className="link" onClick={toReader}>Open in Long text</Button>}
+    {c.width>5000 && <Button className="link" onClick={()=>toReader(content.text)}>Open in Long text</Button>}
     <div className="field-label"><span>Pixel font</span><span className="count">{fonts.find(f=>f.id===content.font)!.height} px high</span></div>
     <FontPicker font={content.font} change={font=>update({font})}/>
     <div className="text-steps">

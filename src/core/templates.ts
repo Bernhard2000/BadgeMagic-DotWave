@@ -84,17 +84,6 @@ export const templates: Template[] = [
     parts: [say(':beer: NEXT ROUND IS ON ME', ':beer: DIE NÄCHSTE RUNDE GEHT AUF MICH'), show('cheers')],
   },
   {
-    id: 'wedding',
-    group: 'Party',
-    name: ['Wedding', 'Hochzeit'],
-    field: { label: ['The couple', 'Das Paar'], value: ['ANNA & TOM', 'ANNA & TOM'] },
-    parts: [
-      say(':rings: {text} :rings:'),
-      say('JUST MARRIED :heart:', 'FRISCH VERHEIRATET :heart:'),
-      show('hearts'),
-    ],
-  },
-  {
     id: 'concert',
     group: 'Party',
     name: ['Encore', 'Zugabe'],

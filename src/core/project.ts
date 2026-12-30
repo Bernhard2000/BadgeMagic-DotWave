@@ -19,7 +19,7 @@ export type Project = {
 export type Compiled = { slot: Slot; frames: Pixels[]; width: number; missing: string[]; stride: 44 | 48 }
 export const MAX_FRAMES = 134
 export const MAX_TEXT = 12000
-export const MAX_CLIPS = 256
+export const MAX_CLIPS = 2000
 let serial = 0
 export const uid = () =>
   Date.now().toString(36) + '-' + ++serial + '-' + Math.random().toString(36).slice(2, 8)

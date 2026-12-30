@@ -8,8 +8,10 @@ declare const DOTWAVE_VERSION: string
 
 const shortcuts = [
   ['Ctrl O', 'Open a project file'],
-  ['Ctrl S', 'Export a project'],
-  ['Ctrl Shift S', 'Browse saved projects'],
+  ['Ctrl S', 'Save the project on this device'],
+  ['Ctrl Shift S', 'Save as a new project'],
+  ['Ctrl P', 'Browse saved projects'],
+  ['Ctrl Shift E', 'Export a project file'],
   ['Ctrl E', 'Export artwork'],
   ['Ctrl Enter', 'Review before sending'],
   ['Ctrl Z / Ctrl Y', 'Undo / redo'],
@@ -120,13 +122,16 @@ export function Guide({ close }: { close: () => void }) {
         <details>
           <summary>Save and move projects</summary>
           <p>
-            The editor autosaves a working draft. Use the project name at the top to save named copies or
-            export a project file. A project contains the messages and custom art. Export the separate Long
-            text draft as a text file.
+            The editor always keeps your working draft. Press Ctrl S, or choose Save in the project menu, to
+            store it as a project on this device. An orange dot marks unsaved changes. Saving again updates
+            the same project and keeps the last ten earlier versions. Work you replace without saving stays
+            under Unsaved drafts, and deleted projects stay in the trash for 30 days.
           </p>
           <p>
-            Files and photos are processed locally. Removing app data can erase drafts, saved copies and
-            favorites. Export files you want to keep.
+            My art belongs to this device and is available in every project. Group it in collections, or edit
+            a drawing and save it back in place. Back up all writes every project, your art, favorites and
+            long text to one file. Restoring merges it with what is already here and never overwrites newer
+            work. You can also drop projects, backups, images and text files onto the window.
           </p>
         </details>
         <details>

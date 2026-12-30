@@ -190,34 +190,6 @@ test('animation generation, non-destructive frame operations, caption and timeli
   await expect(pausedFrame).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('named copies survive a restart and can be reopened, undone and explicitly deleted', async ({
-  editor: p,
-}) => {
-  await open(p)
-  await p.locator('#message').fill('NIGHT SHIFT')
-  await clicks(p, 'Project menu')
-  await clicks(p, 'Saved projects')
-  await p.getByLabel('Saved project name').fill('Opening night')
-  await clicks(p, 'Save a copy')
-  await expect(button(p, 'Open Opening night')).toBeVisible()
-  await p.keyboard.press('Escape')
-  await p.locator('#message').fill('GOOD MORNING')
-  await expect.poll(async () => (await draft(p))?.messages[0].content).toMatchObject({ text: 'GOOD MORNING' })
-  await p.reload()
-  await expect(p.locator('#message')).toHaveValue('GOOD MORNING')
-  await p.keyboard.press('Control+Shift+s')
-  await clicks(p, 'Open Opening night')
-  await expect(p.locator('#message')).toHaveValue('NIGHT SHIFT')
-  await clicks(p, 'Undo')
-  await expect(p.locator('#message')).toHaveValue('GOOD MORNING')
-  await p.keyboard.press('Control+Shift+s')
-  await clicks(p, 'Delete Opening night')
-  await clicks(p, 'Cancel')
-  await clicks(p, 'Delete Opening night')
-  await clicks(p, 'Delete copy')
-  await expect(p.getByText('No saved copies yet.')).toBeVisible()
-})
-
 test('fit still finds a legible font and leaves overlong text intact', async ({ editor: p }) => {
   await open(p)
   await p.locator('#message').fill('123456789')

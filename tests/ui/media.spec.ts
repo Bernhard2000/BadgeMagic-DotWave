@@ -1,5 +1,5 @@
 import { designs } from '../../src/core/examples'
-import { button, clicks, download, expect, exportProject, open, test } from './editor'
+import { button, clicks, download, expect, exportProject, open, storedArt, test } from './editor'
 
 test('requested picks, offline favorites, pack export and Badge Magic grid import', async ({ editor: p }) => {
   await open(p)
@@ -47,7 +47,7 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   await input.setInputFiles({ name: 'My bee.json', mimeType: 'application/json', buffer: grid.data })
   await expect(button(p, 'My bee')).toBeVisible()
   await clicks(p, 'New message')
-  expect((await exportProject(p)).library[0].frames).toEqual(
+  expect((await storedArt(p))[0].frames).toEqual(
     pack.clips.find((c: { id: string }) => c.id === 'bee').frames,
   )
 })
@@ -136,8 +136,9 @@ test('custom library stamps remain inline and self-contained after deletion', as
   await expect(p.locator('#message')).toHaveValue('MY :my-mini-logo:')
   await p.locator('.tab-art').click()
   await clicks(p, 'Mini logo')
-  await clicks(p, 'Delete clipart')
-  await clicks(p, 'Delete from library')
+  await clicks(p, 'More for this design')
+  await clicks(p, 'Delete')
+  await expect.poll(async () => (await storedArt(p)).length).toBe(0)
   await p.keyboard.press('Escape')
   const doc = await exportProject(p)
   expect(doc.library).toHaveLength(0)

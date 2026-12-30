@@ -225,3 +225,27 @@ dialog.library.wide {
     display: none;
   }
 }
+.art-groups {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 10px;
+  overflow-x: auto;
+}
+.art-groups > button:not(.button) {
+  min-height: 30px;
+  padding: 2px 12px;
+  border-radius: 15px;
+  border: 1px solid #45474f;
+  color: #b9bbc5;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.art-groups > button:not(.button)[aria-pressed='true'] {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #16180f;
+}
+.art-groups > .button[aria-pressed='true'] {
+  color: var(--lime);
+}

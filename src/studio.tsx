@@ -19,6 +19,8 @@ import {
   Pencil,
   PencilLine,
   Redo2,
+  Save,
+  SaveAll,
   Send,
   SlidersHorizontal,
   Type,
@@ -29,8 +31,10 @@ import {
 } from 'lucide-react'
 import { Button, Menu, Prompt, save, useBack, type Ask } from './ui/common'
 import { readSetting, useEditor, writeSetting } from './ui/useEditor'
+import { useArt } from './ui/useArt'
+import { useSaving } from './ui/useSaving'
 import { cleanName, jsonBlob, parseProject, readJson } from './core/files'
-import { artMessage, label, MAX_CLIPS, newProject, textMessage, uid, type Message } from './core/project'
+import { artMessage, label, newProject, textMessage, uid, type Clip, type Message } from './core/project'
 import { DeviceDialog, useBadges } from './ui/Devices'
 import { errorText } from './core/host'
 import { MAX_STORY } from './core/text'
@@ -75,6 +79,12 @@ function Studio() {
   const { project, message, compiled, active, frame, patch, edit, select, add, history } = ed
   const [tab, setTab] = useState<Tab>(() => initialTab(message))
   const [ask, setAsk] = useState<Ask | null>(null)
+  const art = useArt(ed, notify)
+  const saving = useSaving(ed, art, notify, setAsk)
+  // Messages that were opened from My art, so saving can update the original.
+  const origins = useRef(new Map<string, string>())
+  const [incoming, setIncoming] = useState<File>()
+  const [dropping, setDropping] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hue, setHue] = useState<Hue>(() => {
     const h = readSetting('hue', 'Amber')
@@ -85,7 +95,10 @@ function Studio() {
   const [dialog, setDialog] = useState<
     'art' | 'qr' | 'reader' | 'send' | 'device' | 'export' | 'live' | 'projects' | 'help' | 'firmware' | null
   >(null)
-  const close = () => setDialog(null)
+  const close = () => {
+    setDialog(null)
+    setIncoming(undefined)
+  }
   const color = colors[hue]
   const caret = useRef<{ start: number; end: number } | null>(null)
   const projectFile = useRef<HTMLInputElement>(null)
@@ -119,20 +132,60 @@ function Studio() {
     setAsk({
       title: demo ? 'Load the demo?' : 'Start a new badge?',
       description:
-        'The current messages will be replaced. Your clipart library stays here. You can undo this change.',
+        'This replaces the current messages. Your clipart stays, and unsaved work is kept under Saved projects.',
       accept: demo ? 'Load demo' : 'New badge',
-      action: () => edit({ ...newProject(demo), library: project.library }, '', 0, 0),
+      action: () => saving.open(newProject(demo)),
     })
-  const saveProject = () => save(cleanName(project.name) + '.dotwave.json', jsonBlob(project), notify)
-  async function loadProject(file: File) {
+  const exportProject = () => save(cleanName(project.name) + '.dotwave.json', jsonBlob(project), notify)
+  /** Open anything Dotwave understands, from a file picker or dropped on the window. */
+  async function openFile(file: File) {
     try {
-      const p = parseProject(await readJson(file))
-      edit(p, '', 0, 0)
-      notify('Opened ' + p.name)
+      const json = /\.json$/i.test(file.name) || file.type === 'application/json'
+      if (!json && /^text\/|^$/.test(file.type) && /\.(txt|md)$/i.test(file.name)) {
+        const text = await file.text()
+        if (text.length > MAX_STORY) throw new Error('This text exceeds one million characters.')
+        setSeed(text)
+        setDialog('reader')
+        return
+      }
+      const data = json ? await readJson(file) : undefined
+      const format = data && typeof data === 'object' && 'format' in data ? data.format : undefined
+      if (format === 'dotwave-backup') await saving.restore(data)
+      else if (json && format !== 'dotwave-art' && !Array.isArray(data)) {
+        const p = parseProject(data)
+        saving.open(p, undefined, 0, false)
+        setDialog(null)
+        notify('Opened ' + p.name)
+      } else if (json || file.type.startsWith('image/')) {
+        setIncoming(file)
+        setDialog('art')
+      } else throw new Error('Drop a Dotwave file, an image or a text file.')
     } catch (e) {
       notify(errorText(e), true)
     }
   }
+  const drop = (e: DragEvent) => {
+    if (!e.dataTransfer?.types.includes('Files')) return
+    e.preventDefault()
+    const free = !ask && (dialog === null || dialog === 'art' || dialog === 'projects')
+    if (e.type === 'dragover') {
+      e.dataTransfer.dropEffect = free ? 'copy' : 'none'
+      if (!dropping && free) setDropping(true)
+      return
+    }
+    // Leaving one element for another inside the window also fires this event.
+    if (e.type === 'dragleave' && e.relatedTarget) return
+    setDropping(false)
+    const file = e.dataTransfer.files[0]
+    if (e.type === 'drop' && file && free) void openFile(file)
+  }
+  useEffect(() => {
+    const events = ['dragover', 'dragleave', 'drop'] as const
+    for (const name of events) window.addEventListener(name, drop)
+    return () => {
+      for (const name of events) window.removeEventListener(name, drop)
+    }
+  })
   const frames = message.content.kind === 'art' ? message.content.frames : [compiled[active].frames[0]]
   const pick = (index: number) => {
     player.play(false)
@@ -168,19 +221,31 @@ function Studio() {
       frame,
     )
   const saveClip = () => {
-    if (project.library.length >= MAX_CLIPS) {
-      notify('Your library is full. Export a pack before making room.', true)
-      return
-    }
+    const origin = art.items.find(item => item.id === origins.current.get(message.id))
+    const store = (run: (name: string) => Promise<unknown>) => (name: string) =>
+      void run(name).then(
+        () => notify('Saved ' + name + ' to My art'),
+        e => notify(errorText(e), true),
+      )
+    const add = store(async name => {
+      const clip = { id: uid(), name, frames, speed: message.speed }
+      // An identical drawing may already exist. Saving on purpose still adds one with this name.
+      const copy = await art.duplicate(clip, name)
+      origins.current.set(message.id, copy.id)
+    })
     setAsk({
       title: 'Save to library',
-      initial: label(message),
-      accept: 'Save',
-      action: name => {
-        edit({ ...project, library: [{ id: uid(), name, frames, speed: message.speed }, ...project.library] })
-        notify('Saved ' + name + ' to My art')
-      },
+      initial: origin?.name ?? label(message),
+      accept: origin ? 'Update' : 'Save',
+      action: origin ? store(name => art.update([origin.id], { name, frames, speed: message.speed })) : add,
+      other: origin && { text: 'Save as new', action: add },
     })
+  }
+  const drawClip = (item: Clip) => {
+    const copy = { ...artMessage(item.frames, item.name), speed: item.speed ?? 7 }
+    if (!add(copy)) return false
+    if (art.items.some(i => i.id === item.id)) origins.current.set(copy.id, item.id)
+    return true
   }
   const exportClip = () => setDialog('export')
   const artTools = {
@@ -213,8 +278,12 @@ function Studio() {
     if (e.key === 'Escape') setExpanded(false)
     if (ctrl && e.key.toLowerCase() === 's') {
       e.preventDefault()
-      if (e.shiftKey) setDialog('projects')
-      else void saveProject()
+      if (e.shiftKey) saving.saveAs()
+      else saving.save()
+    }
+    if (ctrl && e.key.toLowerCase() === 'p') {
+      e.preventDefault()
+      setDialog('projects')
     }
     if (ctrl && e.key.toLowerCase() === 'o') {
       e.preventDefault()
@@ -222,7 +291,8 @@ function Studio() {
     }
     if (ctrl && e.key.toLowerCase() === 'e') {
       e.preventDefault()
-      exportClip()
+      if (e.shiftKey) void exportProject()
+      else exportClip()
     }
     if (ctrl && e.key === 'Enter') {
       e.preventDefault()
@@ -285,7 +355,7 @@ function Studio() {
           onChange={e => {
             const file = e.target.files?.[0]
             e.target.value = ''
-            if (file) void loadProject(file)
+            if (file) void openFile(file)
           }}
         />
         <Menu
@@ -304,14 +374,17 @@ function Studio() {
                 }),
             },
             { text: 'New project', icon: FilePlus2, run: () => reset(false) },
-            { text: 'Saved projects', icon: Archive, run: () => setDialog('projects') },
+            { text: 'Save', icon: Save, run: saving.save, shortcut: 'Ctrl S' },
+            { text: 'Save as', icon: SaveAll, run: saving.saveAs, shortcut: 'Ctrl Shift S' },
+            { text: 'Saved projects', icon: Archive, run: () => setDialog('projects'), shortcut: 'Ctrl P' },
+            null,
             {
-              text: 'Open project',
+              text: 'Open file',
               icon: FolderOpen,
               run: () => projectFile.current?.click(),
               shortcut: 'Ctrl O',
             },
-            { text: 'Export project', icon: Download, run: saveProject, shortcut: 'Ctrl S' },
+            { text: 'Export project', icon: Download, run: exportProject, shortcut: 'Ctrl Shift E' },
             null,
             { text: 'Save to library', icon: BookmarkPlus, run: saveClip },
             { text: 'Export artwork', icon: ImageDown, run: exportClip, shortcut: 'Ctrl E' },
@@ -323,8 +396,14 @@ function Studio() {
           ]}
         >
           <span>{project.name}</span>
+          {ed.dirty && <i className="unsaved" title="Unsaved changes" />}
           <ChevronDown size={16} />
         </Menu>
+        {ed.dirty && (
+          <Button className="save-now" icon={Save} label="Save project" onClick={saving.save}>
+            <span>Save</span>
+          </Button>
+        )}
         <span className="spacer" />
         {!ed.saved && <span className="warning">Export to save</span>}
         {live.state.phase !== 'idle' && (
@@ -470,9 +549,19 @@ function Studio() {
         <Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify} />
       )}
       {dialog === 'live' && (
-        <Live ed={ed} b={badges} live={live} color={color} close={close} notify={notify} />
+        <Live
+          ed={ed}
+          b={badges}
+          live={live}
+          replace={saving.open}
+          color={color}
+          close={close}
+          notify={notify}
+        />
       )}
-      {dialog === 'projects' && <Projects ed={ed} close={close} color={color} notify={notify} />}
+      {dialog === 'projects' && (
+        <Projects ed={ed} saving={saving} close={close} color={color} notify={notify} />
+      )}
       {dialog === 'help' && <Guide close={close} />}
       {dialog === 'export' && (
         <ArtExport
@@ -500,6 +589,9 @@ function Studio() {
         <Library
           camera={badges.info?.platform === 'android'}
           ed={ed}
+          art={art}
+          incoming={incoming}
+          draw={drawClip}
           color={color}
           close={close}
           notify={notify}
@@ -517,6 +609,7 @@ function Studio() {
         />
       )}
       {ask && <Prompt ask={ask} close={() => setAsk(null)} />}
+      {dropping && <div className="drop-hint">Drop to open</div>}
       {toast &&
         createPortal(
           <div className={'toast' + (toast.error ? ' error' : '')} role="status">

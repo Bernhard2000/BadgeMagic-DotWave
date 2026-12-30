@@ -43,6 +43,8 @@ STEPS = {
         })()""",
         """!!document.querySelector('.store-copy button:enabled')""",
         """(document.querySelector('.store-copy button').click(), true)""",
+        """!!document.querySelector('dialog[open] form button[type=submit]')""",
+        """(document.querySelector('dialog[open] form button[type=submit]').click(), true)""",
         """!!document.querySelector('.record')""",
         """(document.querySelector('dialog [aria-label="Close"]').click(), true)""",
         OPEN_READER,
@@ -55,7 +57,7 @@ STEPS = {
         OPEN_READER,
         """document.querySelector('#story')?.value === 'Long text draft. '.repeat(4000)""",
         """(document.querySelector('dialog [aria-label="Close"]').click(), true)""",
-        """(window.dispatchEvent(new KeyboardEvent('keydown', {key:'s', ctrlKey:true, shiftKey:true})), true)""",
+        """(window.dispatchEvent(new KeyboardEvent('keydown', {key:'p', ctrlKey:true})), true)""",
         """document.querySelector('.record-name b')?.textContent === 'My first badge'""",
     ],
 }

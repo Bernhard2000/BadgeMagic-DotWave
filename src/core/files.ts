@@ -4,7 +4,7 @@ import { type Clip, type Message, type Project, MAX_CLIPS, MAX_TEXT, MAX_FRAMES,
 import { type Brightness, type Mode } from './protocol'
 import { MAX_STAMPS, type Stamps } from './text'
 
-function object(value: unknown): Record<string, unknown> {
+export function record(value: unknown): Record<string, unknown> {
   if (!value || Array.isArray(value) || typeof value !== 'object')
     throw new Error('Invalid Dotwave document.')
   return value as Record<string, unknown>
@@ -32,7 +32,7 @@ function frames(v: unknown): Pixels[] {
 }
 export function readStamps(value: unknown): Stamps | undefined {
   if (value === undefined) return
-  const pairs = Object.entries(object(value))
+  const pairs = Object.entries(record(value))
   if (pairs.length > MAX_STAMPS) throw new Error('Too many custom stamps in a message.')
   const stamps: Stamps = {}
   for (const [name, columns] of pairs) {
@@ -42,8 +42,8 @@ export function readStamps(value: unknown): Stamps | undefined {
   return stamps
 }
 function message(v: unknown): Message {
-  const m = object(v),
-    content = object(m.content)
+  const m = record(v),
+    content = record(m.content)
   const base = {
     id: uid(),
     name: str(m.name),
@@ -74,7 +74,7 @@ function message(v: unknown): Message {
   }
 }
 function clip(v: unknown): Clip {
-  const c = object(v)
+  const c = record(v)
   return {
     id: uid(),
     name: str(c.name),
@@ -83,13 +83,14 @@ function clip(v: unknown): Clip {
   }
 }
 export function parseLibrary(input: unknown) {
-  const data = object(input)
+  const data = record(input)
   if (data.format !== 'dotwave-art' || data.version !== 1)
     throw new Error('Choose a Dotwave clipart pack or a Badge Magic grid.')
-  return list(data.clips, MAX_CLIPS, clip)
+  return parseClips(data.clips)
 }
+export const parseClips = (value: unknown, max = MAX_CLIPS, min = 1) => list(value, max, clip, min)
 export function parseProject(input: unknown): Project {
-  const data = object(input)
+  const data = record(input)
   if (data.format !== 'dotwave' || data.version !== 1)
     throw new Error('Choose a Dotwave project. Import single images under Clipart.')
   const brightness = int(data.brightness, 25, 100)
@@ -115,7 +116,7 @@ export const cleanName = (s: string) =>
     .slice(0, 72) || 'dotwave'
 
 export async function readJson(file: File): Promise<unknown> {
-  if (file.size > 12 * 1024 * 1024) throw new Error('This file is larger than 12 MiB.')
+  if (file.size > 16 * 1024 * 1024) throw new Error('This file is larger than 16 MiB.')
   try {
     return JSON.parse(await file.text())
   } catch {

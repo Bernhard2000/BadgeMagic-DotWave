@@ -118,6 +118,23 @@ export async function draft(page: Page): Promise<Project> {
   return page.evaluate(() => JSON.parse(localStorage.getItem('dotwave.v1')!))
 }
 export async function exportProject(page: Page): Promise<Project> {
-  const { data } = await download(page, () => page.keyboard.press('Control+s'))
+  const { data } = await download(page, () => page.keyboard.press('Control+Shift+E'))
   return JSON.parse(data.toString('utf8'))
+}
+/** Read the device-wide art library directly from storage. */
+export async function storedArt(page: Page): Promise<{ name: string; frames: number[][]; group: string }[]> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open('dotwave-projects')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const all = request.result.transaction('art').objectStore('art').getAll()
+          all.onsuccess = () => {
+            request.result.close()
+            resolve(all.result.filter(a => !a.trashed).sort((a, b) => b.date - a.date))
+          }
+        }
+      }),
+  )
 }

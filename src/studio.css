@@ -236,6 +236,31 @@ kbd {
   right: 11px;
   color: #a9abb3;
 }
+.unsaved {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffb660;
+  flex-shrink: 0;
+}
+.save-now {
+  font-size: 13px;
+  color: #ffcf9b;
+}
+.drop-hint {
+  position: fixed;
+  inset: 14px;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--lime);
+  border-radius: 18px;
+  background: #101112d9;
+  color: var(--lime);
+  font-size: 22px;
+  font-weight: 650;
+  pointer-events: none;
+}
 .app-header {
   height: 68px;
   display: flex;
@@ -1760,5 +1785,10 @@ dialog footer {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+@media (max-width: 1030px) {
+  .save-now {
+    display: none;
   }
 }

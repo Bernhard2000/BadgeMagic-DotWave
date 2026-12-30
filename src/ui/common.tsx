@@ -246,7 +246,8 @@ export function Menu({
               ),
             )}
           </div>,
-          document.body,
+          // A modal dialog makes everything outside it inert.
+          trigger.current?.closest('dialog') ?? document.body,
         )}
     </>
   )
@@ -317,6 +318,7 @@ export type Ask = {
   accept: string
   danger?: boolean
   action: (value: string) => void
+  other?: { text: string; action: (value: string) => void }
 }
 export function Prompt({ ask, close }: { ask: Ask; close: () => void }) {
   const [value, set] = useState(ask.initial || '')
@@ -351,8 +353,21 @@ export function Prompt({ ask, close }: { ask: Ask; close: () => void }) {
         </section>
         <footer>
           <Button onClick={close}>Cancel</Button>
+          {ask.other && (
+            <Button
+              className="outline"
+              disabled={ask.initial !== undefined && !value.trim()}
+              onClick={() => {
+                close()
+                ask.other!.action(value.trim())
+              }}
+            >
+              {ask.other.text}
+            </Button>
+          )}
           <button
             type="submit"
+            autoFocus={ask.initial === undefined}
             className={'button ' + (ask.danger ? 'destructive' : 'primary')}
             disabled={ask.initial !== undefined && !value.trim()}
           >

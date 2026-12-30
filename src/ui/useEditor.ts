@@ -4,21 +4,33 @@ import { compile, newProject, type Project, type Message } from '../core/project
 import { usedBytes } from '../core/protocol'
 import type { Notify } from './common'
 
-type Snapshot = { project: Project; active: number; frame: number }
-function snapshotFor(project: Project, active: number, frame: number): Snapshot {
+/** `doc` counts opened documents. Undo can return to an earlier one. */
+type Snapshot = { project: Project; active: number; frame: number; doc: number }
+function snapshotFor(project: Project, active: number, frame: number, doc: number): Snapshot {
   const index = Math.max(0, Math.min(project.messages.length - 1, active))
   const content = project.messages[index].content
   const last = content.kind === 'art' ? content.frames.length - 1 : 0
-  return { project, active: index, frame: Math.max(0, Math.min(frame, last)) }
+  return { project, active: index, frame: Math.max(0, Math.min(frame, last)), doc }
 }
 const DRAFT = 'dotwave.v1'
 function restore() {
   try {
     const s = localStorage.getItem(DRAFT)
-    if (s) return { project: parseProject(JSON.parse(s)), recovered: true }
-    return { project: newProject(true), recovered: true }
+    if (s) {
+      const { link, clean } = readLink()
+      return { project: parseProject(JSON.parse(s)), recovered: true, link, clean }
+    }
+    return { project: newProject(true), recovered: true, clean: true }
   } catch {
-    return { project: newProject(true), recovered: false }
+    return { project: newProject(true), recovered: false, clean: true }
+  }
+}
+function readLink(): { link?: string; clean: boolean } {
+  try {
+    const { link, clean } = JSON.parse(readSetting('open', '{}'))
+    return { link: typeof link === 'string' ? link : undefined, clean: clean === true }
+  } catch {
+    return { clean: false }
   }
 }
 export function readSetting(key: string, fallback: string) {
@@ -39,16 +51,24 @@ export function writeSetting(key: string, value: string) {
 
 export function useEditor(notify: Notify) {
   const [initial] = useState(restore)
-  const [{ project, active, frame }, set] = useState<Snapshot>({
+  const [{ project, active, frame, doc }, set] = useState<Snapshot>({
     project: initial.project,
     active: 0,
     frame: 0,
+    doc: 0,
   })
+  // The saved project that Ctrl S updates, for every document in the undo history.
+  const links = useRef([initial.link])
+  const link = links.current[doc]
+  // Exactly these project states need no saving: a stored copy, a new badge or the demo.
+  const clean = useRef(new WeakSet<Project>(initial.clean ? [initial.project] : []))
+  const [, refresh] = useState(0)
+  const dirty = !clean.current.has(project)
   const [saved, setSaved] = useState(initial.recovered)
   const past = useRef<Snapshot[]>([]),
     future = useRef<Snapshot[]>([])
   const last = useRef({ key: '', time: 0 })
-  const snapshot = { project, active, frame }
+  const snapshot = { project, active, frame, doc }
   const mem = useRef(snapshot)
   mem.current = snapshot
   const message = project.messages[active]
@@ -66,6 +86,7 @@ export function useEditor(notify: Notify) {
     const store = (event?: Event) => {
       try {
         localStorage.setItem(DRAFT, JSON.stringify(project))
+        writeSetting('open', JSON.stringify({ link, clean: clean.current.has(project) }))
         setSaved(true)
       } catch {
         event?.preventDefault()
@@ -82,7 +103,7 @@ export function useEditor(notify: Notify) {
       window.removeEventListener('pagehide', store)
       document.removeEventListener('visibilitychange', store)
     }
-  }, [project, initial])
+  }, [project, initial, link, dirty])
 
   const edit = useCallback(
     (project: Project, key = '', active = mem.current.active, frame = mem.current.frame) => {
@@ -93,12 +114,33 @@ export function useEditor(notify: Notify) {
       }
       last.current = { key, time: now }
       future.current = []
-      const next = snapshotFor(project, active, frame)
+      const next = snapshotFor(project, active, frame, mem.current.doc)
       mem.current = next
       set(next)
     },
     [],
   )
+  /** Swap in another document. It starts out clean unless it differs from its saved copy. */
+  const replace = useCallback((project: Project, link?: string, active = 0, pristine = true) => {
+    if (pristine) clean.current.add(project)
+    last.current.key = ''
+    past.current.push(mem.current)
+    if (past.current.length > 100) past.current.shift()
+    future.current = []
+    links.current.push(link)
+    mem.current = snapshotFor(project, active, 0, links.current.length - 1)
+    set(mem.current)
+  }, [])
+  /** Adjust the current state without an undo step, for example after saving it. */
+  const settle = useCallback((project: Project, link: string | undefined, saved: boolean) => {
+    if (saved) clean.current.add(project)
+    links.current[mem.current.doc] = link
+    // Typing on after a save starts a new undo step.
+    last.current.key = ''
+    mem.current = { ...mem.current, project }
+    set(mem.current)
+    refresh(n => n + 1)
+  }, [])
   const patch = (props: Partial<Message>, key = '', nextFrame = frame) => {
     const state = mem.current
     const messages = [...state.project.messages]
@@ -116,7 +158,7 @@ export function useEditor(notify: Notify) {
   }
   const select = (i: number, f = 0) => {
     last.current.key = ''
-    mem.current = snapshotFor(mem.current.project, i, f)
+    mem.current = snapshotFor(mem.current.project, i, f, mem.current.doc)
     set(mem.current)
   }
   const add = (m: Message, frame = 0) => {
@@ -158,6 +200,11 @@ export function useEditor(notify: Notify) {
     add,
     move,
     remove,
+    link,
+    dirty,
+    replace,
+    settle,
+    current: mem,
     saved,
     canUndo: !!past.current.length,
     canRedo: !!future.current.length,

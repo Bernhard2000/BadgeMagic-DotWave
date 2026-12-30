@@ -2,13 +2,20 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bookmark,
   Camera,
+  CheckSquare,
+  Copy,
   Download,
   FileDown,
+  FolderInput,
   Film,
   Heart,
   ImagePlus,
   Images,
+  MoreHorizontal,
+  Pencil,
+  PencilLine,
   Plus,
+  RotateCcw,
   Search,
   Stamp,
   Trash2,
@@ -20,26 +27,21 @@ import { cleanName, pack, parseLibrary, readJson } from '../core/files'
 import { errorText } from '../core/host'
 import { HEIGHT, trim, type Pixels } from '../core/matrix'
 import { openArt, parseBadgeArt, type MediaSource } from '../core/media'
-import { artMessage, MAX_CLIPS, uid, type Clip } from '../core/project'
+import { artMessage, uid, type Clip } from '../core/project'
 import { animationMs } from '../core/motion'
-import { Button, Dialog, FileButton, save, Select, type Notify } from './common'
+import { Button, Dialog, FileButton, Menu, Prompt, save, Select, type Ask, type Notify } from './common'
 import { ArtExport, ImageImport } from './MediaDialogs'
 import { Matrix } from './Matrix'
-import { readSetting, writeSetting, type Editor } from './useEditor'
+import type { ArtLibrary } from './useArt'
+import { writeSetting, type Editor } from './useEditor'
+import { favorites } from './useSaving'
 import './library.css'
 
-type Item = Clip & { category: string; inline?: string; user?: boolean }
+type Item = Clip & { category: string; inline?: string; user?: boolean; group?: string }
+const GROUP = 'group:'
 const catalog: Item[] = designs()
 const categories = Array.from(new Set(icons.map(i => i.category))).sort()
 const favKey = (item: Item) => (item.user ? 'custom-' + item.name + item.frames[0].join('.') : item.id)
-function favorites(): string[] {
-  try {
-    const saved = JSON.parse(readSetting('favorites', '[]'))
-    return Array.isArray(saved) ? saved : []
-  } catch {
-    return []
-  }
-}
 
 function PixelMark({ columns }: { columns: Pixels }) {
   const shape = useMemo(() => {
@@ -67,6 +69,9 @@ function Artwork({ item, color, stride }: { item: Item; color: string; stride: 4
 
 export function Library({
   ed,
+  art,
+  incoming,
+  draw,
   camera,
   close,
   color,
@@ -75,6 +80,9 @@ export function Library({
   stamp,
 }: {
   ed: Editor
+  art: ArtLibrary
+  incoming?: File
+  draw: (item: Clip) => boolean
   camera: boolean
   close: () => void
   color: string
@@ -82,7 +90,7 @@ export function Library({
   insert: (item: string | Clip) => void
   stamp: (p: Pixels) => void
 }) {
-  const { project, message, edit } = ed
+  const { project, message } = ed
   const [category, setCategory] = useState('All')
   const [search, query] = useState('')
   const [selected, choose] = useState('coffee')
@@ -91,11 +99,12 @@ export function Library({
   const [exporting, setExport] = useState<Clip>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirm, setConfirm] = useState(false)
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const [marked, mark] = useState<string[] | null>(null)
   const scroll = useRef<HTMLDivElement>(null)
   const all = useMemo<Item[]>(
-    () => [...project.library.map(item => ({ ...item, user: true, category: 'My art' })), ...catalog],
-    [project.library],
+    () => [...art.items.map(item => ({ ...item, user: true, category: 'My art' })), ...catalog],
+    [art.items],
   )
   const visible = useMemo(() => {
     const shortcut = /^:([a-z0-9-]+):$/.exec(search.trim().toLowerCase())?.[1]
@@ -104,6 +113,7 @@ export function Library({
       i =>
         (category === 'All' ||
           category === i.category ||
+          (category.startsWith(GROUP) && i.user && i.group === category.slice(GROUP.length)) ||
           (category === 'Favorites' && fav.includes(favKey(i))) ||
           (category === 'Icons' && i.inline)) &&
         (!q || (shortcut ? i.id === shortcut : searchTerms(i).includes(q))),
@@ -112,9 +122,15 @@ export function Library({
   const featured =
     category === 'All' && !search ? quickPicks.map(id => visible.find(i => i.id === id)!).filter(Boolean) : []
   const item = visible.find(i => i.id === selected) ?? featured[0] ?? visible[0]
+  const groups = Array.from(new Set(art.items.map(i => i.group).filter(Boolean))).sort()
+  const mine = category === 'My art' || category.startsWith(GROUP)
+  const picked = marked?.filter(id => visible.some(i => i.id === id)) ?? []
   useEffect(() => {
-    setConfirm(false)
-  }, [item])
+    if (!mine) mark(null)
+  }, [mine])
+  useEffect(() => {
+    if (incoming) void importFile(incoming)
+  }, [incoming])
   useEffect(() => {
     if (scroll.current) scroll.current.scrollTop = 0
   }, [category, search])
@@ -125,19 +141,50 @@ export function Library({
     setFav(next)
     writeSetting('favorites', JSON.stringify(next))
   }
-  const include = (entries: Clip[]) => {
-    if (entries.length + project.library.length > MAX_CLIPS) {
-      setError(
-        'This project can store up to ' + MAX_CLIPS + ' custom designs. Export a pack before making room.',
-      )
-      return
+  async function change(run: () => Promise<unknown>) {
+    try {
+      await run()
+      setError('')
+    } catch (e) {
+      setError(errorText(e))
     }
-    edit({ ...project, library: [...entries, ...project.library] })
-    setCategory('My art')
-    query('')
-    choose(entries[0].id)
-    setError('')
   }
+  const include = (entries: Clip[], group = '') =>
+    change(async () => {
+      const added = await art.add(entries, group)
+      setCategory('My art')
+      query('')
+      choose(added[0].id)
+    })
+  const discard = (ids: string[]) =>
+    change(async () => {
+      await art.update(ids, { trashed: Date.now() })
+      mark(null)
+      notify(ids.length === 1 ? 'Moved to the trash' : 'Moved ' + ids.length + ' designs to the trash')
+    })
+  const collect = (ids: string[], group = '') =>
+    setAsk({
+      title: 'Move to collection',
+      description: groups.length
+        ? 'Collections: ' + groups.join(', ')
+        : 'Collections group your own designs, for example by event.',
+      initial: group,
+      accept: 'Move',
+      action: name =>
+        change(async () => {
+          await art.update(ids, { group: name.slice(0, 40) })
+          mark(null)
+          setCategory(GROUP + name.slice(0, 40))
+        }),
+      ...(groups.length && ids.some(id => art.items.find(i => i.id === id)?.group)
+        ? {
+            other: {
+              text: 'No collection',
+              action: () => change(() => art.update(ids, { group: '' }).then(() => mark(null))),
+            },
+          }
+        : {}),
+    })
   async function importFile(file: File, title?: string) {
     setBusy(true)
     setError('')
@@ -145,9 +192,8 @@ export function Library({
     try {
       if (file.name.toLowerCase().endsWith('.json') || file.type === 'application/json') {
         const data = await readJson(file)
-        include(
-          Array.isArray(data) ? [{ id: uid(), name, frames: [parseBadgeArt(data)] }] : parseLibrary(data),
-        )
+        if (Array.isArray(data)) await include([{ id: uid(), name, frames: [parseBadgeArt(data)] }])
+        else await include(parseLibrary(data), cleanName(name.replace(/\.art$/, '')).slice(0, 40))
       } else setSource({ image: await openArt(file, project.stride), name })
     } catch (e) {
       setError(errorText(e))
@@ -161,8 +207,11 @@ export function Library({
         key={i.id}
         type="button"
         className={'art-tile' + (!i.inline ? ' scene' : '')}
-        aria-pressed={i === item}
-        onClick={() => choose(i.id)}
+        aria-pressed={marked ? marked.includes(i.id) : i === item}
+        onClick={() => {
+          if (marked) mark(marked.includes(i.id) ? marked.filter(id => id !== i.id) : [...marked, i.id])
+          else choose(i.id)
+        }}
         title={i.name}
         aria-label={i.name}
       >
@@ -190,10 +239,12 @@ export function Library({
           <Select
             label="Clipart category"
             value={category}
-            options={['All', 'Icons', 'Scenes', 'My art', 'Favorites', ...categories].map(c => [
-              c,
-              c === 'All' ? 'All categories' : c,
-            ])}
+            options={[
+              ...['All', 'Icons', 'Scenes', 'My art', 'Favorites', ...categories].map(
+                c => [c, c === 'All' ? 'All categories' : c] as const,
+              ),
+              ...groups.map(g => [GROUP + g, 'My art · ' + g] as const),
+            ]}
             change={setCategory}
           />
           <FileButton
@@ -230,7 +281,7 @@ export function Library({
                 }}
               >
                 {text}
-                {index === 3 && <span>{project.library.length}</span>}
+                {index === 3 && <span>{art.items.length}</span>}
               </Button>
             )
           })}
@@ -239,10 +290,10 @@ export function Library({
             className="small"
             icon={FileDown}
             label="Export visible designs as a clipart pack"
-            disabled={!visible.length || visible.length > MAX_CLIPS}
+            disabled={!visible.length}
             onClick={() =>
               void save(
-                'dotwave-' + cleanName(category) + '.art.json',
+                'dotwave-' + cleanName(category.replace(GROUP, '')) + '.art.json',
                 pack(visible.map(({ id, name, frames, speed }) => ({ id, name, frames, speed }))),
                 notify,
               )
@@ -251,10 +302,58 @@ export function Library({
             Save pack
           </Button>
         </div>
-        {error && (
+        {(error || art.error) && (
           <p className="warning" role="alert">
-            {error}
+            {error || art.error}
           </p>
+        )}
+        {mine && (
+          <div className="art-groups">
+            {[['My art', 'All'], ...groups.map(g => [GROUP + g, g])].map(([id, text]) => (
+              <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}>
+                {text}
+              </button>
+            ))}
+            <span className="spacer" />
+            {!!art.trash.length && (
+              <Menu
+                className="small"
+                label="Deleted designs"
+                icon={Trash2}
+                options={[
+                  ...art.trash.slice(0, 7).map(i => ({
+                    text: 'Restore ' + i.name,
+                    icon: RotateCcw,
+                    run: () => void change(() => art.restore([i.id])),
+                  })),
+                  null,
+                  {
+                    text: 'Restore all ' + art.trash.length,
+                    icon: RotateCcw,
+                    run: () => void change(() => art.restore(art.trash.map(i => i.id))),
+                  },
+                  {
+                    text: 'Empty trash',
+                    icon: Trash2,
+                    danger: true,
+                    run: () => void change(() => art.erase(art.trash.map(i => i.id))),
+                  },
+                ]}
+              >
+                {art.trash.length} deleted
+              </Menu>
+            )}
+            {!!art.items.length && (
+              <Button
+                className="small"
+                icon={CheckSquare}
+                aria-pressed={!!marked}
+                onClick={() => mark(marked ? null : [])}
+              >
+                {marked ? 'Done' : 'Select'}
+              </Button>
+            )}
+          </div>
         )}
         <div className="art-results" ref={scroll}>
           {busy ? (
@@ -288,7 +387,51 @@ export function Library({
           )}
         </div>
       </section>
-      {item && (
+      {marked ? (
+        <footer>
+          <b>{picked.length} selected</b>
+          <Button
+            className="small"
+            onClick={() => mark(picked.length === visible.length ? [] : visible.map(i => i.id))}
+          >
+            {picked.length === visible.length ? 'Select none' : 'Select all'}
+          </Button>
+          <span className="spacer" />
+          <Button
+            icon={FolderInput}
+            className="outline"
+            disabled={!picked.length}
+            onClick={() => collect(picked)}
+          >
+            Collection
+          </Button>
+          <Button
+            icon={FileDown}
+            className="outline"
+            disabled={!picked.length}
+            onClick={() =>
+              void save(
+                'dotwave-selection.art.json',
+                pack(
+                  art.items
+                    .filter(i => picked.includes(i.id))
+                    .map(({ id, name, frames, speed }) => ({ id, name, frames, speed })),
+                ),
+                notify,
+              )
+            }
+          >
+            Save pack
+          </Button>
+          <Button
+            icon={Trash2}
+            className="danger"
+            label="Delete selected designs"
+            disabled={!picked.length}
+            onClick={() => void discard(picked)}
+          />
+        </footer>
+      ) : item ? (
         <footer>
           <div className="selection-graphic">
             <Artwork key={item.id} item={item} color={color} stride={project.stride} />
@@ -304,72 +447,101 @@ export function Library({
             onClick={togglePin}
           />
           <Button icon={Download} label="Export selected design" onClick={() => setExport(item)} />
-          {item.user && (
-            <Button
-              icon={Trash2}
-              label="Delete clipart"
-              className="danger"
-              onClick={() => setConfirm(true)}
-            />
-          )}
+          <Menu
+            icon={MoreHorizontal}
+            label="More for this design"
+            options={[
+              {
+                text: item.user ? 'Edit drawing' : 'Edit a copy',
+                icon: Pencil,
+                run: () => {
+                  if (draw(item)) close()
+                },
+              },
+              {
+                text: 'Duplicate',
+                icon: Copy,
+                run: () =>
+                  void change(async () => {
+                    const copy = await art.duplicate(
+                      { id: item.id, name: item.name, frames: item.frames, speed: item.speed },
+                      (item.name + ' · copy').slice(0, 80),
+                    )
+                    if (item.group) await art.update([copy.id], { group: item.group })
+                    if (!mine) setCategory('My art')
+                    query('')
+                    choose(copy.id)
+                  }),
+              },
+              ...(item.user
+                ? [
+                    {
+                      text: 'Rename',
+                      icon: PencilLine,
+                      run: () =>
+                        setAsk({
+                          title: 'Rename design',
+                          initial: item.name,
+                          accept: 'Rename',
+                          action: name => change(() => art.update([item.id], { name })),
+                        }),
+                    },
+                    {
+                      text: 'Move to collection',
+                      icon: FolderInput,
+                      run: () => collect([item.id], item.group),
+                    },
+                    null,
+                    {
+                      text: 'Delete',
+                      icon: Trash2,
+                      danger: true,
+                      run: () => void discard([item.id]),
+                    },
+                  ]
+                : []),
+            ]}
+          />
           <span className="spacer" />
-          {confirm ? (
-            <>
-              <Button onClick={() => setConfirm(false)}>Cancel</Button>
-              <Button
-                className="destructive"
-                onClick={() => {
-                  edit({ ...project, library: project.library.filter(c => c.id !== item.id) })
-                  setConfirm(false)
-                }}
-              >
-                Delete from library
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                icon={Plus}
-                className={
-                  item.frames.length === 1 && message.content.kind === 'text' ? 'outline' : 'primary'
+          <Button
+            icon={Plus}
+            className={item.frames.length === 1 && message.content.kind === 'text' ? 'outline' : 'primary'}
+            disabled={project.messages.length === 8}
+            onClick={() => {
+              if (ed.add({ ...artMessage(item.frames, item.name), speed: item.speed ?? 7 })) close()
+            }}
+          >
+            New message
+          </Button>
+          {item.frames.length === 1 && (
+            <Button
+              icon={Stamp}
+              className="outline"
+              disabled={!item.frames[0].some(Boolean)}
+              onClick={() => stamp(trim(item.frames[0]))}
+            >
+              Stamp
+            </Button>
+          )}
+          {item.frames.length === 1 && message.content.kind === 'text' && (
+            <Button
+              icon={Type}
+              className="primary"
+              disabled={!item.frames[0].some(Boolean)}
+              onClick={() => {
+                try {
+                  insert(item.inline ?? item)
+                } catch (e) {
+                  setError(errorText(e))
                 }
-                disabled={project.messages.length === 8}
-                onClick={() => {
-                  if (ed.add({ ...artMessage(item.frames, item.name), speed: item.speed ?? 7 })) close()
-                }}
-              >
-                New message
-              </Button>
-              {item.frames.length === 1 && (
-                <Button
-                  icon={Stamp}
-                  className="outline"
-                  disabled={!item.frames[0].some(Boolean)}
-                  onClick={() => stamp(trim(item.frames[0]))}
-                >
-                  Stamp
-                </Button>
-              )}
-              {item.frames.length === 1 && message.content.kind === 'text' && (
-                <Button
-                  icon={Type}
-                  className="primary"
-                  disabled={!item.frames[0].some(Boolean)}
-                  onClick={() => {
-                    try {
-                      insert(item.inline ?? item)
-                    } catch (e) {
-                      setError(errorText(e))
-                    }
-                  }}
-                >
-                  Insert in text
-                </Button>
-              )}
-            </>
+              }}
+            >
+              Insert in text
+            </Button>
           )}
         </footer>
-      )}
+      ) : null}
+      {ask && <Prompt ask={ask} close={() => setAsk(null)} />}
       {source && (
         <ImageImport
           source={source.image}
@@ -379,7 +551,7 @@ export function Library({
           stride={project.stride}
           add={(entry, speed) => {
             setSource(undefined)
-            include([{ ...entry, speed }])
+            void include([{ ...entry, speed }])
           }}
         />
       )}

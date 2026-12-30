@@ -30,6 +30,7 @@ import { Matrix } from './Matrix'
 import { PartyPanel } from './Party'
 import type { Editor } from './useEditor'
 import type { LiveState } from './useLive'
+import type { Saving } from './useSaving'
 import './live.css'
 
 const modes = [
@@ -44,6 +45,7 @@ export function Live({
   ed,
   b,
   live,
+  replace,
   color,
   close,
   notify,
@@ -51,6 +53,7 @@ export function Live({
   ed: Editor
   b: Badges
   live: LiveState
+  replace: Saving['open']
   color: string
   close: () => void
   notify: Notify
@@ -124,7 +127,7 @@ export function Live({
       return
     }
     const set = storedParty(settings.party, at, ed.project.stride)
-    ed.edit({ ...set, library: ed.project.library }, '', 2, 0)
+    replace(set, undefined, 2)
     close()
     notify('Stored show ready · Undo brings back your messages')
   }

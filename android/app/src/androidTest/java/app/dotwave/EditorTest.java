@@ -220,15 +220,16 @@ public class EditorTest {
             evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
             activate(app, "[data-popup] button", "Saved projects");
             String name = "Test-" + UUID.randomUUID();
-            await(app, "document.querySelector('.store-copy input')");
+            activate(app, ".store-copy button", "Save");
+            await(app, "document.querySelector('dialog[open] form input')");
             evaluate(app, """
                     (() => {
-                      const input = document.querySelector('.store-copy input')
+                      const input = document.querySelector('dialog[open] form input')
                       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'COPY_NAME')
                       input.dispatchEvent(new Event('input',{bubbles:true}))
                     })()
                     """.replace("COPY_NAME", name));
-            activate(app, ".store-copy button", "Save a copy");
+            activate(app, "dialog[open] form button", "Save");
             String open = "document.querySelector('[aria-label=\"Open " + name + "\"]')";
             await(app, open);
             evaluate(app, "document.querySelector('dialog[open] [aria-label=\"Close\"]').click()");
@@ -252,8 +253,8 @@ public class EditorTest {
             evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
             activate(app, "[data-popup] button", "Saved projects");
             await(app, open);
-            evaluate(app, "document.querySelector('[aria-label=\"Delete " + name + "\"]').click()");
-            activate(app, ".record-actions button", "Delete copy");
+            evaluate(app, "document.querySelector('[aria-label=\"More for " + name + "\"]').click()");
+            activate(app, "[data-popup] button", "Move to trash");
             await(app, "!document.querySelector('.project-list')?.innerText.includes('" + name + "')");
             await(app, "!localStorage.getItem('dotwave.v1')?.includes('CURRENT DRAFT 42')");
         }

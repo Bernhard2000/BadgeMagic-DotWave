@@ -20,7 +20,7 @@ Every installation repeats the check on the current USB connection **before the 
 
 ## Known problems in v0.2
 
-- **Flicker and uneven scrolling.** The display refreshes about 45 times per second, and lower brightness levels leave the LEDs off for most of each pass. FOSSASIA [raised this to 80](https://github.com/fossasia/badgemagic-firmware/commit/2efc40228f367338ac3d749d8ba49b618f1a47ea) after the release. No setting or command changes the rate in v0.2. Install the newer bundled version to fix it.
+- **Flicker and uneven scrolling.** The display refreshes about 45 times per second, and lower brightness levels leave the LEDs off for most of each pass. Scroll steps run on a separate clock and can change the picture in the middle of a pass, so some steps stay visible longer than others. FOSSASIA [raised the rate to 80](https://github.com/fossasia/badgemagic-firmware/commit/2efc40228f367338ac3d749d8ba49b618f1a47ea) after the release, which helps only a little. No setting or command changes it in v0.2. Install the newer bundled version to fix it.
 - **Bluetooth uploads are refused** until the badge receives a code. Dotwave handles this. Other apps can fail with error 14.
 - **Slow Bluetooth.** Live frames need several radio events each. See the notes for [Linux](linux.md#connect-over-bluetooth) and [Android](android.md).
 
@@ -65,7 +65,7 @@ Dotwave bundles two versions, each with seven images for these layouts. The scre
 
 | Version | Source | Difference |
 | --- | --- | --- |
-| `v0.2-5-ge68f6f4-dotwave1` | [FOSSASIA source after v0.2](https://github.com/fossasia/badgemagic-firmware/tree/e68f6f4), 29 December 2026, with [one Dotwave change](../firmware/patches/play-after-transfer.patch). **Not an official release** | Refreshes the display 80 times per second, so text flickers less. Accepts Bluetooth uploads without a code. Shows the security menu. Plays new messages right after a transfer over Bluetooth or USB instead of returning to the menu |
+| `v0.2-5-ge68f6f4-dotwave2` | [FOSSASIA source after v0.2](https://github.com/fossasia/badgemagic-firmware/tree/e68f6f4), 29 December 2026, with two Dotwave changes, [steady display](../firmware/patches/steady-display.patch) and [play after transfer](../firmware/patches/play-after-transfer.patch). **Not an official release** | Refreshes the display about 360 times per second and changes the picture only between two passes, so text scrolls evenly. Accepts Bluetooth uploads without a code. Shows the security menu. Plays new messages right after a transfer over Bluetooth or USB instead of returning to the menu |
 | `v0.2` | [Official release](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) | See [known problems](#known-problems-in-v02) |
 
 Save your projects elsewhere first. The factory configuration is reset, the current firmware is replaced, and stored programs and settings may be lost. There is no built-in backup or rollback, so [keep a copy](#keep-a-copy-of-the-stock-firmware) first. The [upstream recovery notes](https://github.com/fossasia/badgemagic-firmware#restoring-the-original-firmware) describe limited board-specific options. A matching recovery image may not exist.
@@ -85,7 +85,7 @@ If the update was interrupted, first check power, cable and hardware selection. 
 
 The ordinary editor and transports require no Rust or NDK. To include installation, use a Linux build host with Python 3.10+, Node.js 22+, npm, Git, a C compiler, pkg-config, libusb development files and stable Rust with Cargo. The native adapter uses the pinned [wchisp library](https://github.com/ch32-rs/wchisp/tree/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8). On a clean checkout the first build fetches its dependencies and the v0.2 images from the [pinned catalogue](../firmware/catalog.json).
 
-FOSSASIA has no download for the newer version. Build its images once with `python3 scripts/firmware_source.py` on Linux x86-64 with `curl`, `make` and Git. It fetches the compiler that FOSSASIA pins for its releases (330 MB), checks out the pinned commit, applies the patch, runs FOSSASIA's own release script and accepts only the digests in the catalogue. The installed apps work offline.
+FOSSASIA has no download for the newer version. Build its images once with `python3 scripts/firmware_source.py` on Linux x86-64 with `curl`, `make` and Git. It fetches the compiler that FOSSASIA pins for its releases (330 MB), checks out the pinned commit, applies the patches, runs FOSSASIA's own release script and accepts only the digests in the catalogue. The installed apps work offline.
 
 For Linux only, run the following from the repository root.
 

@@ -1,0 +1,352 @@
+diff --git a/src/flappy.c b/src/flappy.c
+index 06e7e44..7d867d6 100644
+--- a/src/flappy.c
++++ b/src/flappy.c
+@@ -92,6 +92,7 @@ static void flappy_die(void)
+     buf[2] = '\0';
+     game_puts(buf, 26, 0);
+ 
++    led_show(flappy_fb);
+     DelayMs(3000);
+     return_to_menu();
+ }
+diff --git a/src/game.c b/src/game.c
+index 9e93bea..6fb6e8d 100644
+--- a/src/game.c
++++ b/src/game.c
+@@ -93,6 +93,7 @@ static void show_score(void){
+     buf[7] = '\0';
+     game_puts(buf, 2, 6);
+ 
++    led_show(game_fb);
+     DelayMs(3000);
+ }
+ 
+diff --git a/src/leddrv.c b/src/leddrv.c
+index 6344694..22a2b7f 100644
+--- a/src/leddrv.c
++++ b/src/leddrv.c
+@@ -263,4 +263,125 @@ void led_write2row_raw(int row, int which_half, uint32_t val)
+ 		g_pindrive_strong = 0xFFFFFFFF;
+ 
+ 	led_apply_bank_states(out_A, dir_A, out_B, dir_B);
+-}
+\ No newline at end of file
++}
++
++/*
++ * Dotwave change: precomputed scan.
++ *
++ * led_show() computes the pins of all column pairs once per picture, in the
++ * main loop. The timer interrupts only copy them to the ports, which keeps
++ * them short enough for a much higher refresh rate. A new picture replaces the
++ * old one between two passes over the display, so it never tears, and every
++ * step of a scrolling text stays visible for nearly the same time.
++ */
++#define SCAN_STRONG (1UL << 31) // no such pin on port B, marks strong drive
++
++typedef struct {
++	uint32_t dir_b; // pins to drive on port B, and SCAN_STRONG
++	uint32_t dir_a; // pins to drive on port A
++} scan_step_t;
++
++static scan_step_t scan_buf[2][LED_SCAN_STEPS];
++static scan_step_t *volatile scan_now = scan_buf[0];
++static scan_step_t *volatile scan_next; // finished picture, not visible yet
++
++static void scan_compute(scan_step_t *step, int dcol, uint16_t col1, uint16_t col2)
++{
++	uint32_t dir_a = 0, dir_b = 0;
++	int on_count = 0;
++
++	// first leds in first two columns are switched
++	if (dcol == 0) {
++		uint16_t swap = (col1 ^ col2) & 0x01;
++		col1 ^= swap;
++		col2 ^= swap;
++	}
++
++	uint32_t val = combine_cols(col1, col2);
++	for (int i = 0; i < LED_PINCOUNT; i++) {
++		int on = i == dcol; // this pin feeds the leds of the column pair
++		if (!on) {
++			on = val & 0x01;
++			on_count += on;
++			val >>= 1;
++		}
++		if (!on)
++			continue;
++		if (led_pins[i].bank == &g_PinBanks.A)
++			dir_a |= led_pins[i].pin_mask;
++		else
++			dir_b |= led_pins[i].pin_mask;
++	}
++
++	step->dir_a = dir_a;
++	step->dir_b = dir_b | (on_count > 5 ? SCAN_STRONG : 0);
++}
++
++// Only from the main loop
++void led_show(const volatile uint16_t *fb)
++{
++	static uint16_t shown[LED_COLS];
++	int changed = 0;
++
++	for (int i = 0; i < LED_COLS; i++) {
++		uint16_t col = fb[i];
++		changed |= col ^ shown[i];
++		shown[i] = col;
++	}
++	if (!changed)
++		return;
++
++	scan_next = NULL; // from here on the interrupt does not swap
++	scan_step_t *back = scan_now == scan_buf[0] ? scan_buf[1] : scan_buf[0];
++	for (int i = 0; i < LED_SCAN_STEPS; i++)
++		scan_compute(&back[i], i, shown[i * 2], shown[i * 2 + 1]);
++	__asm__ volatile ("" ::: "memory"); // finish the picture first
++	scan_next = back;
++}
++
++__HIGH_CODE
++void led_scan_off(void)
++{
++	uint32_t keep_a = ~g_PinBanks.A.bankpins_mask;
++	uint32_t keep_b = ~g_PinBanks.B.bankpins_mask;
++
++	R32_PA_DIR &= keep_a;
++	R32_PB_DIR &= keep_b;
++	R32_PA_PD_DRV &= keep_a;
++	R32_PB_PD_DRV &= keep_b;
++}
++
++__HIGH_CODE
++void led_scan_step(void)
++{
++	static uint32_t i;
++
++	if (++i >= LED_SCAN_STEPS) {
++		i = 0;
++		if (scan_next) {
++			scan_now = scan_next;
++			scan_next = NULL;
++		}
++	}
++
++	const scan_step_t *step = &scan_now[i];
++	const pindesc_t *feed = &led_pins[i];
++	uint32_t dir_a = step->dir_a;
++	uint32_t dir_b = step->dir_b & ~SCAN_STRONG;
++	uint32_t out_a = 0, out_b = 0;
++
++	if (feed->bank == &g_PinBanks.A)
++		out_a = feed->pin_mask;
++	else
++		out_b = feed->pin_mask;
++
++	led_scan_off();
++	R32_PA_OUT = (R32_PA_OUT & ~g_PinBanks.A.bankpins_mask) | out_a;
++	R32_PB_OUT = (R32_PB_OUT & ~g_PinBanks.B.bankpins_mask) | out_b;
++	if (step->dir_b & SCAN_STRONG) {
++		R32_PA_PD_DRV |= dir_a;
++		R32_PB_PD_DRV |= dir_b;
++	}
++	R32_PA_DIR |= dir_a;
++	R32_PB_DIR |= dir_b;
++}
+diff --git a/src/leddrv.h b/src/leddrv.h
+index 2e03c8d..c2049bb 100644
+--- a/src/leddrv.h
++++ b/src/leddrv.h
+@@ -8,9 +8,14 @@
+ 
+ #define BRIGHTNESS_LEVELS   (4)
+ 
++#define LED_SCAN_STEPS      (LED_COLS / 2) // column pairs per pass
++
+ void led_init();
+ void leds_releaseall();
+ void led_write2dcol(int dcol, uint16_t col1_val, uint16_t col2_val);
+ void led_write2row_raw(int row, int which_half, uint32_t val);
++void led_show(const volatile uint16_t *fb); // make a finished picture visible
++void led_scan_step(void);                   // light the next column pair
++void led_scan_off(void);                    // darken it again
+ 
+ #endif /* __LEDDRV_H__ */
+diff --git a/src/main.c b/src/main.c
+index 25625f8..e99a29b 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -125,6 +125,9 @@ static const char *menu_labels[] = {
+ #define MENU_IDX_SECURITY  4
+ #define MENU_IDX_OFF       5
+ 
++// Time per column pair: 8000 per second, so 363 passes over the display
++#define SCAN_PERIOD           (FREQ_SYS / 8000)
++
+ #define ANI_BASE_SPEED_T      (200000) // uS
+ #define ANI_MARQUE_SPEED_T    (100000) // uS
+ #define ANI_FLASH_SPEED_T     (500000) // uS
+@@ -193,6 +196,7 @@ static void bm_transition()
+ void play_splash(xbm_t *xbm, int col, int row, int spT)
+ {
+ 	while (ani_xbm_scrollup_pad(xbm, 11, 11, 11, fb, 0, 0) != 0) {
++		led_show(fb);
+ 		DelayMs(spT);
+ 	}
+ }
+@@ -933,10 +937,12 @@ static void disp_charging()
+ 				fb_putchar(' ', 40, 2);
+ 			}
+ 			blink = !blink;
++			led_show(fb);
+ 			DelayMs(500);
+ 			elapsed_ms += 500;
+ 		} else {
+ 			disp_bat_stt(percent, 7, 2);
++			led_show(fb);
+ 			DelayMs(500);
+ 			elapsed_ms += 500;
+ 			return;
+@@ -1007,8 +1013,9 @@ int main()
+ 	usb_start();
+ 
+ 	led_init();
+-	// 88 ticks per pass over the display: about 80 passes per second
+-	TMR0_TimerInit(FREQ_SYS / 7000);
++	TMR1_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
++	PFIC_EnableIRQ(TMR1_IRQn);
++	TMR0_TimerInit(SCAN_PERIOD);
+ 	TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
+ 	PFIC_EnableIRQ(TMR0_IRQn);
+ 
+@@ -1060,28 +1067,39 @@ int main()
+ 	disp_menu();
+ 	while (1) {
+ 		TMOS_SystemProcess();
++		led_show(fb);
+ 	}
+ }
+ 
++// Lights the next column pair
+ __INTERRUPT
+ __HIGH_CODE
+ void TMR0_IRQHandler(void)
+ {
+-	static int i;
+-	int state;
++	if (!TMR0_GetITFlag(TMR0_3_IT_CYC_END))
++		return;
++	TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+ 
+-	if (TMR0_GetITFlag(TMR0_3_IT_CYC_END)) {
+-		i++;
+-		state = i&3;
++	led_scan_step();
+ 
+-		if (state == 0) {
+-			if ((i >> 1) >= LED_COLS)
+-				i = 0;
+-			led_write2dcol(i >> 2, fb[i >> 1], fb[(i >> 1) + 1]);
+-		}
+-		else if (state > (badge_cfg.led_brightness&3))
+-			leds_releaseall();
+-
+-		TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
++	// Restart the timer that darkens it, a quarter of the time per level
++	uint32_t level = (badge_cfg.led_brightness & 3) + 1;
++	R8_TMR1_CTRL_MOD = RB_TMR_ALL_CLEAR;
++	TMR1_ClearITFlag(TMR0_3_IT_CYC_END);
++	if (level < BRIGHTNESS_LEVELS) {
++		R32_TMR1_CNT_END = level * (SCAN_PERIOD / BRIGHTNESS_LEVELS);
++		R8_TMR1_CTRL_MOD = RB_TMR_COUNT_EN;
+ 	}
+ }
++
++// Darkens the column pair, once per step
++__INTERRUPT
++__HIGH_CODE
++void TMR1_IRQHandler(void)
++{
++	if (!TMR1_GetITFlag(TMR0_3_IT_CYC_END))
++		return;
++	R8_TMR1_CTRL_MOD = RB_TMR_ALL_CLEAR; // stop
++	TMR1_ClearITFlag(TMR0_3_IT_CYC_END);
++	led_scan_off();
++}
+diff --git a/src/pong.c b/src/pong.c
+index 0b57333..f41c2e5 100644
+--- a/src/pong.c
++++ b/src/pong.c
+@@ -90,6 +90,7 @@ static void show_result(uint8_t player_won)
+     buf[7] = '\0';
+     game_puts(buf, 2, 6);
+ 
++    led_show(pong_fb);
+     DelayMs(3000);
+ }
+ 
+diff --git a/src/power.c b/src/power.c
+index 27620c2..0e9cc29 100644
+--- a/src/power.c
++++ b/src/power.c
+@@ -6,6 +6,10 @@
+ 
+ void poweroff()
+ {
++	// The display timers would drive the pins again and wake the chip
++	PFIC_DisableIRQ(TMR0_IRQn);
++	PFIC_DisableIRQ(TMR1_IRQn);
++
+ 	// Stop wasting energy
+ 	GPIOA_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
+ 	GPIOB_ModeCfg(GPIO_Pin_All, GPIO_ModeIN_Floating);
+diff --git a/src/usb/ctrl.c b/src/usb/ctrl.c
+index 30aa7dd..e5517ea 100644
+--- a/src/usb/ctrl.c
++++ b/src/usb/ctrl.c
+@@ -31,7 +31,7 @@ static void route_interfaces(USB_SETUP_REQ *request)
+ 	uint8_t ifn = request->wIndex & 0xff;
+ 	PRINT("wInterfaceNumber: 0x%02x\n", ifn);
+ 
+-	if (if_handlers[ifn])
++	if (ifn < USB_IF_COUNT && if_handlers[ifn])
+ 		if_handlers[ifn](request);
+ }
+ 
+diff --git a/src/usb/setup.c b/src/usb/setup.c
+index a8a36ff..7112151 100644
+--- a/src/usb/setup.c
++++ b/src/usb/setup.c
+@@ -7,7 +7,7 @@
+ uint8_t *cfg_desc;
+ 
+ // FIXME: here wasting 1KiB of ram
+-void (*if_handlers[256])(USB_SETUP_REQ *request);
++void (*if_handlers[USB_IF_COUNT])(USB_SETUP_REQ *request);
+ void (*ep_handlers[7])();
+ 
+ /* Configuration Descriptor template */
+@@ -56,7 +56,7 @@ int ep_cb_register(int ep_num, void (*cb)())
+ 
+ int if_cb_register(uint8_t if_num, void (*cb)(USB_SETUP_REQ *request))
+ {
+-	if (if_handlers[if_num]) // already registered
++	if (if_num >= USB_IF_COUNT || if_handlers[if_num]) // already registered
+ 		return -1;
+ 
+ 	if_handlers[if_num] = cb;
+diff --git a/src/usb/utils.h b/src/usb/utils.h
+index 595a8b7..2e4c677 100644
+--- a/src/usb/utils.h
++++ b/src/usb/utils.h
+@@ -12,6 +12,9 @@ enum USB_RESPONSE_TYPE {
+ 
+ void cfg_desc_append(void *desc);
+ int ep_cb_register(int ep_num, void (*cb)());
++// Dotwave change: was 256. Frees 1 KB of RAM for messages; 3 are in use.
++#define USB_IF_COUNT 8
++
+ int if_cb_register(uint8_t if_num, void (*cb)(USB_SETUP_REQ *request));
+ void dma_register(uint8_t endpoint_number, void *buf_addr);
+ 

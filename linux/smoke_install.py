@@ -1,6 +1,7 @@
 """Full Qt + packaged Rust CH582 installer smoke test, backed by in-memory USB only."""
 
 import ctypes
+import json
 import os
 import sys
 import tempfile
@@ -14,6 +15,12 @@ import isp_usb
 from test_firmware import VARIANT, FakeBootloader
 
 import firmware
+
+# The editor offers the newest version first. The library sends whole blocks of 1 KB.
+RELEASE = json.loads((Path(__file__).resolve().parents[1] / "firmware/catalog.json").read_text())[
+    "releases"
+][0]
+BLOCKS = -(-next(i["bytes"] for i in RELEASE["images"] if i["variant"] == VARIANT) // 1024)
 
 
 class SimulatedCH582(FakeBootloader):
@@ -59,7 +66,7 @@ class SimulatedCH582(FakeBootloader):
             return bytes([0x82])
         if op == 0xA4:
             assert 0xA8 in self.commands
-            assert int.from_bytes(request[3:], "little") == 186
+            assert int.from_bytes(request[3:], "little") == BLOCKS + 1
         elif op in (0xA5, 0xA6):
             # Check order and compare exactly what the library sent back for verification.
             assert 0xA4 in self.commands
@@ -73,7 +80,7 @@ class SimulatedCH582(FakeBootloader):
                 assert self.written[address : address + len(chunk)] == chunk
                 self.verified += len(chunk)
         elif op == 0xA2:
-            assert self.verified == len(self.written) == 185 * 1024
+            assert self.verified == len(self.written) == BLOCKS * 1024
         else:
             assert op == 0xA8
         return bytes(2)
@@ -164,7 +171,7 @@ def exercise(studio, device):
         assert prompts == [True] and device.commands[-1] == 0xA2
         assert device.commands.count(0xAB) == 2
         assert device.commands[: device.commands.index(0xA8)].count(0xAB) == 2
-        assert device.verified == len(device.written) == 185 * 1024
+        assert device.verified == len(device.written) == BLOCKS * 1024
         assert device.events[-4:] == ["release", "unwrap", "exit", "close"]
         assert not studio.worker.installing
         print(

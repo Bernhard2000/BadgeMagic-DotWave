@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the bundled development images from pinned FOSSASIA source, one patch and the pinned compiler.
+"""Rebuild the bundled development images from pinned FOSSASIA source, the patches and the pinned compiler.
 
 This runs FOSSASIA's own release script and accepts only the digests in firmware/catalog.json.
 With --pin it records the digests of a new version.
@@ -58,9 +58,10 @@ def build(release, gcc, output):
         subprocess.run(
             ["git", "-C", source, "checkout", "--quiet", "--detach", release["commit"]], check=True
         )
-        subprocess.run(["git", "-C", source, "apply", PATCHES / release["patch"]], check=True)
+        patches = [PATCHES / name for name in release["patches"]]
+        subprocess.run(["git", "-C", source, "apply", *patches], check=True)
         env = {k: v for k, v in os.environ.items() if k != "RELEASE_VERSION"}
-        # Name the change in the version that the badge reports. The USB serial has room for "v0.2" only.
+        # Name the changes in the version that the badge reports. The USB serial has room for "v0.2" only.
         env["MAKEFLAGS"] = f"VERSION={release['version']} VERSION_ABBR={release['version'].split('-')[0]}"
         script = source / "tools/release/build-release.sh"
         subprocess.run(

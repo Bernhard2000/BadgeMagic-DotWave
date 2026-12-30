@@ -114,9 +114,9 @@ def generate(platform, env):
         "FOSSASIA Badge Magic firmware · Apache-2.0",
         *REVIEWED,
         *(
-            f"{r['version']} contains a Dotwave change: {r['patch']}"
+            f"{r['version']} contains Dotwave changes: {', '.join(r['patches'])}"
             for r in catalog["releases"]
-            if "patch" in r
+            if "patches" in r
         ),
         files([NOTICES / "FOSSASIA-LICENSE.md"]),
         "Bundled full images and SHA-256 digests",

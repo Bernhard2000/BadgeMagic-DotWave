@@ -22,6 +22,7 @@ BUNDLE = (
     "linux/worker.py",
     "linux/firmware.py",
     "linux/isp_usb.py",
+    "linux/show.py",
     "linux/terminal.py",
     "dist/index.html",
     "dist/icon.svg",

@@ -71,7 +71,13 @@ Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfe
 
 - Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take over a minute. Keep the badge nearby.
 - If the badge explicitly shows a [four-digit PIN](https://github.com/fossasia/badgemagic-firmware/blob/master/src/BLEsecurity.md), enter it for that connection. Dotwave sends it once on compatible FOSSASIA badges. Leave it blank on standard badges.
-- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. It exits live mode after 15 seconds without a frame and attempts to restore playback when the window closes. Live mode never falls back to writing a stored program or installing firmware.
+- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. Live mode never falls back to writing a stored program or installing firmware.
+
+## Keep a show running in the background
+
+The New Year show and the other live displays run in their own player. Close the window and the show continues with an icon in the system tray. Click it to return, or stop the show from its menu. Starting Dotwave again brings back the running window. On desktops without a tray, the window minimizes instead of closing.
+
+The player asks logind to prevent sleep while a show runs, including when a laptop lid closes. If your system refuses that, keep the lid open. If the badge goes out of range, the player reconnects and continues at the current second. Long text streaming and games end with their dialog, and any other live session ends after 15 seconds without a frame.
 
 ## Identify the installed firmware
 
@@ -89,8 +95,14 @@ To check over Bluetooth, open **Firmware → Read a Bluetooth version**, choose 
 
 1. Check the [board identification guide](https://github.com/fossasia/badgemagic-firmware/blob/master/CH582.md) before selecting an image. Match the connector, generation, key count and, where applicable, the KEY2 position. Stop if uncertain. Dotwave only offers the seven full [FOSSASIA v0.2 release images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) embedded in the native installer. A message-program `.bin` is never an installation image.
 2. Keep the computer powered, awake and connected throughout the install. Stop any live display and disconnect other WCH bootloaders. Review the risk acknowledgements and prepare the selection before connecting in ISP mode. The bootloader can time out in about ten seconds. Follow the [FOSSASIA ISP instructions](https://github.com/fossasia/badgemagic-firmware#installation) for your hardware.
-3. Scan for exactly one `4348:55e0` USB bootloader. A locked device needs temporary read/write access to its specific `/dev/bus/usb` node. The normal hidraw rule does not cover this device. Review the command shown in the app, then run it in a terminal if you choose to grant access. It uses `sudo` and `setfacl` from the `acl` package and checks the USB IDs, port, attachment and device numbers first. Dotwave never runs it. If the badge reconnects, scan again and use the new command. Do not run Dotwave as root.
-4. An optional probe identifies the chip and bootloader and reads a settings marker. This does not erase, program or reset the badge. Treat the marker only as a hint. It may be absent or stale on a previously flashed device.
+3. Scan for exactly one `4348:55e0` USB bootloader. A locked device needs temporary read/write access to its specific `/dev/bus/usb` node. The normal hidraw rule does not cover this device. The easiest way is a permanent rule, which **Start the bootloader** in the app offers as a command. Run it once, before you start the bootloader.
+
+```sh
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="4348", ATTR{idProduct}=="55e0", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/71-dotwave-bootloader.rules && sudo udevadm control --reload-rules
+```
+
+   For a single connection, review the command shown for the detected device and run it in a terminal instead. It uses `sudo` and `setfacl` from the `acl` package and checks the USB IDs, port, attachment and device numbers first. Dotwave never runs it. If the badge reconnects, scan again and use the new command. Do not run Dotwave as root.
+4. **Start the bootloader** identifies the chip and bootloader by itself and reads a settings marker and, on stock build B, the board number. This does not erase, program or reset the badge. Treat the marker only as a hint. It may be absent or stale on a previously flashed device.
 5. Check the exact variant, type `FLASH` and choose Install. Recheck the target and variant in the Linux confirmation dialog. **No** is the default. The installer requires a CH582 with bootloader `02.40` and verifies the bundled image before resetting the chip configuration and writing firmware. Dotwave requests a system sleep inhibitor from logind when available and warns if that fails. Once approved, installation cannot be cancelled. Leave the badge connected until verification finishes.
 6. Reconnect normally and check the reported firmware. A reset can disconnect the USB interface before the final acknowledgement. If installation failed after writing began, the badge may need recovery in ISP mode. Review the error and board choice before attempting another install. Dotwave never retries automatically.
 
@@ -107,6 +119,7 @@ python3 linux/smoke.py --editor dist
 python3 linux/smoke_draft.py
 python3 linux/smoke_transfer.py
 python3 linux/smoke_firmware.py
+python3 linux/smoke_show.py
 # With the optional native adapter built
 python3 linux/smoke_install.py
 python3 linux/smoke_package.py

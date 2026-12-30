@@ -24,6 +24,16 @@ These commands build the editor with USB and Bluetooth messaging and version che
 
 The first launch includes a greeting, a moonlit city animation and a second scroll. Change the message, select **Fit still** to try fitting a name on one screen, or choose **Scroll left**. Tap Play to preview it. On a phone, find playback settings under **Motion**. The project menu includes **Guide & shortcuts** and **Load demo**.
 
+## New Year's Eve
+
+Open **Live → New Year**. The badge counts down to midnight and shows the current time at least every 30 seconds until the last minute, which belongs to the countdown alone. In between it plays greetings, a world tour of places that reach midnight earlier, and animations you pick. Fireworks, wishes and the time follow after midnight. Texts are available in German, English or both, and **Other date** turns the show into a birthday or any other countdown.
+
+**With live mode** (FOSSASIA open firmware) choose the badge and start the show. It keeps running while you use other apps, lock the phone or close the window. Android displays a notification with a stop button. Linux keeps an icon in the system tray. If the badge leaves Bluetooth range, the show returns at the right second as soon as the badge is back. **Rehearse midnight** jumps to the last 15 seconds. Try that on your own phone and badge before the party, because some phones stop background apps early.
+
+**With stock firmware** there is no live mode. Choose **Create stored set**, send the six messages once, and use the badge button to select the countdown at 23:59:50.
+
+**Live frames never write to flash.** They stay in the badge's memory. Both apps refuse anything but the three live commands during a show, and there is no fallback to repeated uploads. A stored transfer rewrites the flash once.
+
 ## Connect and send
 
 1. Attach a USB data cable or put the badge in Bluetooth transfer mode. On Linux, `./dotwave --diagnose` checks the USB interface and write permission without sending anything. Add `--ble` to scan nearby badges.
@@ -37,36 +47,44 @@ Some stock badges use an 8-bit block counter for each message. [Stock build B](h
 
 ## Check and update firmware
 
-Open **Connect badge → Firmware** or **Project menu → Badge firmware**. The app can read USB details, request a Bluetooth firmware revision, and check the original four-byte settings marker on a supported USB bootloader. The stock `wch.cn CH583` label alone identifies neither the exact build nor the silicon.
+Open **Connect badge → Firmware** or **Project menu → Badge firmware**. The app can read USB details, request a Bluetooth firmware revision, and check the chip, stock build and recorded board on a supported USB bootloader. The stock `wch.cn CH583` label alone identifies neither the exact build nor the silicon.
 
 ![Dotwave identifies a connected USB badge and displays the separate optional update](docs/screenshots/firmware.png)
 
-**Flashing is optional and can permanently disable the wrong board.** Dotwave includes seven verified, standalone [FOSSASIA v0.2 images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) for supported 44 × 11 CH582M hardware. Check the physical board and wiring first. The installer requires the CH582 USB bootloader revision 02.40, a matching bundled image and two-stage confirmation. It checks the firmware after programming. There is no automatic backup or rollback. [Read the installation and recovery notes](docs/firmware.md).
+**Flashing is optional and can permanently disable the wrong board.** Dotwave includes seven verified, standalone [FOSSASIA v0.2 images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) for supported 44 × 11 CH582M hardware. Check the physical board and wiring first. The installer requires the CH582 USB bootloader revision 02.40, a matching bundled image and two-stage confirmation. It checks the firmware after programming. There is no automatic backup or rollback.
+
+**Can it be done over USB with the case closed?** Later updates can, because open firmware starts the bootloader when you hold KEY2. The first install usually cannot. The chip only checks that button when it gets power, and the battery never lets go of it. **Start the bootloader** in the app lists every known way, from easiest to hardest, and recognizes the badge the moment one works. [Read the installation and recovery notes](docs/firmware.md).
 
 ## Make art and animations
 
 - **Text** offers four pixel fonts, spacing, baseline, inline clipart, emoji and warnings for unsupported characters. Try `BYE :bee:   :coffee: BREAK`. Selecting a custom stamp embeds its pixels in the text, so deleting the original does not break the message.
 - **Draw** supports pen, eraser, lines, rectangles, ellipses, fill, move and stamps. Mirror strokes, change brush size, zoom, pan, flip, center, shift or invert. Drawing on text makes a pixel copy of the first screen when a slot is free. The **Text** tool on artwork can add or cut lettering on one frame or every frame.
 - **Animate** lets you scrub, duplicate, reorder and edit frames. Onion skin shows the previous frame. Reverse a loop, make a ping-pong sequence, generate a motion preset or turn text into pages. **Fit to memory** reduces an oversized animation to the remaining space. Undo restores the original.
-- **Clipart** includes 203 still icons in 21 categories and 16 original animated scenes. Quick picks include coffee, beer, radiation, Wi-Fi, fish, chicken, bee and Pepe. Search, favorite, insert in text, stamp, or make a separate message.
-- **Live display** offers a clock, countdown, two-team scoreboard and playlist. Save the current frame to a regular message or broadcast it over compatible Bluetooth firmware.
+- **Clipart** includes 431 still icons in 32 categories and 42 original animated scenes. Quick picks include coffee, beer, radiation, Wi-Fi, fish, chicken, bee and Pepe. Search, favorite, insert in text, stamp, or make a separate message.
+- **Templates** has 32 finished messages in English and German, from name badges to birthdays. Fill in your words, or let **Surprise me** combine text, art and motion.
+- **Motion presets** turn a text or drawing into a loop, among them typewriter, explode, rain, fire, roll and blinds.
+- **Live display** offers the New Year show, a clock, countdown, two-team scoreboard, playlist and eight visuals such as fire, falling code and the Game of Life. Save a frame or loop as a regular message, or broadcast it over compatible Bluetooth firmware.
+- **Play** has Snake, Pong and Jump, dice, a coin, an oracle and a name draw. They run in the preview and, with live mode, on the badge.
 
 | What you want to move | Where to find it |
 | --- | --- |
-| A project with editable text, settings and custom art | Project menu → Export project / Open project, `.dotwave.json` |
+| Everything on this device | Saved projects → Back up all / Restore backup |
+| One project with editable text and settings | Project menu → Export file / Open file, `.dotwave.json` |
 | A reusable pack | Clipart → Save pack / Import, `.art.json` |
 | An image, animation or grid | Clipart → Import for PNG, JPEG, WebP, GIF, 44/48-column strips or Badge Magic JSON. Use the Android camera button for a new photo. |
 | A drawing or loop | Export artwork for PNG, SVG, GIF, 44/48-column PNG strip, JSON grid or a Dotwave clip |
 | The exact program before transport padding | Send to badge → Binary, `.bin` for inspection or compatible external tools |
 | A long source document | Long text → Open .txt / Save source as text |
 
-Use the import preview to crop, scale, adjust the threshold, dither or invert an image before saving. The editor keeps a working draft on the device. **Saved projects** holds named copies separately. Long text has its own draft and bookmark. Export important work before clearing app data or uninstalling.
+Use the import preview to crop, scale, adjust the threshold, dither or invert an image before saving. 
+
+**Saving.** The editor always keeps your working draft. **Ctrl S** stores it as a project on the device, and an orange dot marks unsaved changes. Each project keeps its last ten versions. Work you replace without saving stays under **Unsaved drafts**, and deleted projects stay in the trash for 30 days. **My art** is available in every project and can be grouped in collections. Long text has its own draft and bookmark. Use **Back up all** before clearing app data or uninstalling. Restoring merges the file with what is there and keeps newer work.
 
 ## Use the artwork outside the app
 
-Extract `dotwave-clipart.zip` and open `index.html`. This offline catalogue has all 219 designs and 705 individual artwork files. Play or stop the loops, filter by category, or search for a word like `WLAN`. Enter a complete shortcut such as `:bee:` to match just that design. The editor uses the same search terms.
+Extract `dotwave-clipart.zip` and open `index.html`. This offline catalogue has all 473 designs and 1,545 individual artwork files. Play or stop the loops, filter by category, or search for a word like `WLAN`. Enter a complete shortcut such as `:bee:` to match just that design. The editor uses the same search terms.
 
-Each design includes a 44 × 11 PNG, SVG and Badge Magic JSON grid. The 16 scenes also include a looping GIF and two horizontal PNG strips with 44 or 48 columns per frame. The other three formats show the first frame. The catalogue shows amber previews. The files are monochrome. **Save Dotwave pack** downloads the entire collection as one editable file for import under **Clipart**.
+Each design includes a 44 × 11 PNG, SVG and Badge Magic JSON grid. The 42 scenes also include a looping GIF and two horizontal PNG strips with 44 or 48 columns per frame. The other three formats show the first frame. The catalogue shows amber previews. The files are monochrome. **Save Dotwave pack** downloads the entire collection as one editable file for import under **Clipart**.
 
 ## Read a book-length text
 
@@ -79,7 +97,7 @@ Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up
 | USB queue | Sends each section in order, waiting an estimated playback time between uploads. Start with a short test. Increase **Time per section** if a line is cut short. There can be gaps, and every upload rewrites the badge's storage. Some models show charging while plugged in. |
 | Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support, F056 status notifications, F057 writes and an ATT MTU of at least 92. Radio speed can limit playback. |
 
-Keep the app in the foreground. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
+Keep the app in the foreground while reading a long text. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
 
 ## Small scannable codes
 
@@ -103,6 +121,7 @@ python3 linux/smoke.py --editor dist
 python3 linux/smoke_draft.py
 python3 linux/smoke_transfer.py
 python3 linux/smoke_bluez.py
+python3 linux/smoke_show.py
 python3 linux/smoke_firmware.py
 python3 linux/smoke_install.py
 python3 linux/smoke_package.py
@@ -116,7 +135,7 @@ The UI tests use Chromium. Set `CHROMIUM` to its executable or install Playwrigh
 
 `npm run package` builds both apps, runs the Android unit tests and lint, verifies the APK signature and alignment, and compares every packaged editor file and native installer against the build. It creates the Linux archive, personal APK, sample and clipart ZIPs and SHA-256 checksums in `build/`. With dependencies cached, use `npm run package -- --offline`. Add `--instrumentation` to also build the Android test APK.
 
-Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to export a project, **Ctrl Shift S** for saved copies, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.
+Use `npm run dev` for a loopback-only browser preview. Hardware access needs a native host. The full editor can also be opened locally from `dist/index.html`. Press **?** for shortcuts. Use **Ctrl S** to save, **Ctrl P** for saved projects, **Ctrl Shift E** to export a file, **Ctrl Enter** to review a transfer and **[** or **]** to step through frames.
 
 ## References
 

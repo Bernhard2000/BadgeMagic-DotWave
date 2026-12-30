@@ -38,6 +38,35 @@ export function Guide({ close }: { close: () => void }) {
           </p>
         </details>
         <details>
+          <summary>New Year show</summary>
+          <p>
+            Open <b>Live → New Year</b>. The show counts down to midnight, shows the time often and plays
+            greetings and animations in between. <b>Rehearse midnight</b> jumps to the last seconds, so try it
+            before the party.
+          </p>
+          <p>
+            Playing on the badge needs open firmware with live mode. The show then goes on while you use other
+            apps. Android shows a notification for it, and Linux keeps it in the system tray. Live frames stay
+            in the badge’s memory and never wear its flash.
+          </p>
+          <p>
+            For a stock badge choose <b>Create stored set</b>, send it once and pick the countdown with the
+            badge button at 23:59:50.
+          </p>
+        </details>
+        <details>
+          <summary>Templates, games and party tools</summary>
+          <p>
+            <b>Templates</b> fills finished messages with your own words, in English or German.{' '}
+            <b>Surprise me</b> puts one together for you.
+          </p>
+          <p>
+            <b>Play</b> has Snake, Pong and Jump, plus dice, a coin, an oracle and a name draw. On a badge
+            with live mode the game appears on the LEDs while you hold the controls. <b>Live → Visuals</b>{' '}
+            runs fire, stars, falling code and more, and can save a loop as a normal message.
+          </p>
+        </details>
+        <details>
           <summary>Draw, animate and reuse artwork</summary>
           <p>
             Drawing over text creates a separate pixel copy of the first screen. For an entire scrolling
@@ -73,8 +102,8 @@ export function Guide({ close }: { close: () => void }) {
           <summary>Check firmware or install an update</summary>
           <p>
             Open <b>Connect badge → Firmware</b> to check USB details or read the Bluetooth firmware version.
-            Stock badges may report no version. Check the original build marker before installing anything if
-            the unit still has its factory settings.
+            Stock badges may report no version. <b>Start the bootloader</b> lists the ways to get there, waits
+            for the badge and checks its board without changing anything.
           </p>
           <p>
             The optional USB installer contains seven FOSSASIA v0.2 variants for CH582M badges. Check the 44 ×
@@ -82,9 +111,10 @@ export function Guide({ close }: { close: () => void }) {
             confirm compatibility. The wrong image can permanently disable the badge.
           </p>
           <p>
-            Prepare the selection first. Enter the USB bootloader, scan USB, and confirm the exact image in
-            the native prompt. Keep the app open and the cable connected through verification. To check the
-            running version after restart, use <b>Check version</b>.
+            Prepare the selection first, then start the USB bootloader. Dotwave notices it by itself. Choose
+            Install and confirm the exact image in the native prompt. Keep the app open and the cable
+            connected through verification. To check the running version after restart, use{' '}
+            <b>Check version</b>.
           </p>
         </details>
         <details>
@@ -98,12 +128,12 @@ export function Guide({ close }: { close: () => void }) {
           </p>
           <p>
             Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming
-            for frequent updates on compatible FOSSASIA firmware with F055. Streaming stops when you leave the
-            app.
+            for frequent updates on compatible FOSSASIA firmware with F055. Long text stops streaming when you
+            leave the app. Live displays continue in the background.
           </p>
           <p>
-            In <b>Live display</b>, try a clock, countdown, score or playlist. Save a frame for a standard
-            badge or broadcast changes to a compatible one.
+            In <b>Live display</b>, try a clock, countdown, score, visuals or playlist. Save a frame for a
+            standard badge or broadcast changes to a compatible one.
           </p>
         </details>
         <details>

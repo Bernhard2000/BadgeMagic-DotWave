@@ -46,6 +46,10 @@ def verify(work):
                 or path.name.startswith("test_")
             ):
                 raise RuntimeError(f"Unexpected archive entry: {member.name}")
+    with tarfile.open(package) as archive:
+        shipped = {Path(name).name for name in archive.getnames() if name.endswith(".py")}
+    modules = {path.name for path in (ROOT / "linux").glob("*.py")}
+    assert shipped == {name for name in modules if not name.startswith(("smoke", "test_"))}
     shutil.unpack_archive(package, work)
     data = work / "user apps"
     env = dict(os.environ, XDG_DATA_HOME=str(data), HOME=str(work))

@@ -124,7 +124,7 @@ export const host = {
     })
   },
   async info(): Promise<HostInfo> {
-    return (await bridge()) ? request({ op: 'info' }) : { platform: 'web', version: '1.0.0' }
+    return (await bridge()) ? request({ op: 'info' }) : { platform: 'web', version: '1.1.0' }
   },
   firmwareStatus: (requestAccess = false) =>
     request<FirmwareStatus>({ op: 'firmwareStatus', ...(requestAccess ? { requestAccess: true } : {}) }),

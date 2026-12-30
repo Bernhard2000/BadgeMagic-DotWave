@@ -1,6 +1,6 @@
 [package]
 name = "dotwave-isp"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 publish = false
 description = "Dotwave USB adapter for the CH582 Badge Magic bootloader"

@@ -658,7 +658,7 @@ export function Firmware({ close }: { close: () => void }) {
                   description={
                     r.download
                       ? 'Refreshes the display 45 times per second. Text can flicker and stutter.'
-                      : 'Unreleased FOSSASIA code with two Dotwave changes. Refreshes the display about 360 times per second, scrolls evenly and plays new messages right after a transfer.'
+                      : 'Unreleased FOSSASIA code with two Dotwave changes. Refreshes the display 360 times per second, scrolls evenly with steady brightness and plays new messages right after a transfer.'
                   }
                   active={version === r.version}
                   onClick={() => {

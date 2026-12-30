@@ -23,10 +23,10 @@ index 9e93bea..6fb6e8d 100644
  }
  
 diff --git a/src/leddrv.c b/src/leddrv.c
-index 6344694..22a2b7f 100644
+index 6344694..8558cdb 100644
 --- a/src/leddrv.c
 +++ b/src/leddrv.c
-@@ -263,4 +263,125 @@ void led_write2row_raw(int row, int which_half, uint32_t val)
+@@ -263,4 +263,135 @@ void led_write2row_raw(int row, int which_half, uint32_t val)
  		g_pindrive_strong = 0xFFFFFFFF;
  
  	led_apply_bank_states(out_A, dir_A, out_B, dir_B);
@@ -40,15 +40,22 @@ index 6344694..22a2b7f 100644
 + * led_show() computes the pins of all column pairs once per picture, in the
 + * main loop. The timer interrupts only copy them to the ports, which keeps
 + * them short enough for a much higher refresh rate. A new picture replaces the
-+ * old one between two passes over the display, so it never tears, and every
-+ * step of a scrolling text stays visible for nearly the same time.
++ * old one between two passes over the display, so it never tears.
++ *
++ * One pin feeds all lit leds of a column pair, so each of them gets less
++ * current the more are lit. A scrolling text changes the pairs with every
++ * step. Like the original firmware, always drive the feeding pin strongly and
++ * light a pair for longer the more leds it has.
 + */
-+#define SCAN_STRONG (1UL << 31) // no such pin on port B, marks strong drive
++#define SCAN_LEDS_MIN 4 // light fewer leds for as long as this many
 +
 +typedef struct {
-+	uint32_t dir_b; // pins to drive on port B, and SCAN_STRONG
-+	uint32_t dir_a; // pins to drive on port A
++	uint32_t dir_b; // pins to drive on port B
++	uint16_t dir_a; // pins to drive on port A
++	uint16_t leds;  // how long to light them
 +} scan_step_t;
++
++volatile uint32_t led_passes;
 +
 +static scan_step_t scan_buf[2][LED_SCAN_STEPS];
 +static scan_step_t *volatile scan_now = scan_buf[0];
@@ -57,7 +64,7 @@ index 6344694..22a2b7f 100644
 +static void scan_compute(scan_step_t *step, int dcol, uint16_t col1, uint16_t col2)
 +{
 +	uint32_t dir_a = 0, dir_b = 0;
-+	int on_count = 0;
++	int leds = 0;
 +
 +	// first leds in first two columns are switched
 +	if (dcol == 0) {
@@ -71,7 +78,7 @@ index 6344694..22a2b7f 100644
 +		int on = i == dcol; // this pin feeds the leds of the column pair
 +		if (!on) {
 +			on = val & 0x01;
-+			on_count += on;
++			leds += on;
 +			val >>= 1;
 +		}
 +		if (!on)
@@ -82,8 +89,13 @@ index 6344694..22a2b7f 100644
 +			dir_b |= led_pins[i].pin_mask;
 +	}
 +
++	if (leds < SCAN_LEDS_MIN)
++		leds = SCAN_LEDS_MIN;
++	if (leds > LED_SCAN_LEDS_MAX)
++		leds = LED_SCAN_LEDS_MAX;
 +	step->dir_a = dir_a;
-+	step->dir_b = dir_b | (on_count > 5 ? SCAN_STRONG : 0);
++	step->dir_b = dir_b;
++	step->leds = leds;
 +}
 +
 +// Only from the main loop
@@ -121,12 +133,13 @@ index 6344694..22a2b7f 100644
 +}
 +
 +__HIGH_CODE
-+void led_scan_step(void)
++uint32_t led_scan_step(void)
 +{
 +	static uint32_t i;
 +
 +	if (++i >= LED_SCAN_STEPS) {
 +		i = 0;
++		led_passes++;
 +		if (scan_next) {
 +			scan_now = scan_next;
 +			scan_next = NULL;
@@ -135,8 +148,6 @@ index 6344694..22a2b7f 100644
 +
 +	const scan_step_t *step = &scan_now[i];
 +	const pindesc_t *feed = &led_pins[i];
-+	uint32_t dir_a = step->dir_a;
-+	uint32_t dir_b = step->dir_b & ~SCAN_STRONG;
 +	uint32_t out_a = 0, out_b = 0;
 +
 +	if (feed->bank == &g_PinBanks.A)
@@ -147,47 +158,64 @@ index 6344694..22a2b7f 100644
 +	led_scan_off();
 +	R32_PA_OUT = (R32_PA_OUT & ~g_PinBanks.A.bankpins_mask) | out_a;
 +	R32_PB_OUT = (R32_PB_OUT & ~g_PinBanks.B.bankpins_mask) | out_b;
-+	if (step->dir_b & SCAN_STRONG) {
-+		R32_PA_PD_DRV |= dir_a;
-+		R32_PB_PD_DRV |= dir_b;
-+	}
-+	R32_PA_DIR |= dir_a;
-+	R32_PB_DIR |= dir_b;
++	R32_PA_PD_DRV |= out_a;
++	R32_PB_PD_DRV |= out_b;
++	R32_PA_DIR |= step->dir_a;
++	R32_PB_DIR |= step->dir_b;
++	return step->leds;
 +}
 diff --git a/src/leddrv.h b/src/leddrv.h
-index 2e03c8d..c2049bb 100644
+index 2e03c8d..f0cfe6c 100644
 --- a/src/leddrv.h
 +++ b/src/leddrv.h
-@@ -8,9 +8,14 @@
+@@ -8,9 +8,17 @@
  
  #define BRIGHTNESS_LEVELS   (4)
  
 +#define LED_SCAN_STEPS      (LED_COLS / 2) // column pairs per pass
++#define LED_SCAN_LEDS_MAX   (18)
++
++extern volatile uint32_t led_passes; // passes over the display so far
 +
  void led_init();
  void leds_releaseall();
  void led_write2dcol(int dcol, uint16_t col1_val, uint16_t col2_val);
  void led_write2row_raw(int row, int which_half, uint32_t val);
 +void led_show(const volatile uint16_t *fb); // make a finished picture visible
-+void led_scan_step(void);                   // light the next column pair
++uint32_t led_scan_step(void);               // light the next column pair, returns 4 to 18 for how long
 +void led_scan_off(void);                    // darken it again
  
  #endif /* __LEDDRV_H__ */
 diff --git a/src/main.c b/src/main.c
-index 25625f8..e99a29b 100644
+index 25625f8..d9bab28 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -125,6 +125,9 @@ static const char *menu_labels[] = {
+@@ -125,14 +125,19 @@ static const char *menu_labels[] = {
  #define MENU_IDX_SECURITY  4
  #define MENU_IDX_OFF       5
  
-+// Time per column pair: 8000 per second, so 363 passes over the display
-+#define SCAN_PERIOD           (FREQ_SYS / 8000)
+-#define ANI_BASE_SPEED_T      (200000) // uS
++// 360 passes over the display per second. All speeds are a multiple of 25 ms,
++// which is 9 passes, so every step stays visible for exactly the same time.
++#define SCAN_PASS_FREQ        (360)
++#define SCAN_PERIOD           (FREQ_SYS / (SCAN_PASS_FREQ * LED_SCAN_STEPS))
++#define ANI_PASSES(speed_level) \
++				((8 - (speed_level)) * (SCAN_PASS_FREQ / 40))
++// Light a column pair for this long per lit led. The lowest level matches the
++// original firmware at full brightness, the highest leaves 6 % dark.
++#define SCAN_ON_TIME(level)   (SCAN_PERIOD / 172 * (6 + (level)))
 +
- #define ANI_BASE_SPEED_T      (200000) // uS
  #define ANI_MARQUE_SPEED_T    (100000) // uS
  #define ANI_FLASH_SPEED_T     (500000) // uS
-@@ -193,6 +196,7 @@ static void bm_transition()
+ #define SCAN_BOOTLD_BTN_SPEED_T         (200000) // uS
+-#define ANI_SPEED_STRATEGY(speed_level) \
+-				(ANI_BASE_SPEED_T - ((speed_level) \
+-				* ANI_BASE_SPEED_T / 8))
+-
+ #define ANI_NEXT_STEP       (1 << 0)
+ #define ANI_MARQUE          (1 << 1)
+ #define ANI_FLASH           (1 << 2)
+@@ -193,6 +198,7 @@ static void bm_transition()
  void play_splash(xbm_t *xbm, int col, int row, int spT)
  {
  	while (ani_xbm_scrollup_pad(xbm, 11, 11, 11, fb, 0, 0) != 0) {
@@ -195,7 +223,121 @@ index 25625f8..e99a29b 100644
  		DelayMs(spT);
  	}
  }
-@@ -933,10 +937,12 @@ static void disp_charging()
+@@ -241,10 +247,57 @@ void load_bmlist()
+ 	bmlist_drop(curr_bm); // its buffer is already released
+ }
+ 
+-static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
++static int marque_step, flash_step;
++
++static uint32_t ani_due; // the pass that waits for the next step
++static volatile uint8_t ani_waiting;
++
++static void ani_next_step()
+ {
+-	static int marque_step, flash_step;
++	static int (*animations[])(bm_t *bm, uint16_t *fb) = {
++		ani_scroll_left,
++		ani_scroll_right,
++		ani_scroll_up,
++		ani_scroll_down,
++		ani_fixed,
++		ani_animation,
++		ani_snowflake,
++		ani_picture,
++		ani_laser
++	};
++
++	bm_t *bm = bmlist_current();
++	if (animations[LEGACY_GET_ANIMATION(bm->modes)])
++		if (animations[LEGACY_GET_ANIMATION(bm->modes)](bm, fb) == 0
++			&& is_play_sequentially) {
++			bm->anim_step = 0;
++			bmlist_gonext();
++		}
++	if (bm->is_flash) {
++		ani_flash(bm, fb, flash_step);
++	}
++	if (bm->is_marquee) {
++		ani_marque(bm, fb, marque_step);
++	}
+ 
++	uint32_t wait = ANI_PASSES(min(LEGACY_GET_SPEED(bm->modes), 7));
++	if (led_passes - ani_due >= wait)
++		ani_due = led_passes; // first step, or too late to catch up
++	ani_due += wait;
++	ani_waiting = 1;
++}
++
++// Timed by passes over the display, not by a separate clock
++static void ani_tick()
++{
++	if (ani_waiting && (int32_t)(led_passes - ani_due) >= 0) {
++		ani_waiting = 0;
++		ani_next_step();
++	}
++}
++
++static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
++{
+ 	if(events & SYS_EVENT_MSG) {
+ 		uint8 *pMsg = tmos_msg_receive(common_taskid);
+ 		if(pMsg != NULL)
+@@ -255,36 +308,7 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
+ 	}
+ 
+ 	if(events & ANI_NEXT_STEP) {
+-
+-		static int (*animations[])(bm_t *bm, uint16_t *fb) = {
+-			ani_scroll_left,
+-			ani_scroll_right,
+-			ani_scroll_up,
+-			ani_scroll_down,
+-			ani_fixed,
+-			ani_animation,
+-			ani_snowflake,
+-			ani_picture,
+-			ani_laser
+-		};
+-
+-		bm_t *bm = bmlist_current();
+-		if (animations[LEGACY_GET_ANIMATION(bm->modes)])
+-			if (animations[LEGACY_GET_ANIMATION(bm->modes)](bm, fb) == 0
+-				&& is_play_sequentially) {
+-				bm->anim_step = 0;
+-				bmlist_gonext();
+-			}
+-		if (bm->is_flash) {
+-			ani_flash(bm, fb, flash_step);
+-		}
+-		if (bm->is_marquee) {
+-			ani_marque(bm, fb, marque_step);
+-		}
+-
+-		uint32_t t = ANI_SPEED_STRATEGY(LEGACY_GET_SPEED(bm->modes));
+-		tmos_start_task(common_taskid, ANI_NEXT_STEP, t / 625);
+-
++		ani_next_step();
+ 		return events ^ ANI_NEXT_STEP;
+ 	}
+ 
+@@ -382,6 +406,7 @@ static void spawn_tasks()
+ static void start_ble_animation()
+ {
+ 	tmos_stop_task(common_taskid, ANI_NEXT_STEP);
++	ani_waiting = 0;
+ 	tmos_stop_task(common_taskid, ANI_MARQUE);
+ 	tmos_stop_task(common_taskid, ANI_FLASH);
+ 	memset(fb, 0, sizeof(fb));
+@@ -409,6 +434,7 @@ static void resume_from_streaming()
+ static void stop_all_animation()
+ {
+ 	tmos_stop_task(common_taskid, ANI_NEXT_STEP);
++	ani_waiting = 0;
+ 	tmos_stop_task(common_taskid, ANI_MARQUE);
+ 	tmos_stop_task(common_taskid, ANI_FLASH);
+ 	tmos_stop_task(common_taskid, BLE_NEXT_STEP);
+@@ -933,10 +959,12 @@ static void disp_charging()
  				fb_putchar(' ', 40, 2);
  			}
  			blink = !blink;
@@ -208,7 +350,7 @@ index 25625f8..e99a29b 100644
  			DelayMs(500);
  			elapsed_ms += 500;
  			return;
-@@ -1007,8 +1013,9 @@ int main()
+@@ -1007,8 +1035,9 @@ int main()
  	usb_start();
  
  	led_init();
@@ -220,10 +362,11 @@ index 25625f8..e99a29b 100644
  	TMR0_ITCfg(ENABLE, TMR0_3_IT_CYC_END);
  	PFIC_EnableIRQ(TMR0_IRQn);
  
-@@ -1060,28 +1067,39 @@ int main()
+@@ -1060,28 +1089,37 @@ int main()
  	disp_menu();
  	while (1) {
  		TMOS_SystemProcess();
++		ani_tick();
 +		led_show(fb);
  	}
  }
@@ -242,7 +385,7 @@ index 25625f8..e99a29b 100644
 -	if (TMR0_GetITFlag(TMR0_3_IT_CYC_END)) {
 -		i++;
 -		state = i&3;
-+	led_scan_step();
++	uint32_t leds = led_scan_step();
  
 -		if (state == 0) {
 -			if ((i >> 1) >= LED_COLS)
@@ -251,18 +394,15 @@ index 25625f8..e99a29b 100644
 -		}
 -		else if (state > (badge_cfg.led_brightness&3))
 -			leds_releaseall();
--
--		TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
-+	// Restart the timer that darkens it, a quarter of the time per level
-+	uint32_t level = (badge_cfg.led_brightness & 3) + 1;
++	// Restart the timer that darkens it
 +	R8_TMR1_CTRL_MOD = RB_TMR_ALL_CLEAR;
 +	TMR1_ClearITFlag(TMR0_3_IT_CYC_END);
-+	if (level < BRIGHTNESS_LEVELS) {
-+		R32_TMR1_CNT_END = level * (SCAN_PERIOD / BRIGHTNESS_LEVELS);
-+		R8_TMR1_CTRL_MOD = RB_TMR_COUNT_EN;
- 	}
- }
-+
++	R32_TMR1_CNT_END = leds * SCAN_ON_TIME(badge_cfg.led_brightness & 3);
++	R8_TMR1_CTRL_MOD = RB_TMR_COUNT_EN;
++}
+ 
+-		TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+-	}
 +// Darkens the column pair, once per step
 +__INTERRUPT
 +__HIGH_CODE
@@ -273,7 +413,7 @@ index 25625f8..e99a29b 100644
 +	R8_TMR1_CTRL_MOD = RB_TMR_ALL_CLEAR; // stop
 +	TMR1_ClearITFlag(TMR0_3_IT_CYC_END);
 +	led_scan_off();
-+}
+ }
 diff --git a/src/pong.c b/src/pong.c
 index 0b57333..f41c2e5 100644
 --- a/src/pong.c

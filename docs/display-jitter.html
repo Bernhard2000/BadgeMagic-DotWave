@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Why the display was jittery</title>
-<meta name="claude:search" content="Illustrated explainer about an LED name badge whose text flickered and stuttered after a firmware change. Two simulated badges run in slow motion side by side, followed by charts on refresh rate, uneven scroll steps, split pictures, changing brightness and LEDs that disturb the Bluetooth radio. Controls change the firmware, scroll speed and slow motion.">
+<meta name="claude:search" content="Illustrated explainer about an LED name badge whose text flickered and stuttered after a firmware change. Two simulated badges run in slow motion side by side, followed by charts and fixes for refresh rate, uneven scroll steps, split pictures, changing brightness, slow live mode and LEDs that disturb the Bluetooth radio, and how each fix was checked. Controls change the firmware, scroll speed and slow motion.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -51,6 +51,13 @@ nav a{text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
 .key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:16px;font-size:15px}
 .key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-2px;background:var(--c)}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px;margin-top:22px}
+.fix{border-top:5px solid var(--good);padding-top:16px;margin-top:34px}
+.fix p:last-child{margin-bottom:0}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:26px;margin-top:24px}
+.flow div{border-top:5px solid var(--good);padding-top:12px}.flow p{margin:0}
+.list{margin:22px 0 0;padding:0;list-style:none}
+.list li{display:grid;grid-template-columns:minmax(0,17em) minmax(0,1fr);gap:4px 30px;padding:14px 0;border-top:1px solid var(--line)}
+.list b{font-size:17.5px;line-height:1.3}.list span{max-width:68ch}
 .big{font-size:clamp(38px,5.4vw,58px);font-weight:800;font-stretch:115%;line-height:1;display:block;margin-bottom:6px}
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 36px;margin-top:26px}
 svg{display:block;width:100%;height:300px;margin-top:14px;touch-action:pan-y}
@@ -65,8 +72,8 @@ details{margin-top:18px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 table{border-collapse:collapse;width:100%;margin-top:14px;font-size:15.5px}
 th,td{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}
 td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{content:"✓ ";color:var(--good);font-weight:700}
-@media(max-width:820px){.two,.three{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr) auto}.row .strip{grid-column:1/-1;grid-row:2}.row .axis{grid-column:1/-1}.row>span:empty{display:none}}
-@media(max-width:600px){.pat{grid-template-columns:minmax(0,1fr)}.pat .badge{max-width:230px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:first-child{font-weight:700;font-size:17px}.stack td[data-l]::after{content:" (" attr(data-l) ")";color:var(--soft)}}
+@media(max-width:820px){.two,.three,.list li{grid-template-columns:minmax(0,1fr)}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:minmax(0,1fr) auto}.row .strip{grid-column:1/-1;grid-row:2}.row .axis{grid-column:1/-1}.row>span:empty{display:none}}
+@media(max-width:600px){.flow{grid-template-columns:minmax(0,1fr)}.pat{grid-template-columns:minmax(0,1fr)}.pat .badge{max-width:230px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:first-child{font-weight:700;font-size:17px}.stack td[data-l]::after{content:" (" attr(data-l) ")";color:var(--soft)}}
 </style>
 </head>
 <body>
@@ -82,7 +89,7 @@ td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{cont
 <label>Slow motion <select id="slow"><option value="50">50 times slower</option><option value="100">100 times slower</option><option value="250">250 times slower</option></select></label></div>
 </header>
 
-<nav aria-label="Sections"><a href="#flicker">Flicker</a><a href="#steps">Uneven steps</a><a href="#split">Split pictures</a><a href="#bright">Brightness</a><a href="#radio">Radio</a><a href="#versions">Versions</a></nav>
+<nav aria-label="Sections"><a href="#flicker">Flicker</a><a href="#engine">New display code</a><a href="#steps">Uneven steps</a><a href="#split">Split pictures</a><a href="#bright">Brightness</a><a href="#live">Live mode speed</a><a href="#radio">Radio</a><a href="#small">Smaller fixes</a><a href="#checks">Checks</a><a href="#versions">Versions</a></nav>
 
 <section class="band" id="flicker">
 <h2>Each LED stayed dark for 22 ms between flashes</h2>
@@ -92,24 +99,43 @@ td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{cont
 <p><small>The flashes are drawn wider than they are. The original firmware manages 83 to 91 per second, twice as many as v0.2, but still few. Its text looked smooth because it avoids the three problems below.</small></p>
 </section>
 
-<section class="band tint" id="steps">
+<section class="band tint" id="engine">
+<h2>The new display code works ahead instead of during the flash</h2>
+<p>Refreshing faster was not just a matter of a faster timer. The old code worked out which of the 23 LED pins to switch inside the timer interrupt, again and again, even when the picture had not changed. At 360 passes, that would have meant more than 6 million instructions per second inside interrupts. dotwave2 and later split the work.</p>
+<div class="flow">
+<div><h3>1. Draw</h3><p>The main program draws the next picture into memory, as before.</p></div>
+<div><h3>2. Prepare</h3><p>If the picture changed, it works out the pins for all 22 column pairs once and stores them in a spare buffer.</p></div>
+<div><h3>3. Light a pair</h3><p>A timer fires 7,920 times per second and only copies the prepared pins of the next pair to the chip's ports.</p></div>
+<div><h3>4. Darken it</h3><p>A second timer switches the pair off again after 18 to 79 millionths of a second, depending on how many LEDs it lights.</p></div>
+</div>
+<h3 style="margin-top:34px">Processor work inside the interrupts, per pass</h3>
+<div class="rows" id="work"></div>
+<p style="margin-top:18px">So the display makes 4.5 times as many passes as dotwave1 with about 40 % less of this work per second. Preparing a new picture costs another 9,044 instructions, but only when the picture changes and outside the interrupts, where it cannot delay a flash.</p>
+<p><small>Counted by running both drivers in an emulator. The fixed cost of entering and leaving an interrupt is not included. The new code has more of these, about 15,800 instead of 7,000 per second.</small></p>
+</section>
+
+<section class="band" id="steps">
 <h2>Some scroll steps lasted twice as long as others</h2>
 <p>Text moves one column per step. v0.2 timed the steps with one clock and the display with another. A step only becomes visible on the next pass over the LEDs, so it lasts either one pass or two. Red steps differ from the intended length by more than a fifth.</p>
 <div class="ctl"><label for="speed">Scroll speed <input id="speed" type="range" min="1" max="8" value="8"> <output id="speedv"></output></label></div>
 <div class="rows" id="strips"></div>
 <div class="key"><span style="--c:var(--rest)">Close to the intended length</span><span style="--c:var(--bad)">Too long or too short</span><span style="--c:var(--good)">Exactly the intended length</span></div>
-<p><small>Calculated with perfect timers. At the fastest speed, dotwave1 then cuts about one step in 88 in half. On the badge, a busy processor makes the upper rows less regular. In an emulator, the current code held every step exactly while idle and stayed within one pass (2.8 ms) when busy.</small></p>
+<div class="fix"><h3>The fix: count passes instead of using a second clock</h3>
+<p>All scroll speeds are multiples of 25 ms. The refresh rate of 360 was chosen because 25 ms is then exactly 9 passes. The program now waits for a number of passes, from 9 at the fastest speed to 72 at the slowest, so a step can no longer fall between two passes.</p>
+<p>Each step is due a fixed number of passes after the previous one was due, not after it was drawn. If the processor is late once, the next step makes up for it. After a longer interruption the text continues at its normal pace and does not rush to catch up.</p></div>
+<p style="margin-top:18px"><small>Calculated with perfect timers. At the fastest speed, dotwave1 then cuts about one step in 88 in half. On the badge, a busy processor makes the upper rows less regular. In an emulator, the current code held every step exactly while idle and stayed within one pass (2.8 ms) when busy.</small></p>
 </section>
 
-<section class="band" id="split">
+<section class="band tint" id="split">
 <h2>For one pass, the badge showed two steps at once</h2>
 <p>v0.2 could move the text while a pass was under way. Columns already lit still showed the old step and the rest showed the new one. One column of the text went missing at the seam. Move the seam to see it.</p>
 <div class="badge" style="margin-top:20px"><canvas id="S" role="img" aria-label="Badge picture split between two scroll steps"></canvas></div>
 <div class="ctl"><label for="seam">Text moves after column <input id="seam" type="range" min="0" max="22" value="10"> <output id="seamv"></output></label></div>
-<div class="three"><div><span class="big">88 %</span>of all passes were split with v0.2 at the fastest speed.</div><div><span class="big">50 %</span>with dotwave1, which refreshed faster but still changed the picture at any time.</div><div><span class="big">0 %</span>since dotwave2. It prepares the next picture in advance and swaps it between two passes.</div></div>
+<div class="three"><div><span class="big">88 %</span>of all passes were split with v0.2 at the fastest speed.</div><div><span class="big">50 %</span>with dotwave1, which refreshed faster but still changed the picture at any time.</div><div><span class="big">0 %</span>since dotwave2. It swaps pictures only between two passes.</div></div>
+<div class="fix"><h3>The fix: two buffers</h3><p>One buffer is on the display while the program fills the other. When a picture is complete, the program marks it as ready. The timer checks this mark only after the last column pair and then switches to the new buffer. If another picture is drawn before that, the mark is withdrawn first, so a half-finished picture can never appear.</p></div>
 </section>
 
-<section class="band tint" id="bright">
+<section class="band" id="bright">
 <h2>Letters changed brightness as they moved</h2>
 <p>Two neighbouring columns share one pin that feeds them. The more LEDs a pair lights, the less current each one gets. From the sixth LED on, the old code switched all pins to a stronger setting, so the brightness suddenly jumped. Scrolling pairs every column with a new neighbour at each step.</p>
 <div class="key"><span style="--c:var(--bad)">v0.2 to dotwave2</span><span style="--c:var(--good)">dotwave3 and later, same rule as the original firmware</span></div>
@@ -118,8 +144,26 @@ td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{cont
 <div><h3>Old rule: two steps in a row</h3><div class="badge"><canvas id="O1" role="img" aria-label="Old rule, first step"></canvas><div class="cap"></div><canvas id="O2" role="img" aria-label="Old rule, next step"></canvas></div><p style="margin-top:12px">27 of the 50 lit columns of this text change by more than 30 % from one step to the next.</p></div>
 <div><h3>New rule: the same two steps</h3><div class="badge"><canvas id="N1" role="img" aria-label="New rule, first step"></canvas><div class="cap"></div><canvas id="N2" role="img" aria-label="New rule, next step"></canvas></div><p style="margin-top:12px">Only 1 of 50 does. The feeding pin is always strong, and pairs with more LEDs stay lit longer.</p></div>
 </div>
-<p><small>Calculated from the drive strengths in the chip's data, not measured with a camera.</small></p>
+<div class="fix"><h3>The fix: a constant strong pin and a longer flash for fuller pairs</h3>
+<p>I found this rule in the original firmware and copied it. The pin that feeds a pair is always set to strong, and the others always to weak, so nothing jumps at the sixth LED. To make up for the smaller share of current, a pair stays lit for 4.4 millionths of a second per LED, counted as at least 4 and at most 18 LEDs.</p>
+<div class="rows" id="ontime"></div>
+<p style="margin-top:14px"><small>Time a pair stays lit within its slot of 126 millionths of a second, at the default brightness level.</small></p></div>
+<p style="margin-top:18px"><small>Calculated from the drive strengths in the chip's data, not measured with a camera.</small></p>
 <details><summary>Show the values</summary><div class="scroll"><table id="curvet"><thead><tr><th>LEDs lit in the pair</th><th>Old rule</th><th>New rule</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<section class="band tint" id="live">
+<h2>A live picture needed seven radio trips, now it needs two</h2>
+<p>In live mode, the app sends every picture over Bluetooth. Phone and badge only talk at fixed moments, called radio events. v0.2 needed seven of them per picture and asked for 100 to 200 ms between them. Linux followed that request, so one picture took more than a second.</p>
+<div class="rows" id="trips"></div>
+<div class="key"><span style="--c:var(--bad)">Picture data, v0.2</span><span style="--c:var(--good)">Picture data, dotwave4 and later</span><span style="--c:var(--rest)">Confirmation or status</span></div>
+<ul class="list">
+<li><b>One packet instead of three</b><span>A picture has 89 bytes. v0.2 accepts packets of up to 64, so a picture went out as two parts and a command to apply them, each with its own confirmation. dotwave4 accepts 128 bytes. The whole picture fits into one packet with one confirmation.</span></li>
+<li><b>Shorter breaks between radio events</b><span>The badge now asks for 7.5 to 15 ms instead of 100 to 200 ms. It states this when a device connects and asks again when live mode starts, unless the connection is already that fast.</span></li>
+<li><b>No waiting for a second confirmation</b><span>After every picture, v0.2 also sent a status message, and the app waited for it. That message adds nothing, because the packet is already confirmed. The apps no longer ask for it. The firmware still offers it, since older app versions would otherwise wait 250 ms per picture.</span></li>
+<li><b>Even steps in the app</b><span>The New Year show is drawn every 50 ms, but its text moved every 45 ms and its animations every 125 ms, so some steps came out longer than others. They now use 50 and 100 ms. Long texts in live mode keep a fixed pace even if single pictures arrive late.</span></li>
+</ul>
+<p style="margin-top:18px"><small>Measured on Linux with dotwave4: 650 pictures in 25 s, typically 31 ms each. The v0.2 bar is calculated from the timing Linux used, about 195 ms per event. Android already chose a faster connection. There I expect 25 to 30 ms instead of 80 to 100 ms, which is calculated and not measured.</small></p>
 </section>
 
 <section class="band" id="radio">
@@ -131,6 +175,9 @@ td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{cont
 <div><h3>dotwave5</h3><svg id="r5" style="height:190px" role="img" aria-label="LED current and radio packet over time with dotwave5"></svg></div>
 </div>
 <p><small>Diagram, not a measurement. It shows about 2.5 ms around one radio event. dotwave5 keeps the LEDs dark until the radio is done and then continues with the same pair. At 15 ms between radio events, that costs roughly a tenth of the brightness.</small></p>
+<div class="fix"><h3>The fix in dotwave5: the radio goes first</h3>
+<p>The Bluetooth code from the chip maker keeps a note of the radio event that is due or running. The display now looks at this note before it lights a pair. While the note is set, the LEDs stay dark. Afterwards the display continues with exactly the pair whose turn it was, so all columns lose the same amount of light and no part of the picture gets darker than the rest.</p>
+<p>The pause only applies while a device is connected or live mode is on. Ordinary scrolling text runs at the full 360 passes.</p></div>
 <h3 style="margin-top:34px">What decides is the picture, not the amount of data</h3>
 <p>Every live picture has 89 bytes. I sent each pattern to the badge over Bluetooth from Linux and noted the longest wait for one picture. The stripes moved as they do in the countdown. All of this was measured with dotwave4.</p>
 <div class="rows" id="pats"></div>
@@ -140,6 +187,29 @@ td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{cont
 <div><h3>What changed</h3><p>dotwave5 also stays dark for the radio while it waits for a lost connection. In the app, the stripes start one column further, so every pair lights the same number of LEDs. That alone shortened the longest wait in the New Year show from 2.6 s to 0.3 s, with the firmware unchanged.</p></div>
 </div>
 <details><summary>Show the values</summary><div class="scroll"><table id="patt"><thead><tr><th>Picture</th><th>Typical wait</th><th>Longest wait</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<section class="band tint" id="small">
+<h2>Smaller fixes along the way</h2>
+<ul class="list">
+<li><b>Messages play right after a transfer</b><span>v0.2 showed "BLUETOOTH OFF" for 1.5 seconds and then returned to the menu. Now the new message starts at once, as if you had chosen it in the menu.</span></li>
+<li><b>Uploads are no longer refused</b><span>v0.2 rejects every Bluetooth upload until it receives a code it never shows. The app now sends that code by itself. The newer source that dotwave is based on does not need it.</span></li>
+<li><b>A memory error in status messages</b><span>v0.2 released the memory of a status message that the Bluetooth code was still using. The message could be overwritten before it was sent. The memory is now released only if sending fails.</span></li>
+<li><b>More memory for messages</b><span>The USB code reserved a table with 256 entries and used 3. It now has 8, which frees 992 bytes. The two display buffers need 352 of them.</span></li>
+<li><b>Display timers stop at power-off</b><span>Otherwise the faster timers would switch the LED pins on again and wake the chip.</span></li>
+</ul>
+</section>
+
+<section class="band" id="checks">
+<h2>How the fixes were checked</h2>
+<ul class="list">
+<li><b>Same picture as before</b><span>Old and new display code ran side by side in an emulator with 3,000 random pictures on three board layouts. They switched the same LEDs every time. Versions with deliberate mistakes were caught.</span></li>
+<li><b>Step length</b><span>The real program was timed at all eight speeds. While idle, every step had exactly the intended length. With a busy or blocked processor, steps stayed within one pass.</span></li>
+<li><b>Dark during radio events</b><span>In 690 simulated radio events the LEDs stayed dark every time, and none of 6,000 column pairs was skipped. The same test fails if the pause is removed.</span></li>
+<li><b>Live pictures</b><span>3,000 pictures went through the chip maker's real Bluetooth code in the emulator, and all arrived intact. The radio itself was simulated, which is why the disturbance by the LEDs only showed up on the badge.</span></li>
+<li><b>On the badge</b><span>All waiting times in the radio section were measured with dotwave4 over Bluetooth. dotwave5 has not run on a badge yet.</span></li>
+<li><b>Repeatable builds</b><span>Every firmware file was built twice from source and came out identical. The app only installs files whose checksum matches.</span></li>
+</ul>
 </section>
 
 <section class="band tint" id="versions">
@@ -201,6 +271,13 @@ document.addEventListener('scroll',hush,{passive:true})
 // Flashes of one LED
 $('pulses').innerHTML=[['Original firmware','about 87',11.5],['FOSSASIA v0.2','45',22],['dotwave1','80',88/7],['dotwave2 and later','360',2.78]].map(([n,r,p])=>`<div class="row"><b>${n}</b><div class="strip flash" data-tip="${n}\nA flash every ${p.toFixed(1)} ms">${Array.from({length:Math.ceil(100/p)},(_,i)=>`<i style="left:${(i*p+.6).toFixed(2)}%;width:max(2px,.45%)"></i>`).join('')}</div><span class="val">${r} per second</span></div>`).join('')
 
+// Work, light time and radio trips
+const bars=(id,rows,max,unit)=>$(id).innerHTML=rows.map(([n,v,c])=>`<div class="row"><b>${n}</b><div class="bar" data-tip="${n}\n${v.toLocaleString('en')} ${unit}"><i style="width:${v/max*100}%;--c:var(${c})"></i></div><span class="val">${v.toLocaleString('en')}${unit==='instructions'?'':' '+unit}</span></div>`).join('')
+bars('work',[['v0.2 and dotwave1',17326,'--bad'],['dotwave2 and later',2285,'--good']],17326,'instructions')
+bars('ontime',[['4 LEDs or fewer',18,'--good'],['8 LEDs',35,'--good'],['12 LEDs',53,'--good'],['18 LEDs or more',79,'--good']],126,'µs')
+const trips=[['v0.2 on Linux','about 1.4 s',1365,['Part 1','Confirmed','Part 2','Confirmed','Apply','Confirmed','Status'],'bad'],['dotwave4 on Linux','31 ms',30,['Picture','Confirmed'],'good'],['dotwave4, enlarged','31 ms',1365,['Picture','Confirmed'],'good']]
+$('trips').innerHTML=trips.map(([n,v,w,e,c])=>`<div class="row"><b>${n}</b><div class="strip">${e.map((t,i)=>`<i class="${/Conf|Stat/.test(t)?'':c}" data-tip="Radio event ${i+1}: ${t}" style="left:${w/1365*100*i/e.length}%;width:calc(${w/1365*100/e.length}% - 2px)"></i>`).join('')}</div><span class="val">${v}</span></div>`).join('')
+
 // Length of every scroll step at one column pair
 function visible(f,T,count){const out=[];let from=null,k0=null
   for(let n=0;out.length<count;n++){const k=stepAt(f,n,11,T);if(k!==k0){if(from!==null)out.push((n-from)*f.pass);from=n;k0=k}}return out.slice(1)}
@@ -221,7 +298,7 @@ $('curvet').tBodies[0].innerHTML=N.map(n=>`<tr><td>${n}</td><td>${pct('old',n)} 
 let sel=0
 const curve=()=>{const s=$('curve'),w=s.clientWidth,h=300,l=46,r=14,t=26,b=46,X=n=>l+(n-1)/21*(w-l-r),Y=v=>h-b-v/140*(h-t-b)
   const ln=(id,c)=>`<path d="${N.map((n,i)=>(i?'L':'M')+X(n).toFixed(1)+' '+Y(pct(id,n)).toFixed(1)).join('')}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round"/>`
-  const dot=(id,c,n)=>`<circle cx="${X(n)}" cy="${Y(pct(id,n))}" r="5" fill="var(${c})" stroke="var(--tint)" stroke-width="2"/>`
+  const dot=(id,c,n)=>`<circle cx="${X(n)}" cy="${Y(pct(id,n))}" r="5" fill="var(${c})" stroke="var(--bg)" stroke-width="2"/>`
   s.innerHTML=[0,50,100].map(v=>`<line x1="${l}" x2="${w-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(v)+5}" text-anchor="end">${v} %</text>`).join('')
    +[1,6,11,16,22].map(n=>`<text x="${X(n)}" y="${h-b+22}" text-anchor="middle">${n}</text>`).join('')
    +`<text x="${l}" y="${h-4}">LEDs lit in the column pair</text><text x="${l}" y="14">Brightness of each LED, 100 % = eight lit</text>`

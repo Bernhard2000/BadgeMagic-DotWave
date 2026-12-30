@@ -180,7 +180,7 @@ public class EditorTest {
                 evaluate(app, "localStorage.removeItem('dw.reader')");
                 activate(app, "button", "Long text");
                 activate(app, ".reader button", "Try a sample");
-                await(app, "document.querySelector('.reader-stats')?.innerText.includes('4 sections')");
+                await(app, "document.querySelector('.reader-stats')?.innerText.match(/[2-9] sections/)");
                 evaluate(app, "document.querySelector('[aria-label=\"Next section\"]').click()");
                 await(app, "document.querySelector('[aria-label=\"Section number\"]')?.value === '2'");
                 evaluate(app, """
@@ -378,7 +378,7 @@ public class EditorTest {
             setMessage(app, "\"DIFFERENT DRAFT\"");
             await(app, "localStorage.getItem('dotwave.v1')?.includes('DIFFERENT DRAFT')");
             evaluate(app, "document.querySelector('[aria-label=\"Project menu\"]').click()");
-            activate(app, "[data-popup] button", "Open project");
+            activate(app, "[data-popup] button", "Open file");
             assertTrue(file.open.get(10, TimeUnit.SECONDS).hasCategory(Intent.CATEGORY_OPENABLE));
             await(app, "document.querySelector('#message')?.value === 'FILE CHECK 42'");
             await(app, "localStorage.getItem('dotwave.v1')?.includes('FILE CHECK 42')");

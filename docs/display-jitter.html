@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Why the display was jittery</title>
+<meta name="claude:search" content="Illustrated explainer about an LED name badge whose text flickered and stuttered after a firmware change. Two simulated badges run in slow motion side by side, followed by charts on refresh rate, uneven scroll steps, split pictures, changing brightness and LEDs that disturb the Bluetooth radio. Controls change the firmware, scroll speed and slow motion.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#141213);--ink:light-dark(#191516,#f6f1f0);--soft:light-dark(#645a5b,#b9adad);--line:light-dark(#d9d0cf,#3b3435);--red:#c8102e;--tint:light-dark(#fbeeec,#201a1b);--bad:light-dark(#c8102e,#eb6263);--good:light-dark(#257de0,#338ced);--rest:light-dark(#cfc4c3,#51484a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,64px) max(5vw,16px)}
+.band>*{max-width:1180px;margin-inline:auto}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,52px);margin:0 0 14px}
+h2{font-size:clamp(26px,3.2vw,36px);margin:0 auto 14px}
+h3{font-size:19px;line-height:1.25;margin:0 0 6px;font-weight:700}
+p{margin:0 0 12px;max-width:68ch}
+.band>p{max-width:1180px}.band>p>span{display:block;max-width:68ch}
+a{color:inherit;text-underline-offset:3px}
+.hero{background:var(--red);color:#fff}
+.hero p{font-size:18px}
+.badge{background:#171314;color:#f6f1f0;border-radius:22px;padding:clamp(12px,2vw,22px)}
+.hero .badge{margin-top:22px;box-shadow:0 14px 0 -6px #8f0a20}
+canvas{display:block;width:100%}
+.cap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 20px;margin:0 0 8px;font-size:15px}
+.cap b{font-size:16.5px}
+.badge canvas+.cap{margin-top:20px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-top:24px}
+.ctl label{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-weight:600;font-size:16px}
+button,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:2px solid currentColor;padding:8px 14px;background:transparent;color:inherit;cursor:pointer}
+.hero select option{color:#191516;background:#fff}
+.hero button{background:#fff;color:#191516;border-color:#fff;font-weight:700}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+input[type=range]{width:min(420px,70vw);min-height:44px;accent-color:var(--red)}
+nav{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:22px;padding:14px max(5vw,16px);overflow-x:auto;white-space:nowrap;font-weight:600;font-size:15.5px}
+nav a{text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
+.tint{background:var(--tint)}
+.rows{margin-top:22px;display:grid;gap:18px}
+.row{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) minmax(0,8.5em);gap:4px 18px;align-items:center}
+.row small{display:block}
+.row output,.row .val{font-weight:700;font-size:17px}
+.strip{position:relative;height:30px;overflow:hidden}
+.strip i{position:absolute;top:0;bottom:0;background:var(--rest);border-radius:3px}
+.strip i.bad{background:var(--bad)}.strip i.good{background:var(--good)}
+.flash{background:#171314;border-radius:6px}.flash i{border-radius:1px;background:#ff5a3c}
+.axis{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:16px;font-size:15px}
+.key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-2px;background:var(--c)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px;margin-top:22px}
+.big{font-size:clamp(38px,5.4vw,58px);font-weight:800;font-stretch:115%;line-height:1;display:block;margin-bottom:6px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 36px;margin-top:26px}
+svg{display:block;width:100%;height:300px;margin-top:14px;touch-action:pan-y}
+svg text{font:14px Archivo,system-ui,sans-serif;fill:var(--soft)}svg .n{fill:var(--ink);font-weight:600}
+#tip{position:fixed;z-index:5;pointer-events:none;background:#171314;color:#fff;border-radius:8px;padding:7px 11px;font-size:14.5px;line-height:1.4;white-space:pre-line;box-shadow:0 0 0 1px #51484a;display:none}
+small{font-size:14.5px;color:var(--soft)}
+.pat{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:6px 22px;align-items:center}
+.pat .badge{padding:7px;border-radius:8px}
+.bar{display:flex;align-items:center;gap:10px;font-weight:700}.bar i{height:20px;border-radius:0 4px 4px 0;background:var(--c);flex:none}
+details{margin-top:18px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 14px 10px 0;border-bottom:1px solid var(--line)}
+td.no::before{content:"✕ ";color:var(--bad);font-weight:700}td.ok::before{content:"✓ ";color:var(--good);font-weight:700}
+@media(max-width:820px){.two,.three{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr) auto}.row .strip{grid-column:1/-1;grid-row:2}.row .axis{grid-column:1/-1}.row>span:empty{display:none}}
+@media(max-width:600px){.pat{grid-template-columns:minmax(0,1fr)}.pat .badge{max-width:230px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--line)}.stack td{border:0;padding:3px 0}.stack td:first-child{font-weight:700;font-size:17px}.stack td[data-l]::after{content:" (" attr(data-l) ")";color:var(--soft)}}
+</style>
+</head>
+<body>
+<header class="hero band">
+<h1>Why the display was jittery</h1>
+<p>The badge never lights all its LEDs at once. It lights two columns, then the next two, and relies on your eye to merge them. The open firmware did this too slowly, changed the picture halfway through and gave every scroll step a different length and brightness.</p>
+<div class="badge">
+<div class="cap"><b id="nameA"></b><span id="infoA"></span></div><canvas id="A" role="img" aria-label="Slow motion of the badge with the firmware selected below"></canvas>
+<div class="cap"><b>dotwave3 to dotwave5</b><span id="infoB"></span></div><canvas id="B" role="img" aria-label="Slow motion of the badge with the current firmware"></canvas>
+</div>
+<div class="ctl"><button id="play" type="button">Pause</button>
+<label>Upper badge <select id="fw"><option value="v02">FOSSASIA v0.2</option><option value="dw1">dotwave1</option><option value="dw2">dotwave2</option></select></label>
+<label>Slow motion <select id="slow"><option value="50">50 times slower</option><option value="100">100 times slower</option><option value="250">250 times slower</option></select></label></div>
+</header>
+
+<nav aria-label="Sections"><a href="#flicker">Flicker</a><a href="#steps">Uneven steps</a><a href="#split">Split pictures</a><a href="#bright">Brightness</a><a href="#radio">Radio</a><a href="#versions">Versions</a></nav>
+
+<section class="band" id="flicker">
+<h2>Each LED stayed dark for 22 ms between flashes</h2>
+<p>This is one LED over a tenth of a second. FOSSASIA v0.2 repeats its flash 45 times per second, which many people see as flicker. The current firmware repeats it 360 times.</p>
+<div class="rows" id="pulses"></div>
+<div class="row"><span></span><div class="axis"><span>0 ms</span><span>50 ms</span><span>100 ms</span></div><span></span></div>
+<p><small>The flashes are drawn wider than they are. The original firmware manages 83 to 91 per second, twice as many as v0.2, but still few. Its text looked smooth because it avoids the three problems below.</small></p>
+</section>
+
+<section class="band tint" id="steps">
+<h2>Some scroll steps lasted twice as long as others</h2>
+<p>Text moves one column per step. v0.2 timed the steps with one clock and the display with another. A step only becomes visible on the next pass over the LEDs, so it lasts either one pass or two. Red steps differ from the intended length by more than a fifth.</p>
+<div class="ctl"><label for="speed">Scroll speed <input id="speed" type="range" min="1" max="8" value="8"> <output id="speedv"></output></label></div>
+<div class="rows" id="strips"></div>
+<div class="key"><span style="--c:var(--rest)">Close to the intended length</span><span style="--c:var(--bad)">Too long or too short</span><span style="--c:var(--good)">Exactly the intended length</span></div>
+<p><small>Calculated with perfect timers. At the fastest speed, dotwave1 then cuts about one step in 88 in half. On the badge, a busy processor makes the upper rows less regular. In an emulator, the current code held every step exactly while idle and stayed within one pass (2.8 ms) when busy.</small></p>
+</section>
+
+<section class="band" id="split">
+<h2>For one pass, the badge showed two steps at once</h2>
+<p>v0.2 could move the text while a pass was under way. Columns already lit still showed the old step and the rest showed the new one. One column of the text went missing at the seam. Move the seam to see it.</p>
+<div class="badge" style="margin-top:20px"><canvas id="S" role="img" aria-label="Badge picture split between two scroll steps"></canvas></div>
+<div class="ctl"><label for="seam">Text moves after column <input id="seam" type="range" min="0" max="22" value="10"> <output id="seamv"></output></label></div>
+<div class="three"><div><span class="big">88 %</span>of all passes were split with v0.2 at the fastest speed.</div><div><span class="big">50 %</span>with dotwave1, which refreshed faster but still changed the picture at any time.</div><div><span class="big">0 %</span>since dotwave2. It prepares the next picture in advance and swaps it between two passes.</div></div>
+</section>
+
+<section class="band tint" id="bright">
+<h2>Letters changed brightness as they moved</h2>
+<p>Two neighbouring columns share one pin that feeds them. The more LEDs a pair lights, the less current each one gets. From the sixth LED on, the old code switched all pins to a stronger setting, so the brightness suddenly jumped. Scrolling pairs every column with a new neighbour at each step.</p>
+<div class="key"><span style="--c:var(--bad)">v0.2 to dotwave2</span><span style="--c:var(--good)">dotwave3 and later, same rule as the original firmware</span></div>
+<svg id="curve" role="img" aria-label="Brightness of one LED by the number of LEDs lit in its column pair" tabindex="0"></svg>
+<div class="two">
+<div><h3>Old rule: two steps in a row</h3><div class="badge"><canvas id="O1" role="img" aria-label="Old rule, first step"></canvas><div class="cap"></div><canvas id="O2" role="img" aria-label="Old rule, next step"></canvas></div><p style="margin-top:12px">27 of the 50 lit columns of this text change by more than 30 % from one step to the next.</p></div>
+<div><h3>New rule: the same two steps</h3><div class="badge"><canvas id="N1" role="img" aria-label="New rule, first step"></canvas><div class="cap"></div><canvas id="N2" role="img" aria-label="New rule, next step"></canvas></div><p style="margin-top:12px">Only 1 of 50 does. The feeding pin is always strong, and pairs with more LEDs stay lit longer.</p></div>
+</div>
+<p><small>Calculated from the drive strengths in the chip's data, not measured with a camera.</small></p>
+<details><summary>Show the values</summary><div class="scroll"><table id="curvet"><thead><tr><th>LEDs lit in the pair</th><th>Old rule</th><th>New rule</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<section class="band" id="radio">
+<h2>In live mode, the LEDs disturbed the badge's own radio</h2>
+<p>The faster display fixed the text but caused a new fault. LEDs and Bluetooth radio share a small board and a power supply. Each pair that switches on or off changes the current. A packet that arrives meanwhile can be damaged and must be sent again. A live picture takes almost 1 ms to arrive, and dotwave4 lights a new pair every 0.13 ms.</p>
+<div class="ctl"><label for="pat">Picture on the badge <select id="pat"><option value="orig">Stripes, full pairs beside empty ones</option><option value="odd">Stripes, moved by one column</option><option value="all">All LEDs lit</option><option value="blank">Blank</option></select></label></div>
+<div class="two">
+<div><h3>dotwave4</h3><svg id="r4" style="height:190px" role="img" aria-label="LED current and radio packet over time with dotwave4"></svg></div>
+<div><h3>dotwave5</h3><svg id="r5" style="height:190px" role="img" aria-label="LED current and radio packet over time with dotwave5"></svg></div>
+</div>
+<p><small>Diagram, not a measurement. It shows about 2.5 ms around one radio event. dotwave5 keeps the LEDs dark until the radio is done and then continues with the same pair. At 15 ms between radio events, that costs roughly a tenth of the brightness.</small></p>
+<h3 style="margin-top:34px">What decides is the picture, not the amount of data</h3>
+<p>Every live picture has 89 bytes. I sent each pattern to the badge over Bluetooth from Linux and noted the longest wait for one picture. The stripes moved as they do in the countdown. All of this was measured with dotwave4.</p>
+<div class="rows" id="pats"></div>
+<p style="margin-top:18px"><small>Full columns next to empty ones are the worst case, because the current jumps between its extremes at every pair. The New Year countdown used exactly these stripes. I measured the lost time, not the current. The shared power supply fits the results, but it is an inference.</small></p>
+<div class="two">
+<div><h3>Why Android reported a timeout</h3><p>The Android app waits up to 5 seconds for each picture. If the badge keeps showing a disturbing picture, the connection can break. The badge then went on showing that picture, so a new connection failed as well.</p></div>
+<div><h3>What changed</h3><p>dotwave5 also stays dark for the radio while it waits for a lost connection. In the app, the stripes start one column further, so every pair lights the same number of LEDs. That alone shortened the longest wait in the New Year show from 2.6 s to 0.3 s, with the firmware unchanged.</p></div>
+</div>
+<details><summary>Show the values</summary><div class="scroll"><table id="patt"><thead><tr><th>Picture</th><th>Typical wait</th><th>Longest wait</th></tr></thead><tbody></tbody></table></div></details>
+</section>
+
+<section class="band tint" id="versions">
+<h2>Each version removed one cause</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Firmware</th><th>Passes per second</th><th>Picture changes</th><th>Step length</th><th>Brightness</th><th>Live mode</th><th>On your badge</th></tr></thead><tbody>
+<tr><td>Original</td><td data-l="passes per second">83 to 91</td><td class="ok">Between passes</td><td class="ok">Whole passes</td><td class="ok">Even</td><td>None</td><td>Worked fine</td></tr>
+<tr><td>FOSSASIA v0.2</td><td data-l="passes per second">45</td><td class="no">At any time</td><td class="no">Separate clock</td><td class="no">Jumps</td><td class="no">7 radio events per picture</td><td>Flickers and stutters</td></tr>
+<tr><td>dotwave1</td><td data-l="passes per second">80</td><td class="no">At any time</td><td class="no">Separate clock</td><td class="no">Jumps</td><td class="no">7 radio events</td><td>Slightly better, still jittery</td></tr>
+<tr><td>dotwave2</td><td data-l="passes per second">363</td><td class="ok">Between passes</td><td class="no">Off by up to one pass (2.8 ms)</td><td class="no">Jumps</td><td class="no">7 radio events</td><td>Better, not perfect</td></tr>
+<tr><td>dotwave3</td><td data-l="passes per second">360</td><td class="ok">Between passes</td><td class="ok">Whole passes</td><td class="ok">Even</td><td class="no">7 radio events</td><td>Not reported</td></tr>
+<tr><td>dotwave4</td><td data-l="passes per second">360</td><td class="ok">Between passes</td><td class="ok">Whole passes</td><td class="ok">Even</td><td class="no">2 radio events, disturbed by the LEDs</td><td>Timeouts in the New Year show</td></tr>
+<tr><td>dotwave5</td><td data-l="passes per second">360</td><td class="ok">Between passes</td><td class="ok">Whole passes</td><td class="ok">Even</td><td class="ok">2 radio events, LEDs dark meanwhile</td><td>Not tested yet</td></tr>
+</tbody></table></div>
+<p style="margin-top:18px"><small>Sources: the FOSSASIA firmware at v0.2 and e68f6f4, the Dotwave patches, a disassembled original image and Bluetooth measurements on 30 December 2026.</small></p>
+</section>
+<div id="tip" role="status"></div>
+
+<script>
+{
+const $=i=>document.getElementById(i),css=v=>getComputedStyle(document.documentElement).getPropertyValue(v)
+const text=[508,32,32,32,508,0,508,292,292,292,260,0,508,256,256,256,256,0,508,256,256,256,256,0,248,260,260,260,248,0,0,0,0,0,508,128,96,128,508,0,248,260,260,260,248,0,508,36,100,164,280,0,508,256,256,256,256,0,508,260,260,136,112,0,0,0,0,0,0,0,0,0,0,0,0]
+const pop=v=>{let n=0;for(;v;v&=v-1)n++;return n}
+// Brightness of one LED by LEDs lit in its pair, from 80 or 20 ohm per pin and the time the pair is lit. 1 = eight LEDs.
+const rule={old:n=>n<=5?.25/(80+80*n):.25/(20+20*n),even:n=>.0348*Math.max(4,Math.min(18,n))/(80+20*n)}
+const rel=(r,n)=>rule[r](n)/rule[r](8)
+const fws={v02:{name:'FOSSASIA v0.2',pass:22,swap:'any',rule:'old'},dw1:{name:'dotwave1',pass:88/7,swap:'any',rule:'old'},dw2:{name:'dotwave2',pass:1000/363,swap:'pass',rule:'old'},now:{name:'dotwave3 to dotwave5',pass:2.7775,swap:'count',rule:'even'}}
+// Scroll step shown by a pair in pass n. T is the intended step length in ms.
+const stepAt=(f,n,pair,T)=>f.swap==='count'?Math.floor(n/(9*T/25)):Math.floor((f.swap==='any'?(n+pair/22)*f.pass:n*f.pass)/T+1e-9)
+const colAt=(k,x)=>text[(x+k)%text.length]
+
+function leds(cv,cols,light){ // light(x) = 0..1.3 relative brightness
+  const w=cv.clientWidth,d=devicePixelRatio||1,W=Math.round(w*d),c=W/44,H=Math.round(c*11)
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  const g=cv.getContext('2d');g.clearRect(0,0,W,H)
+  for(let x=0;x<44;x++){const l=Math.min(1,Math.pow(Math.max(0,light(x))/1.3,1/2.2)),on=`rgb(${Math.round(48+207*l)},${Math.round(40+50*l)},${Math.round(41+15*l)})`
+    for(let y=0;y<11;y++){g.fillStyle=cols[x]>>y&1?on:'#2b2526';g.beginPath();g.arc((x+.5)*c,(y+.5)*c,c*.38,0,7);g.fill()}}
+}
+const pairs=cols=>Array.from({length:22},(_,p)=>pop(cols[2*p])+pop(cols[2*p+1]))
+
+// Slow motion
+let sim=30,last=0,run=!matchMedia('(prefers-reduced-motion: reduce)').matches
+const frame=(cv,f)=>{const cols=[],lit=[]
+  for(let p=0;p<22;p++){const n=Math.floor(sim/f.pass-p/22),t=(n+p/22)*f.pass,k=stepAt(f,n,p,25),a=colAt(k,2*p),b=colAt(k,2*p+1)
+    cols.push(a,b);const l=rel(f.rule,pop(a)+pop(b)||1)*Math.exp(-(sim-t)/12);lit.push(l,l)}
+  leds(cv,cols,x=>lit[x])}
+const hero=()=>{frame($('A'),fws[$('fw').value]);frame($('B'),fws.now)}
+const label=()=>{const f=fws[$('fw').value];$('nameA').textContent=f.name;$('infoA').textContent='One pass takes '+f.pass.toFixed(1)+' ms';$('infoB').textContent='One pass takes 2.8 ms'}
+const tick=now=>{if(!run)return;sim+=Math.min(60,now-last)/+$('slow').value;last=now;hero();requestAnimationFrame(tick)}
+const start=()=>{last=performance.now();requestAnimationFrame(tick)}
+$('play').onclick=()=>{run=!run;$('play').textContent=run?'Pause':'Play';if(run)start()}
+$('fw').onchange=()=>{label();hero()}
+$('play').textContent=run?'Pause':'Play';label()
+
+// Tooltip for anything with data-tip
+const tip=$('tip'),say=(t,x,y)=>{tip.textContent=t;tip.style.display='block';const r=tip.getBoundingClientRect();tip.style.left=Math.max(8,Math.min(innerWidth-r.width-8,x-r.width/2))+'px';tip.style.top=(y-r.height-14<8?y+18:y-r.height-14)+'px'},hush=()=>tip.style.display='none'
+document.addEventListener('pointermove',e=>{const t=e.target.closest?.('[data-tip]');if(t)say(t.dataset.tip,e.clientX,e.clientY);else if(!e.target.closest?.('#curve'))hush()})
+document.addEventListener('scroll',hush,{passive:true})
+
+// Flashes of one LED
+$('pulses').innerHTML=[['Original firmware','about 87',11.5],['FOSSASIA v0.2','45',22],['dotwave1','80',88/7],['dotwave2 and later','360',2.78]].map(([n,r,p])=>`<div class="row"><b>${n}</b><div class="strip flash" data-tip="${n}\nA flash every ${p.toFixed(1)} ms">${Array.from({length:Math.ceil(100/p)},(_,i)=>`<i style="left:${(i*p+.6).toFixed(2)}%;width:max(2px,.45%)"></i>`).join('')}</div><span class="val">${r} per second</span></div>`).join('')
+
+// Length of every scroll step at one column pair
+function visible(f,T,count){const out=[];let from=null,k0=null
+  for(let n=0;out.length<count;n++){const k=stepAt(f,n,11,T);if(k!==k0){if(from!==null)out.push((n-from)*f.pass);from=n;k0=k}}return out.slice(1)}
+const strips=()=>{const s=+$('speed').value,T=25*(9-s),span=20*T;$('speedv').textContent=s+' of 8, '+T+' ms per step'
+  $('strips').innerHTML=['v02','dw1','dw2','now'].map(id=>{const f=fws[id],all=visible(f,T,1500),r=x=>x.toFixed(x%1<.05||x%1>.95?0:1),lo=Math.min(...all),hi=Math.max(...all);let at=0,h=''
+    for(const d of all){if(at>=span)break;const off=Math.abs(d-T)/T>.2;h+=`<i class="${off?'bad':id==='now'?'good':''}" data-tip="${r(d)} ms\nintended: ${T} ms" style="left:${at/span*100}%;width:calc(${d/span*100}% - 2px)"></i>`;at+=d}
+    return `<div class="row"><b>${f.name}</b><div class="strip">${h}</div><span class="val">${r(lo)===r(hi)?r(lo):r(lo)+' to '+r(hi)} ms</span></div>`}).join('')}
+$('speed').oninput=strips;strips()
+
+// Split picture
+const split=()=>{const p=+$('seam').value;$('seamv').textContent=2*p;const cols=Array.from({length:44},(_,x)=>colAt(x<2*p?0:1,x));leds($('S'),cols,()=>1.1)
+  if(p>0&&p<22){const cv=$('S'),g=cv.getContext('2d'),x=2*p*cv.width/44;g.fillStyle='#fff';g.fillRect(x-1,0,Math.max(2,cv.width/500),cv.height)}}
+$('seam').oninput=split
+
+// Brightness curve
+const N=Array.from({length:22},(_,i)=>i+1),pct=(r,n)=>Math.round(100*rel(r,n))
+$('curvet').tBodies[0].innerHTML=N.map(n=>`<tr><td>${n}</td><td>${pct('old',n)} %</td><td>${pct('even',n)} %</td></tr>`).join('')
+let sel=0
+const curve=()=>{const s=$('curve'),w=s.clientWidth,h=300,l=46,r=14,t=26,b=46,X=n=>l+(n-1)/21*(w-l-r),Y=v=>h-b-v/140*(h-t-b)
+  const ln=(id,c)=>`<path d="${N.map((n,i)=>(i?'L':'M')+X(n).toFixed(1)+' '+Y(pct(id,n)).toFixed(1)).join('')}" fill="none" stroke="var(${c})" stroke-width="2" stroke-linejoin="round"/>`
+  const dot=(id,c,n)=>`<circle cx="${X(n)}" cy="${Y(pct(id,n))}" r="5" fill="var(${c})" stroke="var(--tint)" stroke-width="2"/>`
+  s.innerHTML=[0,50,100].map(v=>`<line x1="${l}" x2="${w-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${l-8}" y="${Y(v)+5}" text-anchor="end">${v} %</text>`).join('')
+   +[1,6,11,16,22].map(n=>`<text x="${X(n)}" y="${h-b+22}" text-anchor="middle">${n}</text>`).join('')
+   +`<text x="${l}" y="${h-4}">LEDs lit in the column pair</text><text x="${l}" y="14">Brightness of each LED, 100 % = eight lit</text>`
+   +(sel?`<line x1="${X(sel)}" x2="${X(sel)}" y1="${t}" y2="${h-b}" stroke="var(--soft)"/>`:'')+ln('old','--bad')+ln('even','--good')+(sel?[sel]:[5,6]).map(n=>dot('old','--bad',n)+(sel?dot('even','--good',n):'')).join('')
+   +(sel?'':`<text class="n" x="${X(5)-10}" y="${Y(38)+20}" text-anchor="middle">38 %</text><text class="n" x="${X(6)+10}" y="${Y(129)+2}">129 % with one LED more</text>`)}
+const pickN=(n,x,y)=>{sel=n;curve();say(`${n} LED${n>1?'s':''} lit\nOld rule: ${pct('old',n)} %\nNew rule: ${pct('even',n)} %`,x,y)}
+$('curve').addEventListener('pointermove',e=>{const r=$('curve').getBoundingClientRect();pickN(Math.max(1,Math.min(22,Math.round((e.clientX-r.left-46)/(r.width-60)*21)+1)),e.clientX,e.clientY)})
+$('curve').addEventListener('pointerleave',()=>{sel=0;curve();hush()})
+$('curve').addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;e.preventDefault();const r=$('curve').getBoundingClientRect(),n=Math.max(1,Math.min(22,(sel||5)+d));pickN(n,r.left+46+(n-1)/21*(r.width-60),r.top+60)})
+$('curve').addEventListener('blur',()=>{sel=0;curve();hush()})
+const still=(id,k,r)=>{const cols=Array.from({length:44},(_,x)=>colAt(k,x)),q=pairs(cols);leds($(id),cols,x=>rel(r,q[x>>1]||1))}
+
+// Radio
+const F=2047,shape={orig:x=>x%4>1?F:0,odd:x=>(x+1)%4<2?F:0,one:x=>x%2?F:0,three:x=>x%6<3?F:0,all:()=>F,blank:()=>0},colsOf=id=>Array.from({length:44},(_,x)=>shape[id](x))
+const radio=(id,quiet)=>{const s=$(id),w=s.clientWidth,q=pairs(colsOf($('pat').value)),span=2.5,X=t=>t/span*w,base=104,rx=[.7,1.85];let h='',p=0
+  h+=`<rect x="${X(rx[0])}" y="22" width="${X(rx[1]-rx[0])}" height="${base-22}" fill="var(--tint)"/><text x="0" y="14">LED current</text>`
+  let hits=0
+  for(let t=.02;t<span;t+=.12625){if(quiet&&t+.02>rx[0]&&t<rx[1])continue;const n=q[p++%22],on=Math.max(4,Math.min(18,n))*.0044,y=n*3.3;if(n)h+=`<rect x="${X(t)}" y="${base-y}" width="${Math.max(1.5,X(on))}" height="${y}" fill="var(${quiet?'--good':'--bad'})"/>`;if(n&&t>rx[0]&&t<rx[1]-.2)hits++}
+  const o=$('pat').value,noisy=!quiet&&o==='orig'
+  h+=`<line x1="0" x2="${w}" y1="${base}" y2="${base}" stroke="var(--line)"/><rect x="${X(.78)}" y="122" width="${X(.8)}" height="24" rx="4" fill="${noisy?'none':'var(--ink)'}" stroke="var(--ink)" stroke-width="2" ${noisy?'stroke-dasharray="6 4"':''}/><rect x="${X(1.7)}" y="122" width="${Math.max(6,X(.1))}" height="24" rx="3" fill="var(--soft)" ${noisy?'opacity=".25"':''}/>`
+  h+=`<text class="n" x="0" y="139">Radio</text><text x="${Math.min(X(.78),w-250)}" y="170">${quiet?'Packet arrives while the LEDs are dark':noisy?'Packet often damaged, sent again':o==='blank'?'No LED current, packet arrives':'Even load, packet mostly arrives'}</text>`
+  s.innerHTML=h}
+const radios=()=>{radio('r4',false);radio('r5',true)}
+$('pat').onchange=radios
+const seen=[['Blank','blank',30,45],['All LEDs lit','all',31,60],['Stripes, 1 column wide','one',45,106],['Stripes, 2 wide, moved by one column (used now)','odd',60,150],['Stripes, 3 wide','three',90,1349],['Stripes, 2 wide, full pairs (used before)','orig',91,1380]]
+$('pats').innerHTML=seen.map(([n,s,m,x])=>`<div class="pat" data-tip="${n}\nTypical wait: ${m} ms\nLongest wait: ${x} ms"><div class="badge"><canvas id="p_${s}" role="img" aria-label="${n}"></canvas></div><div>${n}<div class="bar"><i style="width:${x/1380*72}%;--c:var(${x>1000?'--bad':'--good'})"></i>${x} ms</div></div></div>`).join('')
+$('patt').tBodies[0].innerHTML=seen.map(r=>`<tr><td>${r[0]}</td><td>${r[2]} ms</td><td>${r[3]} ms</td></tr>`).join('')
+
+const all=()=>{hero();split();curve();still('O1',2,'old');still('O2',3,'old');still('N1',2,'even');still('N2',3,'even');radios();for(const r of seen)leds($('p_'+r[1]),colsOf(r[1]),()=>1.1)}
+const ro=new ResizeObserver(all);ro.observe(document.body)
+all();if(run)start()
+}
+</script>
+</body>
+</html>

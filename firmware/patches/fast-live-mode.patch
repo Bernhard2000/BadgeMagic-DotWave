@@ -79,7 +79,7 @@ index effb0c0..ece1b18 100644
  void ble_disable_advertise();
  
 diff --git a/src/main.c b/src/main.c
-index d9bab28..4677f17 100644
+index d9bab28..09ee70d 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -448,6 +448,7 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
@@ -90,3 +90,49 @@ index d9bab28..4677f17 100644
  	} else if (params[0] == 0x01) { // return to normal mode
  		resume_from_streaming();
  		streaming_enabled = 0;
+@@ -1020,6 +1021,23 @@ void handle_after_rx()
+ 	}
+ }
+ 
++/*
++ * Dotwave change: the leds disturb the radio of the badge. Each column pair that
++ * goes on or off changes the supply current, and a packet that arrives meanwhile
++ * is often lost. Pictures with full next to empty column pairs could end a
++ * connection. So stay dark during radio events and continue with the same pair.
++ *
++ * The first entry of this table in the Bluetooth library is the radio event that
++ * is due or running. TMOS_SystemProcess() calls it and clears it afterwards.
++ */
++extern void (*volatile pfnProcessCBs[])(void);
++static volatile uint8_t radio_first; // also without a link, to let one in again
++
++static inline __attribute__((always_inline)) int radio_event(void)
++{
++	return radio_first && pfnProcessCBs[0];
++}
++
+ int main()
+ {
+ #ifdef OTA_ENABLED
+@@ -1088,6 +1106,9 @@ int main()
+ 	mode = MENU;
+ 	disp_menu();
+ 	while (1) {
++		radio_first = streaming_enabled || ble_is_connected();
++		if (radio_event())
++			led_scan_off(); // now, not at the next timer interrupt
+ 		TMOS_SystemProcess();
+ 		ani_tick();
+ 		led_show(fb);
+@@ -1103,6 +1124,11 @@ void TMR0_IRQHandler(void)
+ 		return;
+ 	TMR0_ClearITFlag(TMR0_3_IT_CYC_END);
+ 
++	if (radio_event()) {
++		led_scan_off();
++		return;
++	}
++
+ 	uint32_t leds = led_scan_step();
+ 
+ 	// Restart the timer that darkens it

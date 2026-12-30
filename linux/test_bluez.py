@@ -92,8 +92,8 @@ class BlueZTests(unittest.TestCase):
     def test_firmware_reads_only_standard_version_and_preserves_existing_connection(self):
         self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-0-g8e11ff4"})
         self.assertEqual(self.fake.calls, ["Connect", "read:2a26", "Disconnect"])
-        self.fake.revision = b"(C) v0.2-5-ge68f6f4-dotwave4"
-        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-5-ge68f6f4-dotwave4"})
+        self.fake.revision = b"(C) v0.2-5-ge68f6f4-dotwave5"
+        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-5-ge68f6f4-dotwave5"})
         self.fake.calls.clear()
         self.fake.data["/dev"][b.DEVICE]["Connected"] = True
         self.fake.revision = b"1.2.3\0"
@@ -167,7 +167,7 @@ class BlueZTests(unittest.TestCase):
             (b"(C) v0.2-0-g8e11ff4", True),
             (b"v0.2", True),
             (b"v0.2-1-gd85683b", False),
-            (b"(C) v0.2-5-ge68f6f4-dotwave4", False),
+            (b"(C) v0.2-5-ge68f6f4-dotwave5", False),
             (b"v0.1", False),
             (b"v0.3\0", False),
         ):

@@ -1,53 +1,53 @@
 {
   "releases": [
     {
-      "version": "v0.2-5-ge68f6f4-dotwave4",
+      "version": "v0.2-5-ge68f6f4-dotwave5",
       "page": "https://github.com/fossasia/badgemagic-firmware/tree/e68f6f4",
       "commit": "e68f6f4c6848a34d85c57890db2e995394cbaca3",
       "patches": ["play-after-transfer.patch", "steady-display.patch", "fast-live-mode.patch"],
-      "checksums": "b5fa53c38ce0378d7a81ba914da3a108780776294f3e32fde9e8d758a992861b",
+      "checksums": "3a627d28fdc14dfc2e4fec046eb2d4232cfc60dc07cfb57cf9d8b50acfe91f60",
       "images": [
         {
           "variant": "micro-usb-gen1-2key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-micro-usb-gen1-2key.bin",
-          "bytes": 189652,
-          "sha256": "26cb1a2a74adaae0902999f3fbc376e07b849f31c9d25ef33aa933187516d0a4"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-micro-usb-gen1-2key.bin",
+          "bytes": 189736,
+          "sha256": "83cd434aab653e7adffc019e3a29b81697f5084958d49277df1753300db3643a"
         },
         {
           "variant": "micro-usb-gen1-4key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-micro-usb-gen1-4key.bin",
-          "bytes": 190124,
-          "sha256": "a7f7fc5b2dfd04073ff0d760ee659ecc0e22a0975baf98aa33f8f868220d7dd6"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-micro-usb-gen1-4key.bin",
+          "bytes": 190216,
+          "sha256": "15ad5bc1fe5cbde7b81217be841a3ac774e5943a1dbd70939d2a14334284e350"
         },
         {
           "variant": "usb-c-gen2-2key-key2-top",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-usb-c-gen2-2key-key2-top.bin",
-          "bytes": 189668,
-          "sha256": "67dfdb5f0a4b2238398791f0ded108d2b587d45732f029cc73ca72f56cb6d839"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-usb-c-gen2-2key-key2-top.bin",
+          "bytes": 189744,
+          "sha256": "49563722a4ab5fd9184f7e1743d07b91e8954e7c3a304317c55e851d5d5b8826"
         },
         {
           "variant": "usb-c-gen2-2key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-usb-c-gen2-2key.bin",
-          "bytes": 189668,
-          "sha256": "863ae2786d9ed0f099698d8355c3adb0469b1119e947e47b4d3401866f327d1e"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-usb-c-gen2-2key.bin",
+          "bytes": 189744,
+          "sha256": "45b5ed178a59b3a6c9cffac6f832cd3127f2ddcb3c797d3598e863862e9ca6b0"
         },
         {
           "variant": "usb-c-gen2-4key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-usb-c-gen2-4key.bin",
-          "bytes": 190140,
-          "sha256": "fb529dbc1c0e684ded2205fd04200972681993125c5d8a86ddf565d9229f7714"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-usb-c-gen2-4key.bin",
+          "bytes": 190224,
+          "sha256": "636ae3c8a6fff5ae199efbb96894d3e10e76fb0cedd992ccc81d7e2c12f83aba"
         },
         {
           "variant": "usb-c-gen3-2key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-usb-c-gen3-2key.bin",
-          "bytes": 189668,
-          "sha256": "875e70510544073e6c528dc8bcc2d70686cc0febd0c7ec5d317f685b53006e70"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-usb-c-gen3-2key.bin",
+          "bytes": 189744,
+          "sha256": "c9afedad0f4ab28a693f6bb7b318f752d9e43489869c6cb2a8d4145f7a1eecf0"
         },
         {
           "variant": "usb-c-gen3-4key",
-          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave4-usb-c-gen3-4key.bin",
-          "bytes": 190140,
-          "sha256": "89256f4a494606912c6275518fcf0fd468db3822546082a14d2b5808edbe4247"
+          "filename": "badgemagic-v0.2-5-ge68f6f4-dotwave5-usb-c-gen3-4key.bin",
+          "bytes": 190224,
+          "sha256": "1aa5e661e0f9439e8bec462ba398e9340d3af3234b85849bba67bd2b95cac563"
         }
       ]
     },

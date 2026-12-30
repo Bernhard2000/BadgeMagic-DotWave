@@ -62,6 +62,19 @@ test('all acts draw complete frames and mix countdown, scenes, phrases and the c
   assert.ok(seen.has('23:20'))
   assert.ok(seen.has('NOCH'))
 })
+test('the walls of the final countdown never fill a column pair of the badge', () => {
+  const show = createShow(party, midnight)
+  let walls = 0
+  for (let left = 10_000; left > 3000; left -= show.grid) {
+    const { pixels } = show.at(midnight - left)
+    for (let x = 0; x < 44; x += 2) {
+      if (Math.abs(x - 21) < 10) continue
+      assert.ok(!(pixels[x] === MASK && pixels[x + 1] === MASK), `${left} ms, column ${x}`)
+      if (pixels[x] === MASK || pixels[x + 1] === MASK) walls++
+    }
+  }
+  assert.ok(walls > 200, String(walls))
+})
 test('the current time returns often, except in the final minute', () => {
   const two = (n: number) => String(n).padStart(2, '0')
   const time = (ms: number) => two(new Date(ms).getHours()) + ':' + two(new Date(ms).getMinutes())

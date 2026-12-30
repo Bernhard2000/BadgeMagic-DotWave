@@ -369,16 +369,20 @@ export function createShow(
     const digits = hugeDigits(n)
     let pixels = digits
     const ring = Math.floor(k * 26)
+    // The badge lights columns in pairs: 0 and 1, 2 and 3 and so on. A full pair beside an empty one
+    // disturbs its radio, so all walls start on odd columns and light one column of each pair.
     if (n > 5) {
       // Two walls race from the number to the edges.
+      const wall = 2 * Math.floor(k * 13) + 1
       pixels = digits.map((p, x) => {
         const d = Math.floor(Math.abs(x - 21.5))
-        return d > 9 && (d === ring + 9 || d === ring + 8) ? MASK : p
+        return d > 9 && (d === wall + 9 || d === wall + 8) ? MASK : p
       })
     } else if (n > 3) {
+      const shift = 1 + 2 * Math.floor(k * 4)
       pixels = digits.map((p, x) => {
         const d = Math.floor(Math.abs(x - 21.5))
-        return d > 5 ? ((x + Math.floor(k * 8)) % 4 < 2 ? MASK : 0) & (d > 6 + ring ? 0 : MASK) : p
+        return d > 5 ? ((x + shift) % 4 < 2 ? MASK : 0) & (d > 6 + ring ? 0 : MASK) : p
       })
     } else if (n === 3) {
       pixels = k < 0.5 ? invert(digits) : digits

@@ -169,7 +169,7 @@ class FirmwareTests(unittest.TestCase):
     def test_host_variants_match_release_and_fixture_digest(self):
         catalog = json.loads((Path(__file__).resolve().parents[1] / "firmware/catalog.json").read_text())
         self.assertEqual(
-            [release["version"] for release in catalog["releases"]], ["v0.2-5-ge68f6f4-dotwave4", "v0.2"]
+            [release["version"] for release in catalog["releases"]], ["v0.2-5-ge68f6f4-dotwave5", "v0.2"]
         )
         for release in catalog["releases"]:
             images = {image["variant"]: image for image in release["images"]}
@@ -322,7 +322,7 @@ class FirmwareTests(unittest.TestCase):
             {"chip": "CH583"},
             {"verified": False},
             {"variant": "other"},
-            {"version": "v0.2-5-ge68f6f4-dotwave4"},
+            {"version": "v0.2-5-ge68f6f4-dotwave5"},
         ):
             with self.assertRaises(RuntimeError):
                 firmware.validate_result(dict(RESULT, **override), VARIANT, "v0.2")

@@ -28,7 +28,7 @@ Streams a clock, a countdown, a scoreboard, a playlist or one of eight visuals o
 Pen, shapes, fill, stamps and mirroring, plus a frame editor with onion skin. 16 motion presets turn any text or drawing into a loop, such as typewriter, rain or fire. An animation that is too large can be reduced to fit.
 </td>
 <td valign="top">
-<img src="docs/screenshots/clipart.png" alt="The clipart library with quick picks and categories">
+<img src="docs/screenshots/clipart.png" alt="The library with separate tabs for clipart and scenes">
 <h3>473 built-in designs</h3>
 431 icons and 42 animated scenes, with search, favorites and quick picks you can pin. Put them in a text, stamp them on a drawing, or import your own images and GIFs.
 </td>

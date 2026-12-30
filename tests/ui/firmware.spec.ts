@@ -5,6 +5,7 @@ import { release, selectImage, type FirmwareStatus } from '../../src/core/firmwa
 declare global {
   interface Window {
     testUsb: FirmwareStatus
+    testBoard?: number
   }
 }
 
@@ -41,7 +42,7 @@ async function setup(p: Page, initial = normal) {
             case 'firmwareBle':
               return send({ version: 'v0.2-0-g8e11ff4' })
             case 'firmwareProbe':
-              return send({ chip: 'CH582', bootloader: '02.40', marker: 'B' })
+              return send({ chip: 'CH582', bootloader: '02.40', marker: 'B', board: window.testBoard ?? 1 })
             case 'firmwareFlash':
               return window.dotwaveReceive!({ id, progress: 0.63, stage: 'Verifying firmware' })
             default:
@@ -78,9 +79,9 @@ async function ready(p: Page) {
   await expect(button(p, 'Install')).toBeDisabled()
   await expect(p.getByLabel('Type FLASH to confirm')).toBeDisabled()
   await p.getByRole('checkbox').check()
-  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
+  await p.getByLabel('Type FLASH to confirm').fill('FLAS')
   await expect(button(p, 'Install')).toBeDisabled()
-  await clicks(p, 'Scan USB')
+  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
   await expect(button(p, 'Install')).toBeEnabled()
   expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
 }
@@ -91,18 +92,22 @@ test('firmware status is read only, hides the chip UID, and separates wired and 
   await setup(p)
   await expect(p.getByText('Likely stock firmware', { exact: false })).toBeVisible()
   expect(await calls(p, 'firmwareStatus')).toHaveLength(1)
-  await p.getByText('Check the original build').click()
-  await expect(button(p, 'Read build marker')).toBeDisabled()
   await p.getByText('Read a Bluetooth version').click()
   await clicks(p, 'Scan Bluetooth')
   await clicks(p, 'Read version')
   await expect(p.getByText('Firmware revision · v0.2-0-g8e11ff4')).toBeVisible()
   expect(await calls(p, 'firmwareBle')).toMatchObject([{ deviceId: 'wireless' }])
+  await p.getByRole('button', { name: /Start the bootloader/ }).click()
+  await expect(p.getByText('Waiting for the bootloader…')).toBeVisible()
+  // The installed firmware is known, so only the steps for stock badges appear.
+  await expect(p.locator('.fw-attempts li')).toHaveCount(3)
+  expect(await calls(p, 'firmwareProbe')).toHaveLength(0)
   await p.evaluate(status => (window.testUsb = status), boot)
-  await clicks(p, 'Scan USB')
-  await clicks(p, 'Read build marker')
-  await expect(p.getByText(/Settings resemble stock build B/)).toBeVisible()
-  await expect(p.getByText('CH582 · Bootloader 02.40')).toBeVisible()
+  await expect(p.getByText('Display confirmed: 44 × 11')).toBeVisible()
+  await expect(p.getByText('CH582 · Bootloader 02.40 · Stock build B')).toBeVisible()
+  // One check per connection, however long the bootloader stays.
+  await p.waitForTimeout(1300)
+  await expect(p.getByText('Bootloader found')).toBeVisible()
   expect(await calls(p, 'firmwareProbe')).toMatchObject([{ deviceId: loader.id }])
   expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
   expect(await calls(p, 'write')).toHaveLength(0)
@@ -238,4 +243,31 @@ test('a verification mismatch leaves installation locked until fresh confirmatio
   await clicks(p, 'Scan USB')
   await expect(button(p, 'Install')).toBeDisabled()
   expect(await calls(p, 'firmwareFlash')).toHaveLength(1)
+})
+
+test('a badge with another display size cannot reach the installer', async ({ editor: p }) => {
+  await p.addInitScript(() => (window.testBoard = 0x10))
+  await setup(p, { ...normal, prepareCommand: 'echo rule | sudo tee file' })
+  await p.getByRole('button', { name: /Start the bootloader/ }).click()
+  await expect(p.getByText('Do this first')).toBeVisible()
+  await p.evaluate(status => (window.testUsb = status), boot)
+  await expect(p.getByText('This badge has a 48 × 12 display')).toBeVisible()
+  await expect(button(p, 'Prepare install')).toBeDisabled()
+  await clicks(p, 'Back')
+  await expect(button(p, 'Prepare install')).toBeDisabled()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
+})
+
+test('install unlocks only while the bootloader is there', async ({ editor: p }) => {
+  await setup(p)
+  await choose(p)
+  await p.getByRole('checkbox').check()
+  await p.getByLabel('Type FLASH to confirm').fill('FLASH')
+  await expect(p.getByText(/Dotwave is waiting for it/)).toBeVisible()
+  await expect(button(p, 'Install')).toBeDisabled()
+  await p.evaluate(status => (window.testUsb = status), boot)
+  await expect(button(p, 'Install')).toBeEnabled()
+  await p.evaluate(status => (window.testUsb = status), normal)
+  await expect(button(p, 'Install')).toBeDisabled()
+  expect(await calls(p, 'firmwareFlash')).toHaveLength(0)
 })

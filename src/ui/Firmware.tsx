@@ -8,7 +8,8 @@ import {
   ChevronRight,
   CircuitBoard,
   Cpu,
-  Fingerprint,
+  Radar,
+  Save,
   RefreshCw,
   ShieldCheck,
   TriangleAlert,
@@ -26,6 +27,7 @@ import {
   type Image,
   type Probe,
   type Receipt,
+  verdict,
 } from '../core/firmware'
 import { compile, textMessage } from '../core/project'
 import { Button, Choice, CopyCommand, Dialog } from './common'
@@ -33,7 +35,9 @@ import { Matrix } from './Matrix'
 import './firmware.css'
 
 const display = compile({ ...textMessage(release.version), mode: 4 }, 48).frames[0]
-type View = 'overview' | 'board' | 'review' | 'complete'
+type View = 'overview' | 'helper' | 'board' | 'review' | 'complete'
+/** The bootloader leaves after about ten seconds, so look for it often. */
+const WATCH_MS = 500
 type Busy = 'scan' | 'probe' | 'install' | 'radio'
 
 function Identity({ badge, read }: { badge: BadgeInfo; read?: () => void }) {
@@ -161,43 +165,72 @@ function BluetoothRevision({
   )
 }
 
-function EnterIsp() {
+const attempts = [
+  {
+    title: 'Hold KEY2 for a few seconds',
+    when: 'Open firmware is already installed. Case closed.',
+    text: 'The badge changes to its bootloader by itself. Connect USB before or right after. Later updates need no screwdriver.',
+  },
+  {
+    title: 'Hold KEY2 while plugging in USB',
+    when: 'Stock firmware. Case closed, nothing to prepare.',
+    text: 'It takes seconds and changes nothing. With a charged battery it will probably not work, because the chip only looks at the button when it gets power.',
+  },
+  {
+    title: 'Let the battery run empty, then do the same',
+    when: 'Stock firmware. Case closed, not confirmed.',
+    text: 'Run the badge at full brightness until it stays dark and ignores its buttons. An empty badge can behave as if its battery was removed. No one has reported a first install this way yet, and deep discharge wears the battery.',
+  },
+  {
+    title: 'Open the case and cut the power',
+    when: 'Stock firmware. The documented way.',
+    text: 'Disconnect the battery, hold KEY2 and plug in USB. If the battery is soldered, FOSSASIA describes briefly shorting capacitor C3 instead while USB is connected and KEY2 is held. Leave this step out if you are not used to working on electronics.',
+  },
+] as const
+
+function EnterIsp({ open }: { open?: boolean }) {
   return (
-    <div className="fw-instructions">
-      <p>Connect just one badge with a USB data cable. Close other badge apps.</p>
-      <p>
-        <b>Stock firmware</b> requires a power cycle. With USB and the battery disconnected, hold KEY2 near
-        the USB port while plugging in USB. Stop if you can’t safely disconnect the battery.
-      </p>
-      <p>
-        <b>Open firmware</b> supports a long press on KEY2 to enter the bootloader.
-      </p>
-      <p>
-        A single lit LED indicates ISP mode. You have about <b>10 seconds</b> to scan and start. If it times
-        out, enter ISP mode again.
-      </p>
-    </div>
+    <ol className="fw-attempts">
+      {attempts
+        .filter((_, i) => open === undefined || open === (i === 0))
+        .map(({ title, when, text }) => (
+          <li key={title}>
+            <b>{title}</b>
+            <small>{when}</small>
+            <p>{text}</p>
+          </li>
+        ))}
+    </ol>
   )
 }
 
 function Marker({ result }: { result: Probe }) {
+  const { fits, title, text } = verdict(result)
   return (
-    <div className="fw-report" role="status">
-      <b>
+    <div className={'fw-report ' + fits} role="status">
+      <small>
         {result.chip} · Bootloader {result.bootloader}
-      </b>
-      <p>
-        {result.marker === 'unknown'
-          ? 'No recognizable stock settings marker.'
-          : 'Settings resemble stock build ' +
-            result.marker +
-            '. This is a clue only if the original settings are intact.'}
-      </p>
-      <p>This check reads four bytes. It cannot identify the wiring or choose an image.</p>
-      {result.bootloader !== '02.40' && (
-        <p className="warning">This bootloader is outside the supported installation range.</p>
-      )}
+        {result.marker !== 'unknown' && ' · Stock build ' + result.marker}
+      </small>
+      <b>{title}</b>
+      <p>{text}</p>
     </div>
+  )
+}
+
+function Backup() {
+  return (
+    <details className="fw-help">
+      <summary>
+        <Save size={16} /> Keep a copy of the stock firmware first
+      </summary>
+      <p>
+        FOSSASIA offers a Python tool that reads the original firmware and settings from a CH582 with
+        bootloader 02.40, so you can go back later. Run it once before the first install. It is the only way
+        to keep your own copy.
+      </p>
+      <code tabIndex={0}>https://github.com/fossasia/badgemagic-firmware/tree/master/tools/oem-dump</code>
+    </details>
   )
 }
 
@@ -284,6 +317,8 @@ export function Firmware({ close }: { close: () => void }) {
   const [risk, setRisk] = useState(false)
   const [word, setWord] = useState('')
   const [scanned, setScanned] = useState(false)
+  const [watching, setWatching] = useState(false)
+  const polling = useRef<Promise<unknown>>(undefined)
   const section = useRef<HTMLElement>(null)
   const image = selectImage(board, keys, wiring)
   const loader = inventory?.loaders.length === 1 ? inventory.loaders[0] : undefined
@@ -305,6 +340,7 @@ export function Firmware({ close }: { close: () => void }) {
   function show(view: View) {
     setError('')
     clearConsent()
+    setWatching(view === 'helper')
     setView(view)
   }
 
@@ -320,6 +356,8 @@ export function Firmware({ close }: { close: () => void }) {
     pending.current = true
     setBusy(type)
     setError('')
+    // Requests to the badge never overlap.
+    await polling.current?.catch(() => {})
     update(0, type === 'install' ? 'Waiting for confirmation…' : 'Checking USB…')
     try {
       await job()
@@ -340,7 +378,6 @@ export function Firmware({ close }: { close: () => void }) {
   function scan(requestAccess = false) {
     void operation('scan', async () => {
       setInventory(undefined)
-      setProbe(undefined)
       setScanned(false)
       const result = await host.firmwareStatus(requestAccess)
       if (!Array.isArray(result?.badges) || !Array.isArray(result?.loaders))
@@ -352,18 +389,55 @@ export function Firmware({ close }: { close: () => void }) {
   useEffect(() => {
     scan()
   }, [])
+  const checked = useRef('')
+  // Wait for the bootloader and react at once. Looking at the USB devices does not touch them.
+  useEffect(() => {
+    if (!watching || busy) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const look = async () => {
+      if (pending.current || stopped) return
+      const request = host.firmwareStatus()
+      polling.current = request
+      try {
+        const result = await request
+        if (stopped) return
+        setInventory(result)
+        const found = result.loaders.length === 1 ? result.loaders[0] : undefined
+        if (!found) checked.current = ''
+        if (view === 'review') setScanned(!!found)
+        if (view === 'helper' && result.available && found?.writable && checked.current !== found.id) {
+          checked.current = found.id
+          return probeLoader(found.id)
+        }
+      } catch (e) {
+        if (!stopped) {
+          setError(errorText(e))
+          setWatching(false)
+        }
+        return
+      }
+      if (!stopped) timer = setTimeout(look, WATCH_MS)
+    }
+    void look()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [watching, busy, view])
 
-  function check() {
-    if (!writable || !loader || view !== 'overview') return
+  function probeLoader(id: string) {
     void operation('probe', async () => {
       setProbe(undefined)
-      const result = await host.probe(loader.id, update)
-      setProbe(result)
+      setProbe(await host.probe(id, update))
     })
   }
+  const unsuitable = probe && verdict(probe).fits === 'no'
 
   function install() {
     if (!ready || !image || !loader) return
+    // Every attempt needs a new, deliberate look at the USB devices.
+    setWatching(false)
     void operation('install', async () => {
       const result = await host.install(loader.id, image, word, update)
       if (!confirmed(result, image))
@@ -499,28 +573,76 @@ export function Firmware({ close }: { close: () => void }) {
                 identify the chip inside.
               </p>
             )}
-            <details className="fw-probe" open={!!loader || checking || !!probe}>
-              <summary>
-                <Fingerprint size={18} />
-                Check the original build
-                <ChevronRight size={16} />
-              </summary>
-              <p>
-                Read the stock settings marker before installing anything. This check needs the USB bootloader
-                and makes no changes.
-              </p>
-              {!loader && <EnterIsp />}
-              {checking ? meter : probe && <Marker result={probe} />}
-              <Button icon={Fingerprint} className="outline" onClick={check} disabled={!!busy || !writable}>
-                Read build marker
-              </Button>
-            </details>
+            {probe && <Marker result={probe} />}
+            <button type="button" className="fw-start" disabled={!!busy} onClick={() => show('helper')}>
+              <Radar size={22} />
+              <span>
+                <b>Start the bootloader</b>
+                <small>Check your badge without changing it, or get ready to install</small>
+              </span>
+              <ChevronRight size={18} />
+            </button>
             <BluetoothRevision busy={busy} exclusive={job => void operation('radio', job)} />
             <Release />
             <p className="fw-explain">
               Optional USB installation for 44 × 11 CH582M badges only. You can send messages without changing
               firmware.
             </p>
+          </>
+        ) : view === 'helper' ? (
+          <>
+            <h3>Start the bootloader</h3>
+            <p>
+              Dotwave now waits for the bootloader and checks the badge as soon as it appears. The check only
+              reads the chip, the build and the board number.
+            </p>
+            <div className="fw-watch" role="status">
+              {checking ? (
+                meter
+              ) : (
+                <>
+                  <span className={'fw-radar' + (watching ? ' on' : '')}>
+                    <Radar size={20} />
+                  </span>
+                  <b>
+                    {loader
+                      ? 'Bootloader found'
+                      : watching
+                        ? 'Waiting for the bootloader…'
+                        : 'Not looking for a badge'}
+                  </b>
+                  {!watching && (
+                    <Button className="outline small" onClick={() => setWatching(true)}>
+                      Look again
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+            {probe && <Marker result={probe} />}
+            {loaderStatus}
+            {inventory?.prepareCommand && (
+              <div className="permission-note">
+                <b>Do this first</b>
+                <p>
+                  Linux locks the bootloader by default, and it is gone after ten seconds. This command adds a
+                  rule for it, so you do not have to type a password in that time.
+                </p>
+                <CopyCommand command={inventory.prepareCommand} />
+              </div>
+            )}
+            <p>
+              Use a USB data cable and connect only this badge. KEY2 is usually the button near the USB port.
+              A single lit LED means it worked. Try these in order:
+            </p>
+            <EnterIsp
+              open={
+                inventory?.badges.length === 1 && inventory.badges[0].family !== 'unknown'
+                  ? inventory.badges[0].family === 'open'
+                  : undefined
+              }
+            />
+            <Backup />
           </>
         ) : view === 'board' ? (
           <>
@@ -557,6 +679,7 @@ export function Firmware({ close }: { close: () => void }) {
             <small className="fw-caption">Step 2 of 2 · USB installation</small>
             <h3>Review the update</h3>
             <FileInfo image={image} />
+            <Backup />
             <div className="fw-caution">
               <TriangleAlert size={18} />
               <div>
@@ -603,8 +726,10 @@ export function Firmware({ close }: { close: () => void }) {
               ) : (
                 !scanned && (
                   <p>
-                    Prepare the checks above, then enter ISP mode and scan USB within 10 seconds. Only a CH582
-                    bootloader reporting 02.40 can proceed.
+                    {watching
+                      ? 'Finish the checks above, then start the bootloader. Dotwave is waiting for it. Install becomes available as soon as it appears, for about ten seconds.'
+                      : 'Prepare the checks above, then enter ISP mode and scan USB within 10 seconds.'}{' '}
+                    Only a CH582 bootloader reporting 02.40 can proceed.
                   </p>
                 )
               )}
@@ -636,7 +761,23 @@ export function Firmware({ close }: { close: () => void }) {
                 className="primary"
                 icon={CircuitBoard}
                 onClick={() => show('board')}
-                disabled={!!busy || !inventory?.available}
+                disabled={!!busy || !inventory?.available || unsuitable}
+              >
+                Prepare install
+              </Button>
+            </>
+          )}
+          {view === 'helper' && (
+            <>
+              <Button icon={ArrowLeft} disabled={checking} onClick={() => show('overview')}>
+                Back
+              </Button>
+              <span className="spacer" />
+              <Button
+                className="primary"
+                icon={CircuitBoard}
+                onClick={() => show('board')}
+                disabled={!!busy || !inventory?.available || unsuitable}
               >
                 Prepare install
               </Button>
@@ -651,10 +792,11 @@ export function Firmware({ close }: { close: () => void }) {
               <Button
                 className="primary"
                 icon={ArrowRight}
-                disabled={!image || !physical}
+                disabled={!image || !physical || unsuitable}
                 onClick={() => {
                   setView('review')
                   setScanned(false)
+                  setWatching(true)
                 }}
               >
                 Review

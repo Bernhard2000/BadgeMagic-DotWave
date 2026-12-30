@@ -302,6 +302,27 @@ class FirmwareTests(unittest.TestCase):
                 firmware.validate_result(dict(RESULT, **override), VARIANT)
 
 
+class PrepareTests(unittest.TestCase):
+    def test_offers_the_bootloader_rule_only_while_it_is_missing(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root)
+            with patch.object(firmware.isp_usb, "RULES", (folder, folder / "absent")):
+                self.assertFalse(firmware.isp_usb.rule_installed())
+                (folder / "70-dotwave.rules").write_text('ATTRS{idVendor}=="0416"\n# 4348 55e0\n')
+                self.assertFalse(firmware.isp_usb.rule_installed())
+                (folder / "71-dotwave-bootloader.rules").write_text(firmware.isp_usb.RULE + "\n")
+                self.assertTrue(firmware.isp_usb.rule_installed())
+        self.assertIn(firmware.isp_usb.RULE, firmware.isp_usb.PREPARE)
+        self.assertNotIn("chmod", firmware.isp_usb.PREPARE)
+
+    def test_only_a_plain_board_number_crosses_the_bridge(self):
+        self.assertEqual(
+            firmware.validate_result(dict(PROBE, marker="B", board=1, uid="x"), "")["board"], 1
+        )
+        for board in (True, "1", -1, 256, None):
+            self.assertNotIn("board", firmware.validate_result(dict(PROBE, board=board), ""))
+
+
 @unittest.skipUnless(firmware.ADAPTER.is_file(), "Optional Linux adapter has not been built")
 class NativeTests(unittest.TestCase):
     def test_probe_abi_with_only_identification_configuration_and_marker_reads(self):
@@ -314,6 +335,7 @@ class NativeTests(unittest.TestCase):
             0xAB: bytes([4, 0, 0x57, 0x41, 0x4E, 0]),
         }
         seen = []
+        reads = []
 
         def exchange(request, length, reply, capacity, timeout):
             assert length > 0 and timeout > 0
@@ -321,14 +343,20 @@ class NativeTests(unittest.TestCase):
             seen.append(op)
             assert op in replies, f"Unexpected probe operation {op:#x}"
             payload = replies[op]
+            if op == 0xAB:
+                reads.append(bytes(request[3:length]))
+                if len(reads) == 2:
+                    payload = bytes([4, 0, 1, 0, 0, 0xAA])
             packet = bytes([op, 0, len(payload), 0]) + payload
             assert len(packet) <= capacity
             ctypes.memmove(reply, packet, len(packet))
             return len(packet)
 
         result = firmware.invoke(firmware.engine(), "", "", exchange, Mock())
-        self.assertEqual(result, {"chip": "CH582", "bootloader": "02.40", "marker": "B"})
+        self.assertEqual(result, {"chip": "CH582", "bootloader": "02.40", "marker": "B", "board": 1})
         self.assertEqual(set(seen), set(replies))
+        # Two reads of four bytes each: the marker and the board number.
+        self.assertEqual(reads, [bytes([0, 0, 0, 0, 4, 0]), bytes([0, 3, 0, 0, 4, 0])])
 
     def test_adapter_checks_image_digest_before_io(self):
         exchange = Mock(side_effect=AssertionError("Must not access USB"))

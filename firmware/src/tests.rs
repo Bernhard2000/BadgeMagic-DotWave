@@ -6,6 +6,7 @@ struct FakeUsb {
     commands: Vec<u8>,
     steps: Vec<(String, f64)>,
     marker: [u8; 4],
+    board: [u8; 4],
     fault: Option<Fault>,
     writes: Vec<u8>,
     checked: usize,
@@ -63,10 +64,11 @@ impl Host for FakeUsb {
             }
             READ_CONFIG if req[3] == 7 => vec![0; 14],
             DATA_READ => {
-                ensure!(req == [DATA_READ, 6, 0, 0, 0, 0, 0, 4, 0]);
+                let marker = req == [DATA_READ, 6, 0, 0, 0, 0, 0, 4, 0];
+                ensure!(marker || req == [DATA_READ, 6, 0, 0, 3, 0, 0, 4, 0]);
                 let mut p = vec![4, 0];
                 if !is(Fault::BadRead) {
-                    p.extend(self.marker);
+                    p.extend(if marker { self.marker } else { self.board });
                 }
                 p
             }
@@ -127,28 +129,41 @@ fn install(usb: &mut FakeUsb, index: usize) -> Result<Value> {
 }
 
 #[test]
-fn probes_read_only_four_bytes_and_never_report_uid() {
-    for (marker, hint) in [([255; 4], "A"), (*b"WAN\0", "B"), ([42; 4], "unknown")] {
+fn probes_read_only_the_marker_and_board_and_never_report_uid() {
+    let base = |marker: &str| json!({"chip":"CH582","bootloader":"02.40","marker":marker});
+    let board = |id: u8| {
+        let mut result = base("B");
+        result["board"] = json!(id);
+        result
+    };
+    let wan = *b"WAN\0";
+    for (marker, stored, expected) in [
+        ([255; 4], [1, 0, 0, 0xaa], base("A")),
+        (wan, [1, 0, 0, 0xaa], board(1)),
+        (wan, [0x20, 0, 0, 0xaa], board(0x20)),
+        // Nothing detected yet, or another layout.
+        (wan, [255; 4], base("B")),
+        (wan, [1, 0, 1, 0xaa], base("B")),
+        ([42; 4], [1, 0, 0, 0xaa], base("unknown")),
+    ] {
         let mut usb = FakeUsb {
             marker,
+            board: stored,
             ..FakeUsb::default()
         };
-        let result = run(&mut usb, 0, "", "").unwrap();
-        assert_eq!(
-            result,
-            json!({"chip":"CH582","bootloader":"02.40","marker":hint})
-        );
-        assert_eq!(
-            usb.commands,
-            [
-                IDENTIFY,
-                IDENTIFY,
-                READ_CONFIG,
-                IDENTIFY,
-                READ_CONFIG,
-                DATA_READ
-            ]
-        );
+        assert_eq!(run(&mut usb, 0, "", "").unwrap(), expected);
+        let mut commands = vec![
+            IDENTIFY,
+            IDENTIFY,
+            READ_CONFIG,
+            IDENTIFY,
+            READ_CONFIG,
+            DATA_READ,
+        ];
+        if marker == wan {
+            commands.push(DATA_READ);
+        }
+        assert_eq!(usb.commands, commands);
     }
 }
 

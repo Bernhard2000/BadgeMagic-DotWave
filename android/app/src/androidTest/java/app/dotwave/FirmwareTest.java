@@ -161,7 +161,12 @@ public class FirmwareTest {
                 identity[16] = 4;
                 return identity;
             }
-            if (memory == null) return op == 0xab ? new byte[]{4, 0, 0x57, 0x41, 0x4e, 0} : null;
+            if (memory == null) {
+                if (op != 0xab) return null;
+                // The marker is at address 0 and the board number at 0x300.
+                return request[4] == 3 ? new byte[]{4, 0, 1, 0, 0, (byte) 0xaa}
+                        : new byte[]{4, 0, 0x57, 0x41, 0x4e, 0};
+            }
             switch (op) {
                 case 0xa7 -> {
                     if (request[3] != 7) return null;
@@ -209,6 +214,7 @@ public class FirmwareTest {
         assertEquals("CH582", result.getString("chip"));
         assertEquals("02.40", result.getString("bootloader"));
         assertEquals("B", result.getString("marker"));
+        assertEquals(1, result.getInt("board"));
         assertEquals(Double.valueOf(0), progress.get(0));
         assertEquals(Double.valueOf(1), progress.get(progress.size() - 1));
         assertTrue(usb.commands.contains(0xa1) && usb.commands.contains(0xa7) && usb.commands.contains(0xab));

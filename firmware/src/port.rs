@@ -108,7 +108,7 @@ impl<'a> Port<'a> {
             READ_CONFIG => ensure!(body.len() == 14, "Incomplete chip configuration."),
             DATA_READ => ensure!(
                 body.len() == 6,
-                "The badge did not return the four-byte settings marker."
+                "The badge did not return the four settings bytes."
             ),
             ISP_KEY | VERIFY | PROGRAM => ensure!(!body.is_empty(), "Missing bootloader status."),
             ERASE | WRITE_CONFIG | ISP_END => ensure!(
@@ -135,7 +135,9 @@ impl Transport for &mut Port<'_> {
                 if self.install_len.is_some()
                     && raw.get(3) == Some(&CFG_MASK_RDPR_USER_DATA_WPR) => {}
             DATA_READ => ensure!(
-                raw == [DATA_READ, 6, 0, 0, 0, 0, 0, 4, 0] && self.install_len.is_none(),
+                (raw == [DATA_READ, 6, 0, 0, 0, 0, 0, 4, 0]
+                    || raw == [DATA_READ, 6, 0, 0, 3, 0, 0, 4, 0])
+                    && self.install_len.is_none(),
                 "Unsupported read."
             ),
             _ => self.announce(raw)?,

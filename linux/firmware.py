@@ -84,6 +84,8 @@ def validate_result(data, variant):
     ):
         raise RuntimeError("The installer did not confirm a CH582 bootloader.")
     result = {key: data[key] for key in ("chip", "bootloader", "marker")}
+    if type(data.get("board")) is int and 0 <= data["board"] <= 255:
+        result["board"] = data["board"]
     if variant:
         if (
             data.get("verified") is not True
@@ -160,7 +162,9 @@ class Firmware:
             result.update(available=False, reason=str(exc))
         if count == 1 and len(loaders) == 1:
             self.targets = {loaders[0].id: loaders[0]}
-        elif count and count != len(loaders):
+        if not isp_usb.rule_installed():
+            result["prepareCommand"] = isp_usb.PREPARE
+        if count and count != len(loaders):
             result.update(
                 available=False,
                 reason="Disconnect other WCH devices. Expected one bootloader with bulk endpoints 02 and 82.",

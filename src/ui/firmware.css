@@ -389,3 +389,84 @@ dialog.firmware {
 .fw-probe [role='status']:empty {
   display: none;
 }
+
+.fw-start,
+.fw-watch {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 15px;
+  border-radius: 11px;
+  background: #24252a;
+  text-align: left;
+}
+.fw-start:hover {
+  background: #2d2f35;
+}
+.fw-start > span {
+  flex: 1;
+}
+.fw-start > svg:first-child {
+  color: var(--lime);
+}
+.fw-start small,
+.fw-attempts small {
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 12px;
+}
+.fw-watch > b {
+  flex: 1;
+  font-size: 14px;
+}
+.fw-watch .fw-meter {
+  flex: 1;
+}
+.fw-radar {
+  color: var(--muted);
+  display: grid;
+}
+.fw-radar.on {
+  color: var(--lime);
+}
+.fw-radar.on svg {
+  animation: fw-turn 2.4s linear infinite;
+}
+@keyframes fw-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.fw-attempts {
+  margin: 0;
+  padding: 0 0 0 22px;
+  display: grid;
+  gap: 15px;
+}
+.fw-attempts li::marker {
+  color: var(--lime);
+  font: 500 13px var(--mono);
+}
+.fw-attempts li {
+  padding-left: 5px;
+}
+.fw-attempts p {
+  margin-top: 5px;
+  color: #b9bbc5;
+}
+.fw-report small {
+  font: 500 11px var(--mono);
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.fw-report.yes b {
+  color: var(--lime);
+}
+.fw-report.no b {
+  color: #ff9079;
+}
+.fw-help summary svg {
+  display: inline;
+  vertical-align: -3px;
+  margin-right: 4px;
+}

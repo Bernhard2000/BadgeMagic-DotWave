@@ -51,6 +51,8 @@ class SimulatedCH582(FakeBootloader):
             assert request[3] == 0x1F
             return bytes([0x1F]) + bytes(13) + bytes([0, 2, 4, 0]) + bytes(8)
         if op == 0xAB:
+            if request[3:] == bytes([0, 3, 0, 0, 4, 0]):
+                return b"\x04\x00\x01\0\0\xaa"
             assert request[3:] == bytes([0, 0, 0, 0, 4, 0])
             return b"\x04\x00WAN\0"
         if op == 0xA3:
@@ -114,8 +116,9 @@ def exercise(studio, device):
     press("Firmware")
     wait("document.querySelector('.fw-identities')?.innerText.includes('ISP mode detected')")
     assert device.commands == []
-    press("Read build marker")
-    wait("document.querySelector('.fw-report')?.innerText.includes('stock build B')")
+    # The helper checks a waiting bootloader by itself. That only reads.
+    click(".fw-start")
+    wait("document.querySelector('.fw-report')?.innerText.includes('44 × 11')")
     assert set(device.commands) == {0xA1, 0xA7, 0xAB} and device.events[-1] == "close"
     device.commands.clear()
     press("Prepare install")
@@ -132,8 +135,6 @@ def exercise(studio, device):
         input.dispatchEvent(new Event('input',{bubbles:true}));
         return true;
     })()""")
-    wait("document.querySelector('.firmware button.destructive')?.disabled")
-    press("Scan USB")
     wait("!document.querySelector('.firmware button.destructive')?.disabled")
     assert device.commands == []
     prompts = []

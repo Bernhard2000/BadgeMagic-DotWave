@@ -180,6 +180,7 @@ final class UsbFirmware {
             }
             JSONObject result = new JSONObject().put("chip", "CH582")
                     .put("bootloader", bootloader).put("marker", marker);
+            if (report.opt("board") instanceof Integer board && board >= 0 && board <= 255) result.put("board", board);
             if (image == null) return result;
             if (!Boolean.TRUE.equals(report.opt("verified")) || !(report.opt("rebooted") instanceof Boolean)
                     || !image.id().equals(report.opt("variant")) || !Integer.valueOf(image.bytes()).equals(report.opt("bytes"))

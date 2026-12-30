@@ -11,6 +11,13 @@ from pathlib import Path
 
 SYSFS = Path("/sys/bus/usb/devices")
 USBFS = Path("/dev/bus/usb")
+RULES = tuple(Path(root) / "udev/rules.d" for root in ("/etc", "/run", "/usr/lib", "/lib"))
+RULE = 'SUBSYSTEM=="usb", ATTR{idVendor}=="4348", ATTR{idProduct}=="55e0", TAG+="uaccess"'
+# The bootloader leaves after about ten seconds. That is too short for a password prompt.
+PREPARE = (
+    f"echo '{RULE}' | sudo tee /etc/udev/rules.d/71-dotwave-bootloader.rules "
+    "&& sudo udevadm control --reload-rules"
+)
 RECONNECT = "The USB bootloader changed or disconnected. Enter ISP mode and scan again."
 
 
@@ -98,6 +105,21 @@ class Loader:
                 f'&& sudo -n setfacl -m "u:$(id -u):rw-" {self.path}'
             )
         return result
+
+
+def rule_installed():
+    for folder in RULES:
+        try:
+            for path in folder.glob("*.rules"):
+                text = path.read_text(errors="replace").lower()
+                if any(
+                    "4348" in line and "55e0" in line and not line.lstrip().startswith("#")
+                    for line in text.splitlines()
+                ):
+                    return True
+        except OSError:
+            continue
+    return False
 
 
 def inventory():

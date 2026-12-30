@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { confirmed, layouts, release, selectImage, type Receipt } from '../src/core/firmware'
+import { confirmed, layouts, release, selectImage, type Receipt, verdict } from '../src/core/firmware'
 
 test('each supported hardware decision picks a unique, complete, pinned image', () => {
   const selected = new Set<string>()
@@ -56,4 +56,13 @@ test('installation receipts must name the exact chip, bootloader, verified image
     ])
       assert.ok(!confirmed({ ...ok, ...override } as Receipt, image))
   }
+})
+
+test('only a documented 44 × 11 board counts as confirmed', () => {
+  const probe = { chip: 'CH582', bootloader: '02.40', marker: 'B' } as const
+  assert.equal(verdict({ ...probe, board: 1 }).fits, 'yes')
+  assert.equal(verdict(probe).fits, 'open')
+  assert.equal(verdict({ ...probe, marker: 'A' }).fits, 'open')
+  for (const board of [0, 2, 3, 0x10, 0x22, 0x55]) assert.equal(verdict({ ...probe, board }).fits, 'no')
+  assert.equal(verdict({ ...probe, board: 1, bootloader: '02.30' }).fits, 'no')
 })

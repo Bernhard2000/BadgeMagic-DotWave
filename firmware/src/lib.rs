@@ -78,17 +78,22 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
     let version = port.bootloader()?;
     let Some((image, binary)) = selection else {
         // This is the entire read-only probe. No data flash is copied to disk or exported.
-        port.host.progress("Reading settings marker", 0.6);
-        let reply = (&mut port)
-            .transfer(Command::data_read(0, 4))
-            .context("Could not read the four-byte settings marker")?;
-        let marker = match &reply.payload()[2..] {
+        port.host.progress("Reading settings marker", 0.5);
+        let marker = match settings(&mut port, MARKER)? {
             [0xff, 0xff, 0xff, 0xff] => "A",
-            b"WAN\0" => "B",
+            [b'W', b'A', b'N', 0] => "B",
             _ => "unknown",
         };
+        let mut result = json!({"chip":"CH582","bootloader":version,"marker":marker});
+        if marker == "B" {
+            // Build B stores which board it detected at its first start.
+            port.host.progress("Reading board number", 0.8);
+            if let [id, 0, 0, 0xaa] = settings(&mut port, BOARD)? {
+                result["board"] = json!(id);
+            }
+        }
         port.host.progress("Check complete", 1.);
-        return Ok(json!({"chip":"CH582","bootloader":version,"marker":marker}));
+        return Ok(result);
     };
     ensure!(
         version == "02.40",
@@ -118,6 +123,17 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
         json!({"chip":"CH582","bootloader":version,"marker":"unknown","verified":true,
         "rebooted":rebooted,"version":VERSION,"variant":image.variant,"bytes":image.bytes.len()}),
     )
+}
+
+/// The only two data flash addresses that a probe may read.
+const MARKER: u32 = 0;
+const BOARD: u32 = 0x300;
+fn settings(port: &mut Port<'_>, address: u32) -> Result<[u8; 4]> {
+    let mut port = port;
+    let reply = (&mut port)
+        .transfer(Command::data_read(address, 4))
+        .context("Could not read the badge settings")?;
+    Ok(reply.payload()[2..].try_into()?)
 }
 
 fn settle(ms: u64) {

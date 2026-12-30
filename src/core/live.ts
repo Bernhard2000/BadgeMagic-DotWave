@@ -93,7 +93,7 @@ export async function broadcast(
         previous = current
         refreshed = io.now()
       }
-      if (!signal.aborted) await io.delay(Math.max(5, 25 - (io.now() - now)), signal)
+      if (!signal.aborted) await io.delay(Math.max(0, 25 - (io.now() - now)), signal)
     }
   } catch (e) {
     if (!signal.aborted || !(e instanceof DOMException && e.name === 'AbortError')) throw e

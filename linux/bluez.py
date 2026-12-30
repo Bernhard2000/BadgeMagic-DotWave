@@ -25,7 +25,7 @@ def connection():
     except ImportError as exc:
         raise RuntimeError("Bluetooth needs Python GObject and Gio. See docs/linux.md.") from exc
 
-    # Keep notifications on the device worker, independent of Qt's event loop.
+    # Keep the bus on the device worker, independent of Qt's event loop.
     context = GLib.MainContext.new()
     context.push_thread_default()
     try:
@@ -35,7 +35,7 @@ def connection():
             address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None
         )
         try:
-            yield BlueZ(bus, context)
+            yield BlueZ(bus)
         finally:
             bus.close_sync(None)
     except GLib.Error as exc:
@@ -47,9 +47,8 @@ def connection():
 
 
 class BlueZ:
-    def __init__(self, bus, context):
+    def __init__(self, bus):
         self.bus = bus
-        self.context = context
         self.cancel = None
 
     def call(self, path, interface, method, parameters=None, timeout=5):
@@ -97,41 +96,6 @@ class BlueZ:
 
         options = {"type": GLib.Variant("s", "request")}
         self.call(target, CHAR, "WriteValue", GLib.Variant("(aya{sv})", (packet, options)), timeout)
-
-    @contextmanager
-    def notifications(self, source):
-        from gi.repository import Gio
-
-        statuses = []
-
-        def changed(_bus, _name, _path, _iface, _signal, args, *_unused):
-            fields = args.unpack()[1]
-            if "Value" in fields:
-                statuses.append(bytes(fields["Value"]))
-
-        subscription = self.bus.signal_subscribe(
-            "org.bluez",
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            source,
-            CHAR,
-            Gio.DBusSignalFlags.NONE,
-            changed,
-        )
-        try:
-            self.call(source, CHAR, "StartNotify")
-            try:
-                yield statuses
-            finally:
-                self.cancel = None
-                with suppress(Exception):
-                    self.call(source, CHAR, "StopNotify", timeout=1)
-        finally:
-            self.bus.signal_unsubscribe(subscription)
-
-    def poll(self):
-        while self.context.pending():
-            self.context.iteration(False)
 
 
 def candidates(snapshot):
@@ -360,44 +324,26 @@ def frame(data):
 def live(device_id, cancel, pin=None):
     with connected(device_id, cancel, pin) as (client, snapshot, path):
         parent = service(snapshot, path, "f055")
-        status = characteristic(snapshot, parent, "f056", "notify")
         target = characteristic(snapshot, parent, "f057", "write")
-        with client.notifications(status) as statuses:
 
-            def command(packet):
-                live_command(packet)
-                client.poll()
-                statuses.clear()
-                # BlueZ sends a frame in parts if it exceeds the MTU, which is 64 in FOSSASIA v0.2.
-                # At the 200 ms interval this firmware prefers, one frame can take two seconds.
-                client.write(target, packet, timeout=6)
-                # F056 reports a one-byte result, separate from the ATT response. The firmware can
-                # overwrite it before sending. The response confirmed delivery, so only an error counts.
-                deadline = time.monotonic() + 0.4
-                while not statuses:
-                    client.poll()
-                    if time.monotonic() >= deadline:
-                        return
-                    if not statuses:
-                        if client.cancel is not None:
-                            check_cancel(client.cancel, 0.003)
-                        else:
-                            time.sleep(0.003)
-                if statuses[0] != b"\0":
-                    raise RuntimeError("The badge rejected the live command.")
+        def command(packet):
+            # The response confirms delivery. The badge would also report a status on F056, but that
+            # only fails outside live mode and takes one more radio event for every frame.
+            # BlueZ sends a frame in parts if it exceeds the MTU, which is 64 in FOSSASIA v0.2.
+            # At the 200 ms interval that firmware prefers, one frame can take two seconds.
+            client.write(target, live_command(packet), timeout=6)
 
-            check_cancel(cancel)
-            try:
-                command(LIVE_START)
-                yield lambda data: command(frame(data))
-            except Exception:
-                # Preserve the original failure even if the badge has vanished.
-                client.cancel = None
-                with suppress(Exception):
-                    command(LIVE_STOP)
-                raise
-            else:
-                # The app may be closing. Still attempt to resume playback and
-                # release notifications before disconnecting our connection.
-                client.cancel = None
+        check_cancel(cancel)
+        try:
+            command(LIVE_START)
+            yield lambda data: command(frame(data))
+        except Exception:
+            # Preserve the original failure even if the badge has vanished.
+            client.cancel = None
+            with suppress(Exception):
                 command(LIVE_STOP)
+            raise
+        else:
+            # The app may be closing. Still attempt to resume playback before disconnecting.
+            client.cancel = None
+            command(LIVE_STOP)

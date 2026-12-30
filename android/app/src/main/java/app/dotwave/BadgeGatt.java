@@ -5,7 +5,6 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
 import android.bluetooth.BluetoothGattCharacteristic;
-import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothStatusCodes;
@@ -21,24 +20,22 @@ import app.dotwave.GattEvents.Event;
 
 import static android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED;
 import static android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM;
-import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY;
 import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ;
 import static android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE;
 import static android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
 
-/** One connection, one operation at a time. Android may deliver a frame ACK before its write callback. */
+/** One connection, one operation at a time. */
 @SuppressLint("MissingPermission") // MainActivity checks before scan and connection.
 final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     private static UUID uuid(String id) { return UUID.fromString("0000" + id + "-0000-1000-8000-00805f9b34fb"); }
     private static final UUID PROGRAM = uuid("fee0"), DATA = uuid("fee1");
     private static final UUID DEVICE_INFO = uuid("180a"), FIRMWARE_REVISION = uuid("2a26");
     static final UUID LIVE = uuid("f055");
-    private static final UUID STATUS = uuid("f056"), CONTROL = uuid("f057"), CCC = uuid("2902");
+    private static final UUID CONTROL = uuid("f057");
 
     private final GattEvents events = new GattEvents();
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic control;
-    private BluetoothGattCharacteristic status;
     private boolean streaming, pinSent;
 
     @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
@@ -57,10 +54,6 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         events.mtuChanged(result, mtu);
     }
 
-    @Override public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor desc, int result) {
-        if (CCC.equals(desc.getUuid())) events.response(Event.SUBSCRIBE, result);
-    }
-
     @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
         if (DATA.equals(c.getUuid()) || CONTROL.equals(c.getUuid())) {
             events.response(Event.WRITE, result);
@@ -75,15 +68,6 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     @Override public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value, int result) {
         if (FIRMWARE_REVISION.equals(c.getUuid()) && c.getService() != null
                 && DEVICE_INFO.equals(c.getService().getUuid())) events.revision(result, value);
-    }
-
-    @SuppressWarnings("deprecation")
-    @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
-        onCharacteristicChanged(g, c, c.getValue());
-    }
-
-    @Override public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
-        if (STATUS.equals(c.getUuid())) events.notification(value);
     }
 
     static BadgeGatt connect(Context context, BluetoothDevice device, byte[] pin)
@@ -119,7 +103,7 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         BluetoothGattCharacteristic c = s == null ? null : s.getCharacteristic(id);
         if (c == null || (c.getProperties() & property) == 0) {
             throw new IOException(service.equals(LIVE)
-                    ? "This badge does not support FOSSASIA live mode (F055/F056/F057)."
+                    ? "This badge does not support FOSSASIA live mode (F055/F057)."
                     : "This badge has no writable FEE0/FEE1 display service.");
         }
         return c;
@@ -180,26 +164,9 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         }
     }
 
-    @SuppressWarnings("deprecation")
-    private void notifications(boolean enable) throws IOException, InterruptedException {
-        BluetoothGattDescriptor descriptor = status.getDescriptor(CCC);
-        if (descriptor == null || (enable && !gatt.setCharacteristicNotification(status, true))) {
-            throw new IOException("Cannot subscribe to live frame acknowledgements.");
-        }
-        byte[] value = enable ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE;
-        boolean started = Build.VERSION.SDK_INT >= 33
-                ? gatt.writeDescriptor(descriptor, value) == BluetoothStatusCodes.SUCCESS
-                : descriptor.setValue(value) && gatt.writeDescriptor(descriptor);
-        events.await(Event.SUBSCRIBE, started, 5);
-        if (!enable) gatt.setCharacteristicNotification(status, false);
-    }
-
     void start() throws IOException, InterruptedException {
-        status = require(LIVE, STATUS, PROPERTY_NOTIFY);
         control = require(LIVE, CONTROL, PROPERTY_WRITE);
         events.growMtu(() -> gatt.requestMtu(185));
-        notifications(true);
         streaming = true;
         command(new byte[]{2, 0});
     }
@@ -212,15 +179,18 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
         command(frame);
     }
 
+    /**
+     * The write response confirms delivery. The badge would also report a status on F056, but that
+     * only fails outside live mode and takes one more radio event for every frame.
+     */
     private void command(byte[] data) throws IOException, InterruptedException {
-        events.command(BadgeProgram.liveCommand(data), bytes -> write(control, bytes));
+        write(control, BadgeProgram.liveCommand(data));
     }
 
     void stop() throws IOException, InterruptedException {
         if (!streaming || events.isDisconnected()) return;
         streaming = false;
         command(new byte[]{2, 1});
-        notifications(false);
     }
 
     @Override public void close() {

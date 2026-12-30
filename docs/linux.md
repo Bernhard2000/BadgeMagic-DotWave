@@ -71,7 +71,7 @@ Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfe
 
 - Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take several minutes. Keep the badge nearby.
 - If the badge explicitly shows a [four-digit PIN](https://github.com/fossasia/badgemagic-firmware/blob/master/src/BLEsecurity.md), enter it for that connection. Dotwave sends it once on compatible FOSSASIA badges. Leave it blank on standard badges.
-- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. BlueZ sends a 44 × 11 frame in parts if it exceeds the negotiated MTU, which is 64 bytes in FOSSASIA v0.2. This firmware also asks for 100 to 200 ms between radio events, and BlueZ applies that. One frame then takes about 1.7 seconds. A show skips frames to keep the right time, so expect a countdown to miss seconds. Android is faster. Live mode never falls back to writing a stored program or installing firmware.
+- Live display requires the optional F055 streaming service with F057 writes. BlueZ sends a 44 × 11 frame in parts if it exceeds the negotiated MTU, which is 64 bytes in FOSSASIA v0.2. This firmware also asks for 100 to 200 ms between radio events, and BlueZ applies that. One frame then takes more than a second. A show skips frames to keep the right time, so expect a countdown to miss seconds. Android is faster. The [newer bundled firmware](firmware.md#decide-whether-to-update) takes a frame in one part and asks for 7.5 to 15 ms, which should bring a frame below 50 ms. BlueZ may need a second connection to pick that up. Live mode never falls back to writing a stored program or installing firmware.
 
 ## Keep a show running in the background
 
@@ -132,7 +132,7 @@ The tests use simulated badge I/O. The smoke check runs the real Qt WebEngine an
 
 The draft test starts three isolated desktop processes. It closes the editor immediately after typing in the message and Long text fields, then checks the drafts and a named project after relaunch.
 
-For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It runs Gio's device discovery, checks a read-only firmware query in its own connection, sends a test PIN and a stored program in 16-byte writes, then opens a live session and confirms the status notifications. A test service on a private D-Bus daemon handles every call. No badge or adapter is required.
+For a separate Bluetooth integration check, run `python3 linux/smoke_bluez.py` with dbus-python and dbus-daemon installed. It runs Gio's device discovery, checks a read-only firmware query in its own connection, sends a test PIN and a stored program in 16-byte writes, then opens a live session and sends a frame. A test service on a private D-Bus daemon handles every call. No badge or adapter is required.
 
 The transfer check opens the built editor with an empty temporary Qt profile. It uses the real WebChannel bridge, native worker, HID identification and packet writer. A test-only in-memory device records the USB reports. The test scans, exports the demo binary, injects a short write, cancels after seeing progress, then retries and compares the transferred bytes with the export. It never opens a host hidraw device or connects to Bluetooth. Pass `--editor /path/to/dist` to check a different build that uses the same demo.
 

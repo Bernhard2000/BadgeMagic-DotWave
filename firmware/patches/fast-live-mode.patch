@@ -1,0 +1,92 @@
+diff --git a/src/ble/peripheral.c b/src/ble/peripheral.c
+index 61253cd..24a9762 100644
+--- a/src/ble/peripheral.c
++++ b/src/ble/peripheral.c
+@@ -271,6 +271,21 @@ static uint16 peripheral_task(uint8 task_id, uint16 events)
+ 	return 0;
+ }
+ 
++// Dotwave change: 7.5 to 15 ms between radio events. A central that follows the
++// preferred parameters, such as BlueZ, otherwise takes the default of the
++// library, 100 to 200 ms. One streamed picture needs two events.
++#define FAST_CONN_MIN      6    // units of 1.25ms
++#define FAST_CONN_MAX      12   // units of 1.25ms
++#define FAST_CONN_TIMEOUT  400  // units of 10ms
++
++void ble_request_fast_link()
++{
++	if (!ble_is_connected() || conn_list.connInterval <= FAST_CONN_MAX)
++		return;
++	GAPRole_PeripheralConnParamUpdateReq(conn_list.connHandle, FAST_CONN_MIN,
++				FAST_CONN_MAX, SLAVE_LATENCY, FAST_CONN_TIMEOUT, taskid);
++}
++
+ int ble_is_connected()
+ {
+ 	return conn_list.connHandle != GAP_CONNHANDLE_INIT;
+@@ -340,6 +355,10 @@ static void gap_init()
+ 	// Set the GAP Characteristics
+ 	GGS_SetParameter(GGS_DEVICE_NAME_ATT, 20,
+ 				badge_cfg.ble_devname);
++	gapPeriConnectParams_t preferred = {
++		FAST_CONN_MIN, FAST_CONN_MAX, SLAVE_LATENCY, FAST_CONN_TIMEOUT
++	};
++	GGS_SetParameter(GGS_PERI_CONN_PARAM_ATT, sizeof(preferred), &preferred);
+ 	GAP_SetParamValue(TGAP_DISC_ADV_INT_MIN, MIN_ADV_INTERVAL);
+ 	GAP_SetParamValue(TGAP_DISC_ADV_INT_MAX, MAX_ADV_INTERVAL);
+ 
+diff --git a/src/ble/profile/ng.c b/src/ble/profile/ng.c
+index 10ff526..9914db5 100644
+--- a/src/ble/profile/ng.c
++++ b/src/ble/profile/ng.c
+@@ -154,8 +154,9 @@ bStatus_t ng_notify(uint8_t *val, uint8_t len)
+ 	tmos_memcpy(noti.pValue, val, len);
+ 
+ 	bStatus_t ret = GATT_Notification(TxCCCD->connHandle, &noti, FALSE);
+-	GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
+ 	if (ret != SUCCESS) {
++		// Dotwave change: only now. After a success the stack frees it.
++		GATT_bm_free((gattMsg_t *)&noti, ATT_HANDLE_VALUE_NOTI);
+ 		PRINT("ble: noti sending failed\n");
+ 		return ret;
+ 	}
+diff --git a/src/ble/setup.c b/src/ble/setup.c
+index 51b1c37..6c62919 100644
+--- a/src/ble/setup.c
++++ b/src/ble/setup.c
+@@ -6,8 +6,9 @@
+ #include "CH58x_common.h"
+ 
+ #ifndef BLE_BUFF_LEN
+-// MTU = 64 but clients should request new MTU, otherwise default will be 23
+-#define BLE_BUFF_LEN (64 + 4)
++// MTU = 128 but clients should request new MTU, otherwise default will be 23.
++// Dotwave change: was 64, so a streamed picture of 89 bytes needed three writes.
++#define BLE_BUFF_LEN (128 + 4)
+ #endif
+ 
+ #ifndef BLE_TX_NUM_EVENT
+diff --git a/src/ble/setup.h b/src/ble/setup.h
+index effb0c0..ece1b18 100644
+--- a/src/ble/setup.h
++++ b/src/ble/setup.h
+@@ -6,6 +6,7 @@ void ble_hardwareInit(void);
+ void peripheral_init(void);
+ 
+ int ble_is_connected();
++void ble_request_fast_link();
+ void ble_enable_advertise();
+ void ble_disable_advertise();
+ 
+diff --git a/src/main.c b/src/main.c
+index d9bab28..4677f17 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -448,6 +448,7 @@ uint8_t streaming_setting(uint8_t *params, uint16_t len)
+ 	if (params[0] == 0x00) { // enter streaming mode
+ 		stop_all_animation();
+ 		streaming_enabled = 1;
++		ble_request_fast_link();
+ 	} else if (params[0] == 0x01) { // return to normal mode
+ 		resume_from_streaming();
+ 		streaming_enabled = 0;

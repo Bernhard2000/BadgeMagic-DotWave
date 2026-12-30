@@ -117,6 +117,30 @@ test('preview never accesses hardware and live stream respects slow acknowledgme
   assert.equal(h.io.now() - before, h.frames.length * 35)
   assert.equal(h.writes.length, 0)
 })
+test('live stream keeps its pace although timers and the radio are late', async () => {
+  const h = harness()
+  let t = 0,
+    late = 0
+  const sent: number[] = []
+  const io: ReaderIO = {
+    ...h.io,
+    now: () => t,
+    delay: async ms => void (t += ms + (late++ % 4) * 3),
+    liveFrame: async f => {
+      sent.push(t)
+      // One lost connection attempt in the middle of the text
+      t += sent.length === 60 ? 900 : 23 + (sent.length % 3) * 4
+      return h.io.liveFrame(f)
+    },
+  }
+  const live: Reading = { ...session, speed: 7, mode: 'live', target: { kind: 'ble', deviceId: 'test' } }
+  await playReading(live, new AbortController().signal, () => {}, io)
+  assert.ok(sent.length > 100)
+  const pace = (from: number, to: number) => (sent[to] - sent[from]) / (to - from)
+  assert.ok(Math.abs(pace(1, 58) - 50) < 0.5)
+  // Continue at the normal pace afterwards instead of rushing through the text.
+  assert.ok(Math.abs(pace(64, 99) - 50) < 0.5)
+})
 test('streaming has no blank 44-pixel gaps between storage pages', () => {
   const stream = liveWindow(pages, 0, defaults)
   const columns: number[] = []

@@ -1,6 +1,6 @@
 import threading
 import unittest
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from unittest.mock import patch
 
 import bluez as b
@@ -38,8 +38,6 @@ class FakeBlueZ:
         self.calls = []
         self.writes = []
         self.revision = b"(C) v0.2-0-g8e11ff4"
-        self.statuses = []
-        self.next_status = b"\0"
 
     def objects(self):
         return self.data
@@ -48,26 +46,12 @@ class FakeBlueZ:
         self.calls.append(method)
         self.data[path][interface]["Connected"] = method == "Connect"
 
-    @contextmanager
-    def notifications(self, source):
-        self.calls.append(f"subscribe:{source}")
-        try:
-            yield self.statuses
-        finally:
-            self.calls.append("unsubscribe")
-
-    def poll(self):
-        pass
-
     def read(self, target):
         self.calls.append(f"read:{target}")
         return self.revision
 
     def write(self, target, packet, timeout=5):
         self.writes.append((target, packet))
-        if target == "f057":
-            self.statuses.append(self.next_status)
-            self.next_status = b"\0"
 
 
 class BlueZTests(unittest.TestCase):
@@ -108,8 +92,8 @@ class BlueZTests(unittest.TestCase):
     def test_firmware_reads_only_standard_version_and_preserves_existing_connection(self):
         self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-0-g8e11ff4"})
         self.assertEqual(self.fake.calls, ["Connect", "read:2a26", "Disconnect"])
-        self.fake.revision = b"(C) v0.2-5-ge68f6f4-dotwave3"
-        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-5-ge68f6f4-dotwave3"})
+        self.fake.revision = b"(C) v0.2-5-ge68f6f4-dotwave4"
+        self.assertEqual(b.firmware_ble("ble:/dev", self.cancel), {"version": "v0.2-5-ge68f6f4-dotwave4"})
         self.fake.calls.clear()
         self.fake.data["/dev"][b.DEVICE]["Connected"] = True
         self.fake.revision = b"1.2.3\0"
@@ -183,7 +167,7 @@ class BlueZTests(unittest.TestCase):
             (b"(C) v0.2-0-g8e11ff4", True),
             (b"v0.2", True),
             (b"v0.2-1-gd85683b", False),
-            (b"(C) v0.2-5-ge68f6f4-dotwave3", False),
+            (b"(C) v0.2-5-ge68f6f4-dotwave4", False),
             (b"v0.1", False),
             (b"v0.3\0", False),
         ):
@@ -240,7 +224,7 @@ class BlueZTests(unittest.TestCase):
         with b.live("ble:/dev", self.cancel) as send:
             send(b64(frame))
         self.assertEqual(self.fake.writes, [("f057", b"\x02\0"), ("f057", frame), ("f057", b"\x02\x01")])
-        self.assertEqual(self.fake.calls, ["Connect", "subscribe:f056", "unsubscribe", "Disconnect"])
+        self.assertEqual(self.fake.calls, ["Connect", "Disconnect"])
 
     def test_live_works_with_the_small_mtu_of_v02(self):
         self.fake.data["f057"][b.CHAR]["MTU"] = 64
@@ -259,37 +243,28 @@ class BlueZTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b.frame(b64(bad))
 
-    def test_ack_error(self):
-        with self.assertRaisesRegex(RuntimeError, "rejected"), b.live("ble:/dev", self.cancel) as send:
-            self.fake.next_status = b"\xff"
-            send(b64(b"\x03" + bytes(88)))
-        self.assertEqual(self.fake.writes[-1], ("f057", b"\x02\x01"))
-        self.assertEqual(self.fake.calls[-2:], ["unsubscribe", "Disconnect"])
-
     def test_live_cleanup_on_shutdown_and_existing_connection(self):
         self.fake.data["/dev"][b.DEVICE]["Connected"] = True
         with b.live("ble:/dev", self.cancel):
             self.cancel.set()
         self.assertEqual(self.fake.writes[-1], ("f057", b"\x02\x01"))
-        self.assertEqual(self.fake.calls, ["subscribe:f056", "unsubscribe"])
+        self.assertEqual(self.fake.calls, [])
         self.assertIsNone(self.fake.cancel)
 
-    def test_lost_status_does_not_end_the_session_but_a_failed_write_does(self):
+    def test_a_failed_write_ends_the_session(self):
         write = self.fake.write
 
         def flaky(target, packet, timeout):
             write(target, packet, timeout)
-            if packet[0] == 3:
-                self.fake.statuses.clear()
-                if packet[1]:
-                    raise TimeoutError("no response")
+            if packet[:2] == b"\x03\x01":
+                raise TimeoutError("no response")
 
         self.fake.write = flaky
         with self.assertRaises(TimeoutError), b.live("ble:/dev", self.cancel) as send:
             send(b64(b"\x03" + bytes(88)))
             send(b64(b"\x03\x01" + bytes(87)))
         self.assertEqual(self.fake.writes[-1], ("f057", b"\x02\x01"))
-        self.assertEqual(self.fake.calls[-2:], ["unsubscribe", "Disconnect"])
+        self.assertEqual(self.fake.calls[-1:], ["Disconnect"])
 
     def test_blocking_call_cancellation(self):
         try:
@@ -305,7 +280,7 @@ class BlueZTests(unittest.TestCase):
                     raise AssertionError("Gio did not receive cancellation")
                 raise GLib.Error("Operation cancelled")
 
-        client = b.BlueZ(FakeBus(), None)
+        client = b.BlueZ(FakeBus())
         client.cancel = token
         with self.assertRaises(InterruptedError):
             client.call("/dev", b.DEVICE, "Connect")

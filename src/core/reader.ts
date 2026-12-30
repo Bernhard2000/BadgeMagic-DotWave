@@ -164,19 +164,24 @@ export async function playReading(
         live = true
       }
       const stream = liveWindow(pages, start, r.style, r.position)
+      let due = io.now()
       for (;;) {
         check(signal)
         const step = stream.advance()
         if (!step) break
         index = step.index
-        const begin = io.now()
         if (live) await io.liveFrame(livePacket(step.pixels))
         update({ ...step, stage: 'playing' })
         // Wait for each acknowledgement. If the radio is slow, stretch time
         // instead of dropping columns or queueing frames indefinitely.
-        const remaining = stepMs(r.speed) - (io.now() - begin)
+        // Make up for one late step at most, so the pace stays even.
+        due = Math.max(due + stepMs(r.speed), io.now() - stepMs(r.speed))
+        const remaining = due - io.now()
         if (remaining > 0) await io.delay(remaining, signal)
-        if (r.paused?.()) await waitForResume(step.pixels)
+        if (r.paused?.()) {
+          await waitForResume(step.pixels)
+          due = io.now()
+        }
       }
     } else {
       for (let i = start; i < pages.length; i++) {

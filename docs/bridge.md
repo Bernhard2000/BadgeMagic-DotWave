@@ -16,11 +16,11 @@ The web-only build works as a standalone offline editor and offers download expo
 
 ## Optional FOSSASIA BLE live display
 
-The editor explicitly requests live mode. Never fall back to a persistent write. All operations return true on success and a user-readable error on failure. Only use these commands on a verified F055 service. Subscribe to F056 status notifications, send acknowledged writes to F057 and keep one frame in flight.
+The editor explicitly requests live mode. Never fall back to a persistent write. All operations return true on success and a user-readable error on failure. Only use these commands on a verified F055 service. Send acknowledged writes to F057 and keep one frame in flight. Do not subscribe to the F056 status. It only fails outside live mode, FOSSASIA v0.2 can lose it, and it costs one more radio event for every frame.
 
-* `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service and characteristics, enable notifications and send bytes 02 00. Do not require a minimum MTU. Longer frames go out as GATT long writes. A write response without an F056 status counts as success, because FOSSASIA v0.2 can lose that notification. A reported error does not.
+* `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service and characteristic and send bytes 02 00. Ask for an MTU of at least 92, but do not require it. Longer frames go out as GATT long writes. The write response confirms each command.
 * `op:"liveFrame", data:string` decodes to exactly 89 bytes. Require command 03 and 44 little-endian 11-bit words (bit 0 at top). The client awaits each result before sending the next frame.
-* `op:"liveStop"` leaves the live display with bytes 02 01, unsubscribes and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. Live mode has no firmware commands.
+* `op:"liveStop"` leaves the live display with bytes 02 01 and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. Live mode has no firmware commands.
 
 ### Scheduled shows
 

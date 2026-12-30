@@ -194,7 +194,8 @@ function clockFace(hours: string, minutes: string, colon: boolean): Pixels {
   return pixels
 }
 
-const SCROLL = 45
+// Whole multiples of the 50 ms grid below, so that every step lasts equally long.
+const SCROLL = 50
 function scrolling(text: string): Part {
   const strip = render(text, 'bold')
   const steps = strip.length + WIDTH
@@ -206,7 +207,7 @@ function scrolling(text: string): Part {
 function animation(id: string, seconds: number): Part | undefined {
   const scene = scenes.find(s => s.id === id)
   if (!scene) return
-  const rate = 125
+  const rate = 100
   // Finish on a whole loop where that takes a sensible time.
   const loop = scene.frames.length * rate
   const ms = Math.max(1, Math.round((seconds * 1000) / loop)) * loop

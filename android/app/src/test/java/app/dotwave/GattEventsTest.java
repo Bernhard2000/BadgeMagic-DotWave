@@ -8,7 +8,6 @@ import static org.junit.Assert.*;
 
 public class GattEventsTest {
     private final GattEvents events = new GattEvents();
-    private final byte[] enter = {2, 0};
 
     @Test public void revisionReadsSnapshotTheCallbackAndCheckStatus() throws Exception {
         byte[] value = {'v', '0', '.', '2'};
@@ -28,30 +27,9 @@ public class GattEventsTest {
         assertThrows(IOException.class, () -> events.awaitRevision(true, 0));
     }
 
-    @Test public void acceptsNotificationBeforeOrAfterWriteResponse() throws Exception {
-        for (boolean early : new boolean[]{true, false}) {
-            events.command(enter, data -> {
-                assertArrayEquals(enter, data);
-                if (early) events.notification(new byte[]{0});
-                events.response(WRITE, 0);
-                events.await(WRITE, true, 0);
-                if (!early) events.notification(new byte[]{0});
-            });
-        }
-    }
-
-    @Test public void rejectsStaleNotificationAndReportsTheCurrentBadgeError() {
-        events.notification(new byte[]{0});
-        IOException error = assertThrows(IOException.class, () -> events.command(enter,
-                data -> events.notification(new byte[]{(byte) 255})));
-        assertTrue(error.getMessage().contains("255"));
-    }
-
-    @Test public void disconnectWakesBothWaitsAndOverridesPendingSuccess() {
-        assertThrows(IOException.class, () -> events.command(enter, data -> {
-            events.notification(new byte[]{0});
-            events.disconnected(19);
-        }));
+    @Test public void disconnectEndsTheWaitAndOverridesPendingSuccess() {
+        events.response(WRITE, 0);
+        events.disconnected(19);
         assertTrue(events.isDisconnected());
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
     }
@@ -72,13 +50,6 @@ public class GattEventsTest {
         events.response(SERVICES, 14);
         IOException other = assertThrows(IOException.class, () -> events.await(SERVICES, true, 0));
         assertFalse(other.getMessage().contains("PIN"));
-    }
-
-    @Test public void aLostStatusDoesNotEndALiveSessionButAFailedWriteDoes() throws Exception {
-        // FOSSASIA v0.2 can overwrite its own notification. The write response still arrives.
-        events.command(enter, data -> events.response(WRITE, 0));
-        events.await(WRITE, true, 0);
-        assertThrows(IOException.class, () -> events.command(enter, data -> events.await(WRITE, true, 0)));
     }
 
     @Test public void unsolicitedMtuDoesNotConsumeAnotherResponseOrTriggerRenegotiation() throws Exception {

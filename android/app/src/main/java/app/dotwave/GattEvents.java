@@ -5,14 +5,13 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-/** GATT callbacks and badge notifications arrive independently, in either order. */
+/** GATT callbacks arrive on their own thread. MTU changes can arrive at any time. */
 final class GattEvents {
-    enum Event { CONNECT, SERVICES, SUBSCRIBE, WRITE, DISCONNECT, REVISION }
+    enum Event { CONNECT, SERVICES, WRITE, DISCONNECT, REVISION }
     /** ATT "unlikely error". FOSSASIA firmware answers this before it has received a valid PIN. */
     private static final int REFUSED = 14;
     private record Response(Event event, int status, String version) {}
     private final LinkedBlockingQueue<Response> responses = new LinkedBlockingQueue<>();
-    private final LinkedBlockingQueue<Integer> acknowledgements = new LinkedBlockingQueue<>(1);
     // onMtuChanged can be unsolicited, including before service discovery finishes.
     private final LinkedBlockingQueue<Integer> mtuChanges = new LinkedBlockingQueue<>(1);
     private volatile int mtu = 23;
@@ -22,7 +21,6 @@ final class GattEvents {
         disconnected = true;
         response(Event.DISCONNECT, status);
         mtuChanges.offer(-1);
-        acknowledgements.offer(-1);
     }
 
     boolean isDisconnected() {
@@ -59,10 +57,6 @@ final class GattEvents {
         if (disconnected) throw new IOException("Bluetooth badge disconnected.");
     }
 
-    void notification(byte[] value) {
-        if (value != null && value.length == 1) acknowledgements.offer(value[0] & 0xff);
-    }
-
     void await(Event event, boolean initiated, int seconds) throws IOException, InterruptedException {
         awaitResponse(event, initiated, seconds);
     }
@@ -80,15 +74,5 @@ final class GattEvents {
             throw new IOException("Bluetooth " + label + " failed (" + response.status + ").");
         }
         return response;
-    }
-
-    void command(byte[] data, BadgeProgram.Send send) throws IOException, InterruptedException {
-        acknowledgements.clear();
-        send.packet(data);
-        // The write response already confirmed delivery. The status normally arrives before it, but
-        // FOSSASIA v0.2 can overwrite that notification in its send buffer. Only a reported error counts.
-        Integer ack = acknowledgements.poll(250, TimeUnit.MILLISECONDS);
-        if (disconnected) throw new IOException("Bluetooth badge disconnected.");
-        if (ack != null && ack != 0) throw new IOException("Badge rejected the live command (" + ack + ").");
     }
 }

@@ -1,7 +1,7 @@
 """Optional transport integration check on a temporary, private D-Bus daemon.
 
 The BlueZ stand-in uses dbus-python to independently exercise the production
-Gio client's method signatures, notifications and orderly teardown.
+Gio client's method signatures and orderly teardown.
 """
 
 import threading
@@ -53,25 +53,10 @@ class Badge(dbus.service.Object):
         snapshot["/dev"][bluez.DEVICE]["Connected"] = False
 
 
-class Status(dbus.service.Object):
-    @dbus.service.method(bluez.CHAR, in_signature="", out_signature="")
-    def StartNotify(self):
-        calls.append("subscribe")
-
-    @dbus.service.method(bluez.CHAR, in_signature="", out_signature="")
-    def StopNotify(self):
-        calls.append("unsubscribe")
-
-    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
-    def PropertiesChanged(self, interface, changed, invalidated):
-        pass
-
-
 class Target(dbus.service.Object):
     @dbus.service.method(bluez.CHAR, in_signature="aya{sv}", out_signature="")
     def WriteValue(self, data, options):
         calls.append((bytes(data), str(options["type"])))
-        status.PropertiesChanged(bluez.CHAR, {"Value": dbus.ByteArray(b"\0")}, [])
 
 
 class Revision(dbus.service.Object):
@@ -103,7 +88,6 @@ if __name__ == "__main__":
     device = Badge(name, "/dev")
     revision = Revision(name, "/2a26")
     legacy = Legacy(name, "/fee1")
-    status = Status(name, "/f056")
     tx = Target(name, "/f057")
     loop = GLib.MainLoop()
     thread = threading.Thread(target=loop.run, daemon=True)
@@ -135,11 +119,9 @@ if __name__ == "__main__":
                 sender(b64(frame))
         assert calls == [
             "connect",
-            "subscribe",
             (b"\x02\x00", "request"),
             (frame, "request"),
             (b"\x02\x01", "request"),
-            "unsubscribe",
             "disconnect",
         ], calls
     finally:
@@ -147,4 +129,4 @@ if __name__ == "__main__":
         thread.join(timeout=3)
         server.close()
         daemon.down()
-    print("Private D-Bus · discovered badge, read firmware, sent PIN and program, acknowledged live frames")
+    print("Private D-Bus · discovered badge, read firmware, sent PIN and program, sent live frames")

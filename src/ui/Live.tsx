@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   BatteryCharging,
   Bluetooth,
+  BookmarkPlus,
   Camera,
   Clock3,
   ListMusic,
@@ -16,6 +17,7 @@ import {
   Square,
   Timer,
   Trophy,
+  WandSparkles,
 } from 'lucide-react'
 import { host } from '../core/host'
 import type { Team } from '../core/live'
@@ -24,6 +26,7 @@ import type { LiveMode, LiveSettings } from '../core/onair'
 import { artMessage, label } from '../core/project'
 import { session } from '../core/session'
 import { partyTarget, storedParty } from '../core/show'
+import { STORED_FRAMES, visualLoop, visuals } from '../core/visuals'
 import { Button, Dialog, Select, Toggle, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
@@ -35,6 +38,7 @@ import './live.css'
 
 const modes = [
   ['party', 'New Year', PartyPopper],
+  ['visual', 'Visuals', WandSparkles],
   ['clock', 'Clock', Clock3],
   ['timer', 'Countdown', Timer],
   ['score', 'Scores', Trophy],
@@ -120,6 +124,12 @@ export function Live({
     setPin('')
     await session.start(code, b.device?.name ?? 'Badge', program)
   }
+  function storeVisual() {
+    const visual = visuals.find(v => v.name === face.caption)!
+    if (!ed.add(artMessage(visualLoop(visual.id, STORED_FRAMES), visual.name))) return
+    close()
+    notify(visual.name + ' added as an animation')
+  }
   function createSet() {
     const at = partyTarget(settings.party, new Date())
     if (at === null) {
@@ -162,6 +172,29 @@ export function Live({
         <div className="live-controls">
           {mode === 'party' ? (
             <PartyPanel settings={settings} change={change} store={createSet} />
+          ) : mode === 'visual' ? (
+            <div className="visual-settings">
+              <div className="party-scenes">
+                {[{ id: 'mix', name: 'Mix' } as const, ...visuals].map(({ id, name }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={settings.visual === id}
+                    onClick={() => change({ visual: id })}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              <Button
+                className="outline"
+                icon={BookmarkPlus}
+                disabled={ed.project.messages.length >= 8}
+                onClick={storeVisual}
+              >
+                Save loop as message
+              </Button>
+            </div>
           ) : mode === 'clock' ? (
             <div className="clock-settings">
               <Toggle label="Show seconds" active={seconds} change={() => change({ seconds: !seconds })} />

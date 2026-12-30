@@ -15,8 +15,10 @@ function Player({ messages, stride, color }: { messages: Message[]; stride: 44 |
   const compiled = useMemo(() => messages.map(m => compile(m, stride)), [messages, stride])
   const [time, setTime] = useState(0)
   useEffect(() => {
-    const start = performance.now()
-    setTime(0)
+    // Skip the empty screen before scrolling text comes in.
+    const lead = compiled[0].slot.mode <= 1 ? 1200 : 0
+    const start = performance.now() - lead
+    setTime(lead)
     const id = setInterval(() => setTime(performance.now() - start), 40)
     return () => clearInterval(id)
   }, [compiled])
@@ -158,7 +160,7 @@ export function Templates({
       {messages && (
         <footer>
           <Button icon={ArrowLeft} onClick={back}>
-            All templates
+            Back
           </Button>
           <span className="spacer" />
           <Button icon={Replace} className="outline" onClick={() => use(true)}>

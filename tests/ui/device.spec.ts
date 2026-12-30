@@ -1,4 +1,4 @@
-import { button, calls, clicks, download, draft, expect, open, test } from './editor'
+import { button, calls, clicks, download, draft, expect, open, sampleSections, test } from './editor'
 
 test('USB waits for confirmation, validates selections and can retry a partial write', async ({
   editor: p,
@@ -94,7 +94,7 @@ test('reader previews, bookmarks, sends a section and cancels an active timed qu
   await open(p, true)
   await clicks(p, 'Long text')
   await clicks(p, 'Try a sample')
-  await expect(p.locator('.reader-stats')).toContainText('4 sections')
+  await expect(p.locator('.reader-stats')).toContainText(sampleSections + ' sections')
   await clicks(p, 'Next section')
   await p.locator('.reader').getByRole('button', { name: 'Play preview' }).click()
   await expect(p.locator('.reader-running')).toContainText('Section 2')

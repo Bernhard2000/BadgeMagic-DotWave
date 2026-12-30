@@ -1,4 +1,4 @@
-import { button, calls, clicks, expect, open, test } from './editor'
+import { button, calls, clicks, expect, open, sampleSections, test } from './editor'
 import { MAX_COLUMNS } from '../../src/core/protocol'
 
 test('preview and live keep their own section size and bookmark across stock playback', async ({
@@ -12,7 +12,7 @@ test('preview and live keep their own section size and bookmark across stock pla
   const seek = p.getByRole('slider', { name: 'Position in section' })
   const warning = p.getByText(/Some stock badges cut off/)
   await expect(size).toHaveValue(String(MAX_COLUMNS))
-  await expect(p.locator('.reader-stats')).toContainText('4 sections')
+  await expect(p.locator('.reader-stats')).toContainText(sampleSections + ' sections')
   await clicks(p, 'Next section')
   await seek.press('PageUp')
   const position = await seek.inputValue()

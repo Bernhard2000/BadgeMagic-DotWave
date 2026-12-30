@@ -4,6 +4,10 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+.template-bar .reader-modes .button {
+  min-height: 34px;
+  padding-inline: 13px;
+}
 .template-group h3 {
   font-size: 14px;
   margin: 20px 0 9px;

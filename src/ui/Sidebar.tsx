@@ -4,6 +4,7 @@ import {
   ArrowUp,
   Copy,
   Ellipsis,
+  Gamepad2,
   GripVertical,
   LayoutTemplate,
   PencilLine,
@@ -45,6 +46,7 @@ export function Sidebar({
   showReader,
   showLive,
   showTemplates,
+  showPlay,
   ask,
   color,
   select,
@@ -55,6 +57,7 @@ export function Sidebar({
   showReader: () => void
   showLive: () => void
   showTemplates: () => void
+  showPlay: () => void
   ask: (a: Ask) => void
   color: string
   select: (i: number) => void
@@ -184,13 +187,16 @@ export function Sidebar({
         <Button icon={ScrollText} onClick={showReader}>
           Long text
         </Button>
-        <Button icon={QrCode} onClick={showQr}>
-          QR codes
+        <Button icon={QrCode} label="QR codes" onClick={showQr}>
+          <span>
+            QR<span className="desktop"> codes</span>
+          </span>
         </Button>
         <Button icon={Radio} label="Live display" onClick={showLive}>
-          <span>
-            Live<span className="desktop"> display</span>
-          </span>
+          <span>Live</span>
+        </Button>
+        <Button icon={Gamepad2} onClick={showPlay}>
+          Play
         </Button>
       </div>
       <Memory size={size} />

@@ -11,6 +11,7 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
+  Gamepad2,
   HelpCircle,
   Images,
   ImageDown,
@@ -45,6 +46,7 @@ import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
 import { useLive } from './ui/useLive'
+import { Play } from './ui/Play'
 import { Projects } from './ui/Projects'
 import { Templates } from './ui/Templates'
 import { Firmware } from './ui/Firmware'
@@ -104,6 +106,7 @@ function Studio() {
     | 'live'
     | 'projects'
     | 'templates'
+    | 'play'
     | 'help'
     | 'firmware'
     | null
@@ -403,6 +406,7 @@ function Studio() {
             { text: 'Export artwork', icon: ImageDown, run: exportClip, shortcut: 'Ctrl E' },
             null,
             { text: 'Templates', icon: LayoutTemplate, run: () => setDialog('templates') },
+            { text: 'Games & party tools', icon: Gamepad2, run: () => setDialog('play') },
             { text: 'New Year show', icon: PartyPopper, run: openParty },
             { text: 'Load demo', icon: Layers3, run: () => reset(true) },
             { text: 'Badge firmware', icon: Cpu, run: () => setDialog('firmware') },
@@ -460,6 +464,7 @@ function Studio() {
           showQr={() => setDialog('qr')}
           showLive={() => setDialog('live')}
           showTemplates={() => setDialog('templates')}
+          showPlay={() => setDialog('play')}
           ask={setAsk}
         />
         <main>
@@ -578,8 +583,15 @@ function Studio() {
         <Projects ed={ed} saving={saving} close={close} color={color} notify={notify} />
       )}
       {dialog === 'templates' && (
-        <Templates ed={ed} color={color} close={close} replace={p => saving.open(p)} notify={notify} />
+        <Templates
+          ed={ed}
+          color={color}
+          close={close}
+          replace={p => saving.open(p, undefined, 0, false)}
+          notify={notify}
+        />
       )}
+      {dialog === 'play' && <Play ed={ed} b={badges} color={color} close={close} notify={notify} />}
       {dialog === 'help' && <Guide close={close} />}
       {dialog === 'export' && (
         <ArtExport

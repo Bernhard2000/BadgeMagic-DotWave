@@ -2,6 +2,8 @@ import { test as base, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { iconTour } from '../../src/core/examples'
+import { defaults, paginate } from '../../src/core/text'
 import type { Project } from '../../src/core/project'
 
 type Call = {
@@ -138,3 +140,5 @@ export async function storedArt(page: Page): Promise<{ name: string; frames: num
       }),
   )
 }
+/** The sample text lists every icon, so it grows with the collection. */
+export const sampleSections = paginate(iconTour(), defaults).pages.length

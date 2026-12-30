@@ -172,3 +172,8 @@
     display: none;
   }
 }
+.visual-settings {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}

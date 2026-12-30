@@ -81,6 +81,10 @@ export function Guide({ close }: { close: () => void }) {
             can be stamped onto a drawing or inserted inline with text. Keep the stamp name between both
             colons when editing.
           </p>
+          <p>
+            <b>Quick picks</b> learn which designs you use most. Choose <b>Customize</b> to pin up to eight
+            designs and set their order. The symbols below the text field follow the same list.
+          </p>
         </details>
         <details>
           <summary>Connect and send</summary>

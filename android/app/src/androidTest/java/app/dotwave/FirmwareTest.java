@@ -19,6 +19,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -123,6 +124,7 @@ public class FirmwareTest {
     private static final class SimulatedCh582 implements BadgeIsp.Bulk {
         final List<Integer> commands = new ArrayList<>();
         final byte[] memory;
+        int board = 1;
         int written, verified;
         boolean configured, erased, reset;
         private byte[] response;
@@ -161,12 +163,16 @@ public class FirmwareTest {
                 identity[16] = 4;
                 return identity;
             }
-            if (memory == null) {
-                if (op != 0xab) return null;
-                // The marker is at address 0 and the board number at 0x300.
-                return request[4] == 3 ? new byte[]{4, 0, 1, 0, 0, (byte) 0xaa}
-                        : new byte[]{4, 0, 0x57, 0x41, 0x4e, 0};
+            if (op == 0xab && !configured && request.length == 9) {
+                ByteBuffer fields = ByteBuffer.wrap(request).order(ByteOrder.LITTLE_ENDIAN);
+                if (fields.getShort(7) != 4) return null;
+                return switch (fields.getInt(3)) {
+                    case 0 -> new byte[]{4, 0, 0x57, 0x41, 0x4e, 0};
+                    case 0x300 -> new byte[]{4, 0, (byte) board, 0, 0, (byte) 0xaa};
+                    default -> null;
+                };
             }
+            if (memory == null) return null;
             switch (op) {
                 case 0xa7 -> {
                     if (request[3] != 7) return null;
@@ -221,6 +227,21 @@ public class FirmwareTest {
         for (int op : usb.commands) assertTrue(op == 0xa1 || op == 0xa7 || op == 0xab);
     }
 
+    @Test public void nativeInstallRejectsIncompatibleRecordedBoardBeforeAnyWrite() throws Exception {
+        Assume.assumeTrue("Optional installer absent", BadgeIsp.AVAILABLE);
+        FirmwareImage image = BuildConfig.FIRMWARE_IMAGES[0];
+        SimulatedCh582 usb = new SimulatedCh582(image);
+        usb.board = 2;
+        BadgeIsp adapter = new BadgeIsp(usb, (stage, fraction) -> {});
+        IOException error = assertThrows(IOException.class,
+                () -> UsbFirmware.result(adapter.run(image), image));
+        assertTrue(error.getMessage(), error.getMessage().contains("0x02"));
+        assertEquals(2, Collections.frequency(usb.commands, 0xab));
+        for (int op : usb.commands) assertTrue(op == 0xa1 || op == 0xa7 || op == 0xab);
+        assertFalse(usb.configured || usb.erased || usb.reset);
+        assertEquals(0, usb.written);
+    }
+
     @Test public void nativeInstallProgramsAndVerifiesEntireSimulatedCh582BeforeReset() throws Exception {
         Assume.assumeTrue("Optional installer absent", BadgeIsp.AVAILABLE);
         FirmwareImage image = BuildConfig.FIRMWARE_IMAGES[0];
@@ -241,7 +262,10 @@ public class FirmwareTest {
         assertTrue(usb.reset);
         assertTrue(usb.commands.size() >= 2 * ((usb.memory.length + 55) / 56));
         assertEquals(Integer.valueOf(0xa2), usb.commands.get(usb.commands.size() - 1));
-        assertFalse(usb.commands.contains(0xab));
+        assertEquals("B", report.getString("marker"));
+        assertEquals(1, report.getInt("board"));
+        assertEquals(2, Collections.frequency(usb.commands, 0xab));
+        assertTrue(usb.commands.lastIndexOf(0xab) < usb.commands.indexOf(0xa8));
         assertTrue(stages.contains("Writing firmware"));
         assertTrue(stages.contains("Verifying firmware"));
         assertEquals("Image verified", stages.get(stages.size() - 1));

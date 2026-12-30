@@ -249,3 +249,32 @@ dialog.library.wide {
 .art-groups > .button[aria-pressed='true'] {
   color: var(--lime);
 }
+
+.picks-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pin-mark {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  color: var(--lime);
+}
+.library > .modal-wrap > .picks-footer {
+  flex-wrap: wrap;
+}
+.picks-footer p {
+  margin: 0;
+}
+.picks-footer small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+@media (max-width: 740px) {
+  .picks-footer p {
+    flex-basis: 100%;
+  }
+}

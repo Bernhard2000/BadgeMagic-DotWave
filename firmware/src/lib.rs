@@ -76,29 +76,41 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
     let mut port = Port::new(host);
     drop(identify(&mut port)?);
     let version = port.bootloader()?;
-    let Some((image, binary)) = selection else {
-        // This is the entire read-only probe. No data flash is copied to disk or exported.
-        port.host.progress("Reading settings marker", 0.5);
-        let marker = match settings(&mut port, MARKER)? {
-            [0xff, 0xff, 0xff, 0xff] => "A",
-            [b'W', b'A', b'N', 0] => "B",
-            _ => "unknown",
-        };
-        let mut result = json!({"chip":"CH582","bootloader":version,"marker":marker});
-        if marker == "B" {
-            // Build B stores which board it detected at its first start.
-            port.host.progress("Reading board number", 0.8);
-            if let [id, 0, 0, 0xaa] = settings(&mut port, BOARD)? {
-                result["board"] = json!(id);
-            }
+    let installing = selection.is_some();
+    if installing {
+        ensure!(
+            version == "02.40",
+            "Unsupported bootloader {version}. Only CH582 02.40 is enabled."
+        );
+    }
+
+    // The guide is optional and its result may belong to a previous attachment.
+    // Read the current badge on this handle while Port still blocks all writes.
+    port.host.progress(
+        "Reading settings marker",
+        if installing { 0.01 } else { 0.5 },
+    );
+    let marker = match settings(&mut port, MARKER)? {
+        [0xff, 0xff, 0xff, 0xff] => "A",
+        [b'W', b'A', b'N', 0] => "B",
+        _ => "unknown",
+    };
+    let mut result = json!({"chip":"CH582","bootloader":version,"marker":marker});
+    if marker == "B" {
+        port.host
+            .progress("Reading board number", if installing { 0.02 } else { 0.8 });
+        if let [id, 0, 0, 0xaa] = settings(&mut port, BOARD)? {
+            ensure!(
+                !installing || id == 1,
+                "Stock board 0x{id:02x} is unsupported. Only 0x01 is a documented 44 × 11 board. Nothing was written."
+            );
+            result["board"] = json!(id);
         }
+    }
+    let Some((image, binary)) = selection else {
         port.host.progress("Check complete", 1.);
         return Ok(result);
     };
-    ensure!(
-        version == "02.40",
-        "Unsupported bootloader {version}. Only CH582 02.40 is enabled."
-    );
     port.install_len = Some(binary.len());
     {
         let mut isp = identify(&mut port)?;
@@ -119,13 +131,15 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
     let rebooted = isp.reset().is_ok();
     drop(isp);
     port.host.progress("Image verified", 1.);
-    Ok(
-        json!({"chip":"CH582","bootloader":version,"marker":"unknown","verified":true,
-        "rebooted":rebooted,"version":VERSION,"variant":image.variant,"bytes":image.bytes.len()}),
-    )
+    result["verified"] = json!(true);
+    result["rebooted"] = json!(rebooted);
+    result["version"] = json!(VERSION);
+    result["variant"] = json!(image.variant);
+    result["bytes"] = json!(image.bytes.len());
+    Ok(result)
 }
 
-/// The only two data flash addresses that a probe may read.
+/// The only two data flash addresses that the read-only check may read.
 const MARKER: u32 = 0;
 const BOARD: u32 = 0x300;
 fn settings(port: &mut Port<'_>, address: u32) -> Result<[u8; 4]> {

@@ -325,7 +325,7 @@ class PrepareTests(unittest.TestCase):
 
 @unittest.skipUnless(firmware.ADAPTER.is_file(), "Optional Linux adapter has not been built")
 class NativeTests(unittest.TestCase):
-    def test_probe_abi_with_only_identification_configuration_and_marker_reads(self):
+    def test_probe_and_install_recheck_the_attached_board_before_writing(self):
         configuration = bytearray(26)
         configuration[:2] = bytes([0x1F, 0])
         configuration[14:18] = bytes([0, 2, 4, 0])
@@ -336,17 +336,18 @@ class NativeTests(unittest.TestCase):
         }
         seen = []
         reads = []
+        board = 1
 
         def exchange(request, length, reply, capacity, timeout):
             assert length > 0 and timeout > 0
             op = request[0]
             seen.append(op)
-            assert op in replies, f"Unexpected probe operation {op:#x}"
+            assert op in replies, f"Unexpected operation during board check {op:#x}"
             payload = replies[op]
             if op == 0xAB:
                 reads.append(bytes(request[3:length]))
                 if len(reads) == 2:
-                    payload = bytes([4, 0, 1, 0, 0, 0xAA])
+                    payload = bytes([4, 0, board, 0, 0, 0xAA])
             packet = bytes([op, 0, len(payload), 0]) + payload
             assert len(packet) <= capacity
             ctypes.memmove(reply, packet, len(packet))
@@ -356,6 +357,15 @@ class NativeTests(unittest.TestCase):
         self.assertEqual(result, {"chip": "CH582", "bootloader": "02.40", "marker": "B", "board": 1})
         self.assertEqual(set(seen), set(replies))
         # Two reads of four bytes each: the marker and the board number.
+        self.assertEqual(reads, [bytes([0, 0, 0, 0, 4, 0]), bytes([0, 3, 0, 0, 4, 0])])
+
+        # A previous good probe must not allow a different display to be flashed.
+        board = 2
+        seen.clear()
+        reads.clear()
+        with self.assertRaisesRegex(RuntimeError, "0x02"):
+            firmware.invoke(firmware.engine(), VARIANT, DIGEST, exchange, Mock())
+        self.assertEqual(set(seen), set(replies))
         self.assertEqual(reads, [bytes([0, 0, 0, 0, 4, 0]), bytes([0, 3, 0, 0, 4, 0])])
 
     def test_adapter_checks_image_digest_before_io(self):

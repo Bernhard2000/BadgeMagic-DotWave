@@ -1,5 +1,6 @@
 import { parseClips, parseProject, record } from './files'
 import type { Pixels } from './matrix'
+import { parsePicks, type Picks } from './picks'
 import { MAX_CLIPS, uid, type Clip, type Project } from './project'
 
 /** Clipart belongs to the device, not to one project. */
@@ -12,6 +13,8 @@ export type Backup = {
   projects: Saved[]
   art: Art[]
   favorites: string[]
+  /** Own designs are named by their pixels here. */
+  picks?: Picks
   reader?: string
 }
 export const TRASH_MS = 30 * 86_400_000
@@ -59,6 +62,7 @@ export function parseBackup(input: unknown): Backup {
       return { ...clip, group: typeof group === 'string' ? group.slice(0, 40) : '', date: date(at) }
     }),
     favorites: Array.isArray(data.favorites) ? data.favorites.filter(f => typeof f === 'string') : [],
+    picks: data.picks === undefined ? undefined : parsePicks(data.picks),
     reader: typeof data.reader === 'string' ? data.reader : undefined,
   }
 }

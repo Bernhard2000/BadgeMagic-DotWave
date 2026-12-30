@@ -1,4 +1,4 @@
-import { useRef, type RefObject } from 'react'
+import { useMemo, useRef, type RefObject } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
@@ -19,11 +19,16 @@ import {
   Zap,
 } from 'lucide-react'
 import { fonts, icons } from '../art'
+import { errorText } from '../core/host'
+import { trim } from '../core/matrix'
+import { pickDesigns, steady } from '../core/picks'
 import { MAX_TEXT, type Clip, type Text } from '../core/project'
 import { attachStamp, defaults, fitStill, textPixels, token } from '../core/text'
 import { MODES, type Mode } from '../core/protocol'
 import { Button, Stepper, Toggle, type Notify } from './common'
+import type { ArtLibrary } from './useArt'
 import type { Editor } from './useEditor'
+import type { QuickPicks } from './usePicks'
 import { Matrix } from './Matrix'
 
 export type Caret = RefObject<{ start: number; end: number } | null>
@@ -66,14 +71,22 @@ export function FontPicker({ font, change }: { font: Text['font']; change: (id: 
     </div>
   )
 }
+const symbols = ['heart', 'star', 'smile', 'bolt', 'alien']
+/** Wider drawings would push the other buttons off a phone screen. */
+const WIDEST = 22
+
 export function TextTools({
   ed,
+  art,
+  picks,
   caret,
   showLibrary,
   toReader,
   notify,
 }: {
   ed: Editor
+  art: ArtLibrary
+  picks: QuickPicks
   caret: Caret
   showLibrary: () => void
   toReader: (value: string) => void
@@ -81,6 +94,20 @@ export function TextTools({
 }) {
   const { message, compiled, active, patch } = ed
   const area = useRef<HTMLTextAreaElement>(null)
+  const shown = useRef<string[]>([])
+  const row = useMemo(() => {
+    const own = art.items.map(item => ({ ...item, pixels: trim(item.frames[0]), own: item }))
+    const all = new Map(
+      [...icons.map(icon => ({ ...icon, frames: [], own: undefined })), ...own].map(i => [i.id, i]),
+    )
+    const fits = (id: string) => {
+      const item = all.get(id)
+      return !!item && item.frames.length < 2 && item.pixels.some(Boolean) && item.pixels.length <= WIDEST
+    }
+    const { keys, pinned } = pickDesigns(picks.value, fits, symbols, symbols.length)
+    shown.current = steady(shown.current, keys, pinned)
+    return shown.current.map(id => all.get(id)!)
+  }, [picks.value, art.items])
   const content = message.content
   if (content.kind !== 'text') return null
   const c = compiled[active]
@@ -106,10 +133,15 @@ export function TextTools({
   function update(partial: Partial<Text>, key = '') {
     if (content.kind === 'text') patch({ content: { ...content, ...partial } }, key)
   }
-  const quick = (id: string) => {
+  const quick = (item: (typeof row)[number]) => {
     if (content.kind !== 'text') return
-    const next = insertStamp(content, id, caret)
-    patch({ content: next })
+    try {
+      patch({ content: insertStamp(content, item.own ?? item.id, caret) })
+    } catch (e) {
+      notify(errorText(e), true)
+      return
+    }
+    picks.use(item.id)
     requestAnimationFrame(() => {
       area.current?.focus()
       area.current?.setSelectionRange(caret.current!.start, caret.current!.end)
@@ -152,20 +184,17 @@ export function TextTools({
           }}
         />
         <div className="message-bar">
-          {['heart', 'star', 'smile', 'bolt', 'alien'].map(id => {
-            const icon = icons.find(i => i.id === id)!
-            return (
-              <Button
-                key={id}
-                disabled={content.text.length > MAX_TEXT - 8}
-                label={'Insert ' + icon.name}
-                onClick={() => quick(id)}
-                className="quick-stamp"
-              >
-                <Matrix pixels={icon.pixels} color="#c6c8ce" mini name={icon.name} />
-              </Button>
-            )
-          })}
+          {row.map(item => (
+            <Button
+              key={item.id}
+              disabled={content.text.length > MAX_TEXT - 8}
+              label={'Insert ' + item.name}
+              onClick={() => quick(item)}
+              className="quick-stamp"
+            >
+              <Matrix pixels={item.pixels} color="#c6c8ce" mini name={item.name} />
+            </Button>
+          ))}
           <Button className="more-art" onClick={showLibrary}>
             More <ChevronDown size={14} />
           </Button>

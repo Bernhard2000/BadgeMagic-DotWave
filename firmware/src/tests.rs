@@ -25,6 +25,7 @@ enum Fault {
     UnexpectedOp,
     Empty,
     BadRead,
+    BadBoardRead,
     Erase,
     Program,
     Config,
@@ -67,7 +68,7 @@ impl Host for FakeUsb {
                 let marker = req == [DATA_READ, 6, 0, 0, 0, 0, 0, 4, 0];
                 ensure!(marker || req == [DATA_READ, 6, 0, 0, 3, 0, 0, 4, 0]);
                 let mut p = vec![4, 0];
-                if !is(Fault::BadRead) {
+                if !is(Fault::BadRead) && (marker || !is(Fault::BadBoardRead)) {
                     p.extend(if marker { self.marker } else { self.board });
                 }
                 p
@@ -168,6 +169,45 @@ fn probes_read_only_the_marker_and_board_and_never_report_uid() {
 }
 
 #[test]
+fn direct_install_rechecks_the_attached_board_before_any_write() {
+    let mut usb = FakeUsb {
+        marker: *b"WAN\0",
+        board: [1, 0, 0, 0xaa],
+        ..FakeUsb::default()
+    };
+    // A previous successful probe must not authorize a different badge.
+    assert_eq!(run(&mut usb, 0, "", "").unwrap()["board"], 1);
+    for id in [0, 2, 3, 0x10, 0x22, 0x55] {
+        usb.commands.clear();
+        usb.board = [id, 0, 0, 0xaa];
+        let err = install(&mut usb, 0).unwrap_err();
+        assert!(err.to_string().contains(&format!("0x{id:02x}")));
+        assert!(usb.commands.ends_with(&[DATA_READ, DATA_READ]));
+        assert!(usb
+            .commands
+            .iter()
+            .all(|op| matches!(*op, IDENTIFY | READ_CONFIG | DATA_READ)));
+    }
+}
+
+#[test]
+fn failed_settings_read_stops_install_before_configuration() {
+    for fault in [Fault::BadRead, Fault::BadBoardRead] {
+        let mut usb = FakeUsb {
+            marker: *b"WAN\0",
+            fault: Some(fault),
+            ..FakeUsb::default()
+        };
+        assert!(install(&mut usb, 0).is_err());
+        assert_eq!(usb.commands.last(), Some(&DATA_READ));
+        assert!(usb
+            .commands
+            .iter()
+            .all(|op| matches!(*op, IDENTIFY | READ_CONFIG | DATA_READ)));
+    }
+}
+
+#[test]
 fn bad_image_or_action_never_reaches_usb() {
     let mut usb = FakeUsb::default();
     for (action, variant, sha) in [
@@ -223,7 +263,15 @@ fn malformed_or_wrong_chip_stops_before_writing() {
 fn every_complete_image_programs_then_verifies_before_restart() {
     assert_eq!(IMAGES.len(), 7);
     for (index, image) in IMAGES.iter().enumerate() {
-        let mut usb = FakeUsb::default();
+        let mut usb = FakeUsb {
+            marker: match index {
+                0 => [0xff; 4],
+                1 => *b"WAN\0",
+                _ => [0; 4],
+            },
+            board: [1, 0, 0, 0xaa],
+            ..FakeUsb::default()
+        };
         let reply = install(&mut usb, index).unwrap();
         assert_eq!(reply["verified"], true);
         assert_eq!(reply["rebooted"], true);
@@ -232,7 +280,20 @@ fn every_complete_image_programs_then_verifies_before_restart() {
         assert_eq!(usb.checked, image.bytes.len().next_multiple_of(SECTOR_SIZE));
         assert_eq!(usb.sectors as usize, usb.checked / SECTOR_SIZE + 1);
         assert_eq!(usb.commands.last(), Some(&ISP_END));
-        assert!(!usb.commands.contains(&DATA_READ));
+        let reads = if index == 1 { 2 } else { 1 };
+        let first_write = usb
+            .commands
+            .iter()
+            .position(|op| *op == WRITE_CONFIG)
+            .unwrap();
+        assert_eq!(
+            usb.commands.iter().filter(|op| **op == DATA_READ).count(),
+            reads
+        );
+        assert!(!usb.commands[first_write..].contains(&DATA_READ));
+        if index == 1 {
+            assert_eq!(reply["board"], 1);
+        }
         assert!(usb.steps.windows(2).all(|p| p[0].1 <= p[1].1));
         assert!(usb.steps.len() <= 105 && usb.steps.len() > 85);
         assert_eq!(usb.steps.last().unwrap().1, 1.);

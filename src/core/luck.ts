@@ -144,18 +144,7 @@ export function flipCoin(german: boolean, random: Random): Reveal {
   return { caption, frames, times }
 }
 const answers = {
-  en: [
-    'YES!',
-    'NO',
-    'MAYBE',
-    'OF COURSE',
-    'NO WAY',
-    'ASK LATER',
-    'DO IT!',
-    'BETTER NOT',
-    'SURE',
-    'AFTER A DRINK',
-  ],
+  en: ['YES!', 'NO', 'MAYBE', 'OF COURSE', 'NO WAY', 'ASK LATER', 'DO IT!', 'BETTER NOT', 'SURE'],
   de: [
     'JA!',
     'NEIN',
@@ -166,7 +155,6 @@ const answers = {
     'MACH ES!',
     'LIEBER NICHT',
     'SICHER',
-    'NACH EINEM BIER',
   ],
 }
 export function askOracle(german: boolean, random: Random): Reveal {

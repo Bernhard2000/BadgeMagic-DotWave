@@ -162,6 +162,8 @@ def exercise(studio, device):
         assert studio.worker.installing
         wait("document.querySelector('.fw-center')?.innerText.includes('Firmware verified')", 25)
         assert prompts == [True] and device.commands[-1] == 0xA2
+        assert device.commands.count(0xAB) == 2
+        assert device.commands[: device.commands.index(0xA8)].count(0xAB) == 2
         assert device.verified == len(device.written) == 185 * 1024
         assert device.events[-4:] == ["release", "unwrap", "exit", "close"]
         assert not studio.worker.installing

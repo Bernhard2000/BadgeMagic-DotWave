@@ -36,23 +36,10 @@ export const templates: Template[] = [
     parts: [say('ASK ME ABOUT {text} :chat:', 'FRAG MICH ÜBER {text} :chat:')],
   },
   {
-    id: 'call',
-    group: 'Meet',
-    name: ['Call me', 'Ruf mich an'],
-    field: { label: ['Number', 'Nummer'], value: ['0123 456', '0123 456'] },
-    parts: [say(':phone: CALL ME: {text}', ':phone: RUF AN: {text}')],
-  },
-  {
     id: 'thanks',
     group: 'Meet',
     name: ['Thank you', 'Danke'],
     parts: [say('THANK YOU :pray:', 'VIELEN DANK :pray:'), show('hearts')],
-  },
-  {
-    id: 'hug',
-    group: 'Meet',
-    name: ['Free hugs', 'Gratis Umarmung'],
-    parts: [say(':hug: FREE HUGS :hug:', ':hug: GRATIS UMARMUNGEN :hug:')],
   },
   {
     id: 'birthday',
@@ -177,18 +164,6 @@ export const templates: Template[] = [
     parts: [show('code-rain'), say(':terminal: THERE IS NO PLACE LIKE 127.0.0.1')],
   },
   {
-    id: 'sleep',
-    group: 'Work',
-    name: ['404 sleep', '404 Schlaf'],
-    parts: [say(':not-found: SLEEP NOT FOUND', ':not-found: SCHLAF NICHT GEFUNDEN'), show('nap')],
-  },
-  {
-    id: 'weekend',
-    group: 'Work',
-    name: ['Loading weekend', 'Wochenende lädt'],
-    parts: [say(':loading: LOADING WEEKEND …', ':loading: WOCHENENDE WIRD GELADEN …')],
-  },
-  {
     id: 'team',
     group: 'Out and about',
     name: ['Go team', 'Auf geht’s'],
@@ -214,12 +189,6 @@ export const templates: Template[] = [
     parts: [say('QUEUE STARTS HERE :right:', 'HIER ANSTELLEN :right:', { mode: 1 })],
   },
   {
-    id: 'gym',
-    group: 'Out and about',
-    name: ['One more rep', 'Einer geht noch'],
-    parts: [say(':muscle: ONE MORE REP', ':muscle: EINER GEHT NOCH')],
-  },
-  {
     id: 'coffee',
     group: 'Out and about',
     name: ['Coffee first', 'Erst Kaffee'],
@@ -241,25 +210,27 @@ export function build(template: Template, german: boolean, value = ''): Message[
   })
 }
 
-const phrases: Words[] = [
-  ['BEEP BOOP', 'PIEP PIEP'],
-  ['I PAUSED MY GAME FOR THIS', 'DAFÜR HAB ICH MEIN SPIEL PAUSIERT'],
-  ['POWERED BY SNACKS', 'LÄUFT MIT SNACKS'],
-  ['PLEASE PET', 'BITTE STREICHELN'],
-  ['100 % HUMAN. PROBABLY.', '100 % MENSCH. VERMUTLICH.'],
-  ['LOADING PERSONALITY …', 'PERSÖNLICHKEIT LÄDT …'],
-  ['WARNING: CONTAINS JOKES', 'ACHTUNG: ENTHÄLT WITZE'],
-  ['THIS IS MY SERIOUS FACE', 'DAS IST MEIN ERNSTES GESICHT'],
-  ['TODAY’S MOOD:', 'HEUTIGE STIMMUNG:'],
-  ['FOLLOW ME, I’M LOST TOO', 'FOLGE MIR, ICH BIN AUCH VERLOREN'],
-  ['CERTIFIED LEGEND', 'ZERTIFIZIERTE LEGENDE'],
-  ['SEND PIZZA', 'SCHICK PIZZA'],
-  ['OUT OF OFFICE. FOREVER.', 'NICHT IM BÜRO. NIE WIEDER.'],
-  ['SECRET AGENT', 'GEHEIMAGENT'],
-  ['HOLD MY DRINK', 'HALT MAL MEIN GETRÄNK'],
-  ['NOTHING TO SEE HERE', 'HIER GIBT’S NICHTS ZU SEHEN'],
+/** Each greeting only comes with icons that suit it. */
+const phrases: [...Words, icons: string][] = [
+  ['HELLO!', 'HALLO!', 'smile hand star'],
+  ['WELCOME', 'WILLKOMMEN', 'smile flower house'],
+  ['GOOD MORNING', 'GUTEN MORGEN', 'sun coffee sunrise'],
+  ['GOOD NIGHT', 'GUTE NACHT', 'moon owl star'],
+  ['HAVE A NICE DAY', 'SCHÖNEN TAG!', 'sun flower clover'],
+  ['THANK YOU', 'DANKE', 'heart flower smile'],
+  ['GOOD LUCK', 'VIEL GLÜCK', 'clover ladybug horseshoe'],
+  ['WELL DONE', 'GUT GEMACHT', 'trophy medal thumb'],
+  ['CONGRATULATIONS', 'GRATULATION', 'trophy balloon gift'],
+  ['CHEERS!', 'PROST!', 'clink beer wine'],
+  ['PARTY TIME', 'PARTYZEIT', 'confetti balloon party-hat'],
+  ['COFFEE BREAK', 'KAFFEEPAUSE', 'coffee croissant cookie'],
+  ['ENJOY YOUR MEAL', 'GUTEN APPETIT', 'dine pizza burger'],
+  ['HAVE A GOOD TRIP', 'GUTE REISE', 'plane train car'],
+  ['SEE YOU SOON', 'BIS BALD', 'hand smile heart'],
+  ['HAPPY WEEKEND', 'SCHÖNES WOCHENENDE', 'sun palm mountain'],
 ]
-/** A random badge message: a loop, a phrase with an icon, or an icon parade. */
+const parades = ['Animals', 'Celebrate', 'Food', 'Music', 'Nature', 'Sea', 'Sky', 'Sport', 'Transport']
+/** A random badge message: a loop, a greeting with an icon, or an icon parade. */
 export function surprise(german: boolean, random = Math.random): Message {
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.floor(random() * list.length))]
   const kind = random()
@@ -269,10 +240,10 @@ export function surprise(german: boolean, random = Math.random): Message {
   }
   const motion = { mode: pick([0, 0, 0, 1] as Mode[]), speed: pick([5, 6, 7]), border: random() < 0.2 }
   if (kind < 0.8) {
-    const phrase = pick(phrases)[german ? 1 : 0]
-    return { ...textMessage(phrase + ' ' + token(pick(icons).id)), ...motion }
+    const [en, de, suitable] = pick(phrases)
+    return { ...textMessage((german ? de : en) + ' ' + token(pick(suitable.split(' ')))), ...motion }
   }
-  const category = pick([...new Set(icons.map(icon => icon.category))])
+  const category = pick(parades)
   const parade = icons.filter(icon => icon.category === category).sort(() => random() - 0.5)
   return {
     ...textMessage(

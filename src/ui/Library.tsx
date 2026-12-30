@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Bookmark,
+  ArrowLeft,
+  ArrowRight,
   Camera,
+  Check,
   CheckSquare,
   Copy,
   Download,
@@ -13,6 +16,8 @@ import {
   Images,
   MoreHorizontal,
   Pencil,
+  Pin,
+  PinOff,
   PencilLine,
   Plus,
   RotateCcw,
@@ -26,6 +31,7 @@ import { designs, quickPicks, searchTerms } from '../core/examples'
 import { cleanName, pack, parseLibrary, readJson } from '../core/files'
 import { errorText } from '../core/host'
 import { HEIGHT, trim, type Pixels } from '../core/matrix'
+import { movePin, pickDesigns, PLACES } from '../core/picks'
 import { openArt, parseBadgeArt, type MediaSource } from '../core/media'
 import { artMessage, uid, type Clip } from '../core/project'
 import { animationMs } from '../core/motion'
@@ -34,6 +40,7 @@ import { ArtExport, ImageImport } from './MediaDialogs'
 import { Matrix } from './Matrix'
 import type { ArtLibrary } from './useArt'
 import { writeSetting, type Editor } from './useEditor'
+import type { QuickPicks } from './usePicks'
 import { favorites } from './useSaving'
 import './library.css'
 
@@ -70,6 +77,7 @@ function Artwork({ item, color, stride }: { item: Item; color: string; stride: 4
 export function Library({
   ed,
   art,
+  picks,
   incoming,
   draw,
   camera,
@@ -81,6 +89,7 @@ export function Library({
 }: {
   ed: Editor
   art: ArtLibrary
+  picks: QuickPicks
   incoming?: File
   draw: (item: Clip) => boolean
   camera: boolean
@@ -101,6 +110,7 @@ export function Library({
   const [busy, setBusy] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [marked, mark] = useState<string[] | null>(null)
+  const [arranging, arrange] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
   const all = useMemo<Item[]>(
     () => [...art.items.map(item => ({ ...item, user: true, category: 'My art' })), ...catalog],
@@ -119,9 +129,15 @@ export function Library({
         (!q || (shortcut ? i.id === shortcut : searchTerms(i).includes(q))),
     )
   }, [all, category, fav, search])
-  const featured =
-    category === 'All' && !search ? quickPicks.map(id => visible.find(i => i.id === id)!).filter(Boolean) : []
-  const item = visible.find(i => i.id === selected) ?? featured[0] ?? visible[0]
+  const { pins } = picks.value
+  const best = useMemo(() => {
+    const known = new Map(all.map(i => [i.id, i]))
+    return pickDesigns(picks.value, id => known.has(id), quickPicks).keys.map(id => known.get(id)!)
+  }, [all, picks.value])
+  const featured = arranging || (category === 'All' && !search) ? best : []
+  const item =
+    (arranging && best.find(i => i.id === selected)) ||
+    (visible.find(i => i.id === selected) ?? featured[0] ?? visible[0])
   const groups = Array.from(new Set(art.items.map(i => i.group).filter(Boolean))).sort()
   const mine = category === 'My art' || category.startsWith(GROUP)
   const picked = marked?.filter(id => visible.some(i => i.id === id)) ?? []
@@ -135,7 +151,10 @@ export function Library({
     if (scroll.current) scroll.current.scrollTop = 0
   }, [category, search])
   const pinned = item && fav.includes(favKey(item))
-  const togglePin = () => {
+  const togglePick = (id: string) => {
+    if (!picks.toggle(id)) notify('All ' + PLACES + ' places are pinned. Unpin a design first.', true)
+  }
+  const toggleFavorite = () => {
     const key = favKey(item)
     const next = pinned ? fav.filter(s => s !== key) : [...fav, key]
     setFav(next)
@@ -201,20 +220,30 @@ export function Library({
       setBusy(false)
     }
   }
-  function card(i: Item) {
+  function card(i: Item, _: number, list: Item[]) {
+    const place = pins.indexOf(i.id)
+    const quick = list === featured
     return (
       <button
         key={i.id}
         type="button"
         className={'art-tile' + (!i.inline ? ' scene' : '')}
-        aria-pressed={marked ? marked.includes(i.id) : i === item}
+        aria-pressed={
+          arranging ? (quick ? i === item : place >= 0) : marked ? marked.includes(i.id) : i === item
+        }
         onClick={() => {
-          if (marked) mark(marked.includes(i.id) ? marked.filter(id => id !== i.id) : [...marked, i.id])
+          if (arranging) {
+            // Tap a pinned quick pick to move it. Everything else pins or unpins at once.
+            if (!quick || place < 0) togglePick(i.id)
+            choose(i.id)
+          } else if (marked)
+            mark(marked.includes(i.id) ? marked.filter(id => id !== i.id) : [...marked, i.id])
           else choose(i.id)
         }}
         title={i.name}
         aria-label={i.name}
       >
+        {place >= 0 && (quick || arranging) && <Pin size={11} className="pin-mark" />}
         <PixelMark columns={i.inline ? trim(i.frames[0]) : i.frames[0]} />
         <span>{i.name}</span>
         {fav.includes(favKey(i)) && <Heart size={11} className="favorite-mark" />}
@@ -343,7 +372,7 @@ export function Library({
                 {art.trash.length} deleted
               </Menu>
             )}
-            {!!art.items.length && (
+            {!!art.items.length && !arranging && (
               <Button
                 className="small"
                 icon={CheckSquare}
@@ -370,12 +399,28 @@ export function Library({
             <>
               {!!featured.length && (
                 <>
-                  <h3>Quick picks</h3>
+                  <div className="picks-title">
+                    <h3>Quick picks</h3>
+                    {!arranging && (
+                      <Button
+                        className="small"
+                        icon={Pin}
+                        onClick={() => {
+                          mark(null)
+                          arrange(true)
+                        }}
+                      >
+                        Customize
+                      </Button>
+                    )}
+                  </div>
                   <div className="art-grid">{featured.map(card)}</div>
                 </>
               )}
               {['My art', ...categories, 'Scenes'].map(group => {
-                const entries = visible.filter(i => i.category === group && !featured.includes(i))
+                const entries = visible.filter(
+                  i => i.category === group && (arranging || !featured.includes(i)),
+                )
                 return entries.length ? (
                   <div key={group}>
                     <h3>{group}</h3>
@@ -387,7 +432,44 @@ export function Library({
           )}
         </div>
       </section>
-      {marked ? (
+      {arranging ? (
+        <footer className="picks-footer">
+          <p>
+            <b>
+              {pins.length} of {PLACES} pinned
+            </b>
+            <small>Tap designs to pin them. Free places show what you use most.</small>
+          </p>
+          <span className="spacer" />
+          <Button
+            icon={ArrowLeft}
+            className="outline"
+            label="Move pin left"
+            disabled={!item || pins.indexOf(item.id) < 1}
+            onClick={() => picks.arrange(movePin(pins, item.id, -1))}
+          />
+          <Button
+            icon={ArrowRight}
+            className="outline"
+            label="Move pin right"
+            disabled={!item || !pins.includes(item.id) || pins.at(-1) === item.id}
+            onClick={() => picks.arrange(movePin(pins, item.id, 1))}
+          />
+          <Button
+            icon={PinOff}
+            className="outline"
+            label="Unpin this design"
+            disabled={!item || !pins.includes(item.id)}
+            onClick={() => togglePick(item.id)}
+          />
+          <Button className="outline" disabled={!pins.length} onClick={() => picks.arrange([])}>
+            Unpin all
+          </Button>
+          <Button icon={Check} className="primary" onClick={() => arrange(false)}>
+            Done
+          </Button>
+        </footer>
+      ) : marked ? (
         <footer>
           <b>{picked.length} selected</b>
           <Button
@@ -444,13 +526,18 @@ export function Library({
             icon={Heart}
             className={pinned ? 'pinned' : ''}
             label={pinned ? 'Remove favorite' : 'Add favorite'}
-            onClick={togglePin}
+            onClick={toggleFavorite}
           />
           <Button icon={Download} label="Export selected design" onClick={() => setExport(item)} />
           <Menu
             icon={MoreHorizontal}
             label="More for this design"
             options={[
+              {
+                text: pins.includes(item.id) ? 'Unpin from quick picks' : 'Pin to quick picks',
+                icon: pins.includes(item.id) ? PinOff : Pin,
+                run: () => togglePick(item.id),
+              },
               {
                 text: item.user ? 'Edit drawing' : 'Edit a copy',
                 icon: Pencil,
@@ -508,7 +595,9 @@ export function Library({
             className={item.frames.length === 1 && message.content.kind === 'text' ? 'outline' : 'primary'}
             disabled={project.messages.length === 8}
             onClick={() => {
-              if (ed.add({ ...artMessage(item.frames, item.name), speed: item.speed ?? 7 })) close()
+              if (!ed.add({ ...artMessage(item.frames, item.name), speed: item.speed ?? 7 })) return
+              picks.use(item.id)
+              close()
             }}
           >
             New message
@@ -518,7 +607,10 @@ export function Library({
               icon={Stamp}
               className="outline"
               disabled={!item.frames[0].some(Boolean)}
-              onClick={() => stamp(trim(item.frames[0]))}
+              onClick={() => {
+                picks.use(item.id)
+                stamp(trim(item.frames[0]))
+              }}
             >
               Stamp
             </Button>
@@ -531,6 +623,7 @@ export function Library({
               onClick={() => {
                 try {
                   insert(item.inline ?? item)
+                  picks.use(item.id)
                 } catch (e) {
                   setError(errorText(e))
                 }

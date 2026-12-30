@@ -34,6 +34,7 @@ import {
 import { Button, Menu, Prompt, save, useBack, type Ask } from './ui/common'
 import { readSetting, useEditor, writeSetting } from './ui/useEditor'
 import { useArt } from './ui/useArt'
+import { usePicks } from './ui/usePicks'
 import { useSaving } from './ui/useSaving'
 import { cleanName, jsonBlob, parseProject, readJson } from './core/files'
 import { artMessage, label, newProject, textMessage, uid, type Clip, type Message } from './core/project'
@@ -84,7 +85,8 @@ function Studio() {
   const [tab, setTab] = useState<Tab>(() => initialTab(message))
   const [ask, setAsk] = useState<Ask | null>(null)
   const art = useArt(ed, notify)
-  const saving = useSaving(ed, art, notify, setAsk)
+  const picks = usePicks()
+  const saving = useSaving(ed, art, picks, notify, setAsk)
   // Messages that were opened from My art, so saving can update the original.
   const origins = useRef(new Map<string, string>())
   const [incoming, setIncoming] = useState<File>()
@@ -504,6 +506,8 @@ function Studio() {
                 (message.content.kind === 'text' ? (
                   <TextTools
                     ed={ed}
+                    art={art}
+                    picks={picks}
                     caret={caret}
                     notify={notify}
                     showLibrary={() => openTab('art')}
@@ -620,6 +624,7 @@ function Studio() {
           camera={badges.info?.platform === 'android'}
           ed={ed}
           art={art}
+          picks={picks}
           incoming={incoming}
           draw={drawClip}
           color={color}

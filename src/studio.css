@@ -882,7 +882,9 @@ input[type='range'] {
 }
 .quick-stamp .matrix {
   width: auto;
+  max-width: 30px;
   height: 20px;
+  object-fit: contain;
 }
 .more-art {
   font-size: 12px;

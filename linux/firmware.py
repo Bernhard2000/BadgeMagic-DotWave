@@ -160,11 +160,13 @@ class Firmware:
             isp_usb.libusb()
         except RuntimeError as exc:
             result.update(available=False, reason=str(exc))
-        if count == 1 and len(loaders) == 1:
+        if not badges and count == 1 and len(loaders) == 1:
             self.targets = {loaders[0].id: loaders[0]}
         if not isp_usb.rule_installed():
             result["prepareCommand"] = isp_usb.PREPARE
-        if count and count != len(loaders):
+        if count and badges and result["available"]:
+            result.update(available=False, reason=isp_usb.MIXED_DEVICES)
+        elif count and count != len(loaders):
             result.update(
                 available=False,
                 reason="Disconnect other WCH devices. Expected one bootloader with bulk endpoints 02 and 82.",

@@ -106,8 +106,9 @@ export function Guide({ close }: { close: () => void }) {
           <summary>Check firmware or install an update</summary>
           <p>
             Open <b>Connect badge → Firmware</b> to check USB details or read the Bluetooth firmware version.
-            Stock badges may report no version. <b>Start the bootloader</b> lists the ways to get there, waits
-            for the badge and checks its board without changing anything.
+            The <b>Bootloader guide</b> waits for the USB bootloader and checks the recorded board number when
+            available. There is no verified way to start it over USB alone on a stock badge. With FOSSASIA
+            firmware already running, connect USB and hold KEY2 until one dot lights up.
           </p>
           <p>
             The optional USB installer contains seven FOSSASIA v0.2 variants for CH582M badges. Check the 44 ×

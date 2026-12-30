@@ -19,6 +19,9 @@ PREPARE = (
     "&& sudo udevadm control --reload-rules"
 )
 RECONNECT = "The USB bootloader changed or disconnected. Enter ISP mode and scan again."
+MIXED_DEVICES = (
+    "A normal badge and a separate bootloader are connected. Leave only the intended badge attached."
+)
 
 
 def attribute(node, name):
@@ -151,7 +154,9 @@ def inventory():
 
 
 def require_sole(loader):
-    _, current, count = inventory()
+    badges, current, count = inventory()
+    if badges and count:
+        raise RuntimeError(MIXED_DEVICES)
     if count > 1:
         raise RuntimeError("Disconnect other WCH bootloaders, leave one badge attached and scan again.")
     if count != 1 or current != [loader]:

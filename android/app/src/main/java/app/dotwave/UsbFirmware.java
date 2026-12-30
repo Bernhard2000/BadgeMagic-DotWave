@@ -37,7 +37,7 @@ final class UsbFirmware {
 
     private record Inventory(List<UsbDevice> badges, List<Loader> loaders, int bootloaders) {
         Loader sole() {
-            return bootloaders == 1 && loaders.size() == 1 ? loaders.get(0) : null;
+            return badges.isEmpty() && bootloaders == 1 && loaders.size() == 1 ? loaders.get(0) : null;
         }
     }
 
@@ -102,7 +102,10 @@ final class UsbFirmware {
         JSONObject status = new JSONObject().put("available", BadgeIsp.AVAILABLE)
                 .put("badges", badges).put("loaders", loaders);
         if (!BadgeIsp.AVAILABLE) status.put("reason", BadgeIsp.UNAVAILABLE);
-        else if (inventory.bootloaders > 0 && inventory.bootloaders != inventory.loaders.size()) {
+        else if (inventory.bootloaders > 0 && !inventory.badges.isEmpty()) {
+            status.put("available", false).put("reason",
+                    "A normal badge and a separate bootloader are connected. Leave only the intended badge attached.");
+        } else if (inventory.bootloaders > 0 && inventory.bootloaders != inventory.loaders.size()) {
             status.put("available", false).put("reason",
                     "Expected one WCH bootloader with bulk endpoints 02 and 82. Check the badge and scan again.");
         }

@@ -58,11 +58,12 @@ test('installation receipts must name the exact chip, bootloader, verified image
   }
 })
 
-test('only a documented 44 × 11 board counts as confirmed', () => {
+test('a build B marker requires a documented 44 × 11 board record', () => {
   const probe = { chip: 'CH582', bootloader: '02.40', marker: 'B' } as const
   assert.equal(verdict({ ...probe, board: 1 }).fits, 'yes')
-  assert.equal(verdict(probe).fits, 'open')
+  assert.equal(verdict(probe).fits, 'no')
   assert.equal(verdict({ ...probe, marker: 'A' }).fits, 'open')
+  assert.equal(verdict({ ...probe, marker: 'unknown' }).fits, 'open')
   for (const board of [0, 2, 3, 0x10, 0x22, 0x55]) assert.equal(verdict({ ...probe, board }).fits, 'no')
   assert.equal(verdict({ ...probe, board: 1, bootloader: '02.30' }).fits, 'no')
 })

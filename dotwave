@@ -50,7 +50,9 @@ def diagnose(ble):
     for badge in badges:
         family = {"stock": "likely stock", "open": "likely FOSSASIA", "unknown": "unknown"}[badge["family"]]
         print(f"  {badge['detail']} · {family} · {badge.get('version', 'firmware version unavailable')}")
-    if count > 1 or count != len(loaders):
+    if badges and count:
+        print(f"  {isp_usb.MIXED_DEVICES}")
+    elif count > 1 or count != len(loaders):
         print("  Expected one WCH bootloader with bulk endpoints 02 and 82. Check USB connections.")
     elif loaders:
         loader = loaders[0].describe()

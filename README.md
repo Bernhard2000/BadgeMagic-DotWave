@@ -49,13 +49,13 @@ Some stock badges use an 8-bit block counter for each message. [Stock build B](h
 
 ## Check and update firmware
 
-Open **Connect badge → Firmware** or **Project menu → Badge firmware**. The app can read USB details, request a Bluetooth firmware revision, and check the chip, stock build and recorded board on a supported USB bootloader. The stock `wch.cn CH583` label alone identifies neither the exact build nor the silicon.
+Open **Connect badge → Firmware** or **Project menu → Badge firmware**. The app can read USB details, request a Bluetooth firmware revision, and check the chip, stock settings marker and recorded board on a supported USB bootloader. The stock `wch.cn CH583` label alone identifies neither the exact build nor the silicon.
 
 ![Dotwave identifies a connected USB badge and displays the separate optional update](docs/screenshots/firmware.png)
 
 **Flashing is optional and can permanently disable the wrong board.** Dotwave includes seven verified, standalone [FOSSASIA v0.2 images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) for supported 44 × 11 CH582M hardware. Check the physical board and wiring first. The installer requires the CH582 USB bootloader revision 02.40, a matching bundled image and two-stage confirmation. It checks the firmware after programming. There is no automatic backup or rollback.
 
-**Can it be done over USB with the case closed?** Later updates can, because open firmware starts the bootloader when you hold KEY2. The first install usually cannot. The chip only checks that button when it gets power, and the battery never lets go of it. **Start the bootloader** in the app lists every known way, from easiest to hardest, and recognizes the badge the moment one works. [Read the installation and recovery notes](docs/firmware.md).
+**Can I keep the case closed?** There is no verified USB-only first install for the known stock builds. The battery keeps the chip powered when you reconnect USB. If FOSSASIA firmware is already working, connect a data cable and hold the physical KEY2 button until one dot lights up. **Bootloader guide** in Dotwave watches for the USB bootloader and runs a read-only check. [See the evidence, installation steps and recovery limits](docs/firmware.md#can-it-be-flashed-over-usb-without-opening-the-case).
 
 ## Make art and animations
 

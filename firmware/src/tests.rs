@@ -191,6 +191,26 @@ fn direct_install_rechecks_the_attached_board_before_any_write() {
 }
 
 #[test]
+fn malformed_build_b_board_record_cannot_authorize_install() {
+    for board in [[0xff; 4], [1, 0, 0, 0], [1, 0, 1, 0xaa], [2, 1, 0, 0xaa]] {
+        let mut usb = FakeUsb {
+            marker: *b"WAN\0",
+            board,
+            ..FakeUsb::default()
+        };
+        assert!(install(&mut usb, 0)
+            .unwrap_err()
+            .to_string()
+            .contains("board record"));
+        assert!(usb.commands.ends_with(&[DATA_READ, DATA_READ]));
+        assert!(usb
+            .commands
+            .iter()
+            .all(|op| matches!(*op, IDENTIFY | READ_CONFIG | DATA_READ)));
+    }
+}
+
+#[test]
 fn failed_settings_read_stops_install_before_configuration() {
     for fault in [Fault::BadRead, Fault::BadBoardRead] {
         let mut usb = FakeUsb {

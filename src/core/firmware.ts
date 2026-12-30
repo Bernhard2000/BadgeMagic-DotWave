@@ -50,14 +50,14 @@ export function verdict(probe: Probe): { fits: 'yes' | 'no' | 'open'; title: str
   if (size && probe.board !== 1)
     return {
       fits: 'no',
-      title: 'This badge has a ' + size + ' display',
+      title: 'Recorded display · ' + size,
       text: 'The bundled images are made for 44 × 11. Do not install them on this badge.',
     }
   if (size)
     return {
       fits: 'yes',
-      title: 'Display confirmed: 44 × 11',
-      text: 'Stock build B recorded this board itself. Connector, generation and buttons still need a look.',
+      title: 'Recorded display · 44 × 11',
+      text: 'Settings can be stale. Check the display, chip, board revision and button wiring yourself.',
     }
   if (probe.board !== undefined)
     return {
@@ -65,15 +65,21 @@ export function verdict(probe: Probe): { fits: 'yes' | 'no' | 'open'; title: str
       title: 'Unknown board number ' + probe.board,
       text: 'Nobody has documented this board. Do not install the bundled images.',
     }
+  if (probe.marker === 'B')
+    return {
+      fits: 'no',
+      title: 'Missing or invalid board record',
+      text: 'These settings resemble stock build B, but the display size cannot be checked. Installation is blocked.',
+    }
   return {
     fits: 'open',
     title:
       probe.marker === 'unknown'
-        ? 'No stock settings found'
+        ? 'No known stock marker found'
         : 'Settings resemble stock build ' + probe.marker,
     text:
       probe.marker === 'A'
-        ? 'This build only came on one 44 × 11 board so far. It stores no board number, so compare yours.'
+        ? 'Erased settings look the same. No board number is available. Verify the hardware yourself.'
         : 'The settings may have been replaced already. Compare your board before installing.',
   }
 }

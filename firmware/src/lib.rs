@@ -105,6 +105,8 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
                 "Stock board 0x{id:02x} is unsupported. Only 0x01 is a documented 44 × 11 board. Nothing was written."
             );
             result["board"] = json!(id);
+        } else if installing {
+            bail!("The stock build B board record is missing or invalid. Nothing was written.");
         }
     }
     let Some((image, binary)) = selection else {

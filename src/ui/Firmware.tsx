@@ -40,6 +40,11 @@ type View = 'overview' | 'helper' | 'board' | 'review' | 'complete'
 const WATCH_MS = 500
 type Busy = 'scan' | 'probe' | 'install' | 'radio'
 
+// A badge in normal HID mode cannot also be the WCH bootloader on another device.
+function soleLoader(status?: FirmwareStatus) {
+  return status?.badges.length === 0 && status.loaders.length === 1 ? status.loaders[0] : undefined
+}
+
 function Identity({ badge, read }: { badge: BadgeInfo; read?: () => void }) {
   const title =
     badge.family === 'stock'
@@ -165,42 +170,34 @@ function BluetoothRevision({
   )
 }
 
-const attempts = [
-  {
-    title: 'Hold KEY2 for a few seconds',
-    when: 'Open firmware is already installed. Case closed.',
-    text: 'The badge changes to its bootloader by itself. Connect USB before or right after. Later updates need no screwdriver.',
-  },
-  {
-    title: 'Hold KEY2 while plugging in USB',
-    when: 'Stock firmware. Case closed, nothing to prepare.',
-    text: 'It takes seconds and changes nothing. With a charged battery it will probably not work, because the chip only looks at the button when it gets power.',
-  },
-  {
-    title: 'Let the battery run empty, then do the same',
-    when: 'Stock firmware. Case closed, not confirmed.',
-    text: 'Run the badge at full brightness until it stays dark and ignores its buttons. An empty badge can behave as if its battery was removed. No one has reported a first install this way yet, and deep discharge wears the battery.',
-  },
-  {
-    title: 'Open the case and cut the power',
-    when: 'Stock firmware. The documented way.',
-    text: 'Disconnect the battery, hold KEY2 and plug in USB. If the battery is soldered, FOSSASIA describes briefly shorting capacitor C3 instead while USB is connected and KEY2 is held. Leave this step out if you are not used to working on electronics.',
-  },
-] as const
-
-function EnterIsp({ open }: { open?: boolean }) {
+function EnterIsp({ family }: { family?: BadgeInfo['family'] }) {
   return (
-    <ol className="fw-attempts">
-      {attempts
-        .filter((_, i) => open === undefined || open === (i === 0))
-        .map(({ title, when, text }) => (
-          <li key={title}>
-            <b>{title}</b>
-            <small>{when}</small>
-            <p>{text}</p>
-          </li>
-        ))}
-    </ol>
+    <div className="fw-instructions">
+      {family !== 'open' && (
+        <>
+          <p>
+            <b>Stock firmware · First install</b>
+            <br />
+            No verified USB-only method with the case closed. The chip checks the boot button when power first
+            arrives. The battery keeps it powered when you reconnect USB.
+          </p>
+          <p>
+            The documented procedure requires opening the case, checking the board and disconnecting the
+            battery before connecting USB with KEY2 held. If you can’t do that safely, keep the stock
+            firmware. Don’t drain the battery or short any components.
+          </p>
+        </>
+      )}
+      {family !== 'stock' && (
+        <p>
+          <b>FOSSASIA firmware already installed · Case closed</b>
+          <br />
+          Connect a USB data cable. Hold KEY2 (PB22) for about 2–3 seconds until one dot lights up, then
+          release it. KEY2 is near USB on many boards and at the opposite end on some USB-C models. Look for
+          the WCH bootloader (4348:55e0) within about 10 seconds.
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -210,7 +207,7 @@ function Marker({ result }: { result: Probe }) {
     <div className={'fw-report ' + fits} role="status">
       <small>
         {result.chip} · Bootloader {result.bootloader}
-        {result.marker !== 'unknown' && ' · Stock build ' + result.marker}
+        {result.marker !== 'unknown' && ' · Stock marker ' + result.marker}
       </small>
       <b>{title}</b>
       <p>{text}</p>
@@ -225,9 +222,8 @@ function Backup() {
         <Save size={16} /> Keep a copy of the stock firmware first
       </summary>
       <p>
-        FOSSASIA offers a Python tool that reads the original firmware and settings from a CH582 with
-        bootloader 02.40, so you can go back later. Run it once before the first install. It is the only way
-        to keep your own copy.
+        Dotwave has no backup or rollback. Before the first install, FOSSASIA’s separate Python tool can save
+        the original firmware and settings from a CH582 with bootloader 02.40. Recovery is not guaranteed.
       </p>
       <code tabIndex={0}>https://github.com/fossasia/badgemagic-firmware/tree/master/tools/oem-dump</code>
     </details>
@@ -321,7 +317,9 @@ export function Firmware({ close }: { close: () => void }) {
   const polling = useRef<Promise<unknown>>(undefined)
   const section = useRef<HTMLElement>(null)
   const image = selectImage(board, keys, wiring)
-  const loader = inventory?.loaders.length === 1 ? inventory.loaders[0] : undefined
+  const family = inventory?.badges.length === 1 ? inventory.badges[0].family : undefined
+  const loader = soleLoader(inventory)
+  const mixed = !!(inventory?.badges.length && inventory.loaders.length)
   const writable = !!(inventory?.available && loader?.writable)
   const ready = view === 'review' && physical && risk && word === 'FLASH' && scanned && writable && !busy
 
@@ -403,7 +401,7 @@ export function Firmware({ close }: { close: () => void }) {
         const result = await request
         if (stopped) return
         setInventory(result)
-        const found = result.loaders.length === 1 ? result.loaders[0] : undefined
+        const found = soleLoader(result)
         if (!found) checked.current = ''
         // Keep the result of a scan on screen. Without a single loader Install stays locked anyway.
         if (view === 'review' && result.loaders.length) setScanned(true)
@@ -474,7 +472,11 @@ export function Firmware({ close }: { close: () => void }) {
   )
   const loaderStatus = inventory && (
     <>
-      {inventory.loaders.length > 1 ? (
+      {mixed ? (
+        <p className="warning">
+          A normal badge and a separate bootloader are connected. Leave only the intended badge attached.
+        </p>
+      ) : inventory.loaders.length > 1 ? (
         <p className="warning">Multiple bootloaders found. Disconnect the others and scan again.</p>
       ) : loader ? (
         <div className="fw-badge">
@@ -489,7 +491,7 @@ export function Firmware({ close }: { close: () => void }) {
         </div>
       ) : null}
       {access}
-      {!inventory.available && (
+      {!inventory.available && !mixed && (
         <p className="warning">
           {inventory.reason || 'The firmware installer is unavailable in this build.'}
         </p>
@@ -570,16 +572,16 @@ export function Firmware({ close }: { close: () => void }) {
             </div>
             {inventory?.badges.some(b => b.family === 'stock') && (
               <p className="fw-explain">
-                Both known stock builds report the same USB name. CH583 is a product label and does not
-                identify the chip inside.
+                Both known stock builds use the CH583 label. It cannot identify the chip or board. There is no
+                verified USB-only first install with the case closed.
               </p>
             )}
             {probe && <Marker result={probe} />}
             <button type="button" className="fw-start" disabled={!!busy} onClick={() => show('helper')}>
               <Radar size={22} />
               <span>
-                <b>Start the bootloader</b>
-                <small>Check your badge without changing it, or get ready to install</small>
+                <b>Bootloader guide</b>
+                <small>Watch for the USB bootloader and check the badge without writing</small>
               </span>
               <ChevronRight size={18} />
             </button>
@@ -592,10 +594,10 @@ export function Firmware({ close }: { close: () => void }) {
           </>
         ) : view === 'helper' ? (
           <>
-            <h3>Start the bootloader</h3>
+            <h3>Bootloader guide</h3>
             <p>
-              Dotwave now waits for the bootloader and checks the badge as soon as it appears. The check only
-              reads the chip, the build and the board number.
+              Connect only this badge. Dotwave waits for the USB bootloader, then reads the chip, bootloader
+              version and any recorded board number. This check never starts an install.
             </p>
             <div className="fw-watch" role="status">
               {checking ? (
@@ -622,27 +624,17 @@ export function Firmware({ close }: { close: () => void }) {
             </div>
             {probe && <Marker result={probe} />}
             {loaderStatus}
+            {!inventory?.loaders.length && <EnterIsp family={family} />}
             {inventory?.prepareCommand && (
-              <div className="permission-note">
-                <b>Do this first</b>
+              <details className="fw-help">
+                <summary>Linux bootloader access</summary>
                 <p>
-                  Linux locks the bootloader by default, and it is gone after ten seconds. This command adds a
-                  rule for it, so you do not have to type a password in that time.
+                  If you plan to use the bootloader, this optional command grants USB access to the active
+                  desktop user on future connections. It cannot put the badge into bootloader mode.
                 </p>
                 <CopyCommand command={inventory.prepareCommand} />
-              </div>
+              </details>
             )}
-            <p>
-              Use a USB data cable and connect only this badge. KEY2 is usually the button near the USB port.
-              A single lit LED means it worked. Try these in order:
-            </p>
-            <EnterIsp
-              open={
-                inventory?.badges.length === 1 && inventory.badges[0].family !== 'unknown'
-                  ? inventory.badges[0].family === 'open'
-                  : undefined
-              }
-            />
             <Backup />
           </>
         ) : view === 'board' ? (
@@ -719,7 +711,7 @@ export function Firmware({ close }: { close: () => void }) {
             </label>
             <details className="fw-help">
               <summary>How to enter the USB bootloader</summary>
-              <EnterIsp />
+              <EnterIsp family={family} />
             </details>
             <div className="fw-connect" aria-live="polite">
               {scanned && inventory && inventory.loaders.length === 0 ? (

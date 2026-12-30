@@ -409,8 +409,7 @@ dialog.firmware {
 .fw-start > svg:first-child {
   color: var(--lime);
 }
-.fw-start small,
-.fw-attempts small {
+.fw-start small {
   color: var(--muted);
   margin-top: 3px;
   font-size: 12px;
@@ -436,23 +435,6 @@ dialog.firmware {
   to {
     transform: rotate(360deg);
   }
-}
-.fw-attempts {
-  margin: 0;
-  padding: 0 0 0 22px;
-  display: grid;
-  gap: 15px;
-}
-.fw-attempts li::marker {
-  color: var(--lime);
-  font: 500 13px var(--mono);
-}
-.fw-attempts li {
-  padding-left: 5px;
-}
-.fw-attempts p {
-  margin-top: 5px;
-  color: #b9bbc5;
 }
 .fw-report small {
   font: 500 11px var(--mono);

@@ -137,19 +137,18 @@ small{font-size:14.5px;color:var(--soft)}
 </section>
 
 <section class="band tint" id="flash">
-<h2>First install: probably not with the case closed. Every later update: yes, over USB</h2>
-<p>The badge can always be flashed over USB. The hurdle is starting its bootloader. The chip checks the lower button only at the moment it gets power, and the built-in battery means it never loses power.</p>
+<h2>USB updates with the case closed require working open firmware</h2>
+<p>Dotwave can watch for the WCH bootloader on Linux and Android. The known stock builds have no verified USB command to start it. The battery keeps the chip powered when USB is reconnected.</p>
 <ol class="steps">
-<li><b>Stock, charged battery, case closed</b><span>No known way. The stock firmware has no known update command, the <a href="https://github.com/fossasia/badgemagic-firmware/issues/38">FOSSASIA request for this</a> has been open since 2024, and <a href="https://github.com/NickoScope/LED-Badge-CH582M">one owner reports</a> that plugging in while holding KEY2 is not enough. Trying it writes nothing and takes seconds.</span></li>
-<li><b>Stock, fully drained battery, case closed</b><span>Plausible, but I found nobody who confirms it for a first install. In <a href="https://github.com/fossasia/badgemagic-firmware/issues/80">another report</a>, fully drained badges behaved as if the battery had been disconnected. You would run the badge flat, then hold KEY2 while plugging in USB. Deep discharge is hard on the battery.</span></li>
-<li><b>Stock, case open</b><span>The documented way. Disconnect the battery, or briefly short capacitor C3, while holding KEY2 with USB attached. On boards with a soldered battery, disconnecting means desoldering.</span></li>
-<li><b>Open firmware already installed</b><span>Hold KEY2 for a few seconds and flash over USB. No opening, ever again.</span></li>
+<li><b>Stock, case closed</b><span>Keep using normal message transfers. The <a href="https://github.com/fossasia/badgemagic-firmware/issues/80#issuecomment-2721624747">battery report</a> described recovery on previously flashed badges. Do not deliberately drain the battery.</span></li>
+<li><b>Stock, case open</b><span>The <a href="https://github.com/fossasia/badgemagic-firmware#installation">documented first install</a> requires a true power cycle. Stop if uncertain about the board or battery disconnection. Never short live components.</span></li>
+<li><b>Working FOSSASIA firmware</b><span>Connect USB, hold the physical KEY2 button until one dot lights up, then release it. This <a href="https://github.com/fossasia/badgemagic-firmware/issues/38#issuecomment-3725802895">closed-case shortcut</a> is implemented by the open firmware.</span></li>
 </ol>
-<h3 style="margin-top:26px">What Dotwave will add</h3>
+<h3 style="margin-top:26px">How Dotwave checks the badge</h3>
 <ul>
-<li><strong>Bootloader watch.</strong> The bootloader stays for only about ten seconds. The app will wait for it, react at once and guide you through the attempts above in order of effort.</li>
-<li><strong>Board check without opening.</strong> The newer stock build stores a board number in readable memory. Reading it can confirm the 44 × 11 display before anything is erased. This is read-only.</li>
-<li><strong>Backup advice.</strong> FOSSASIA now has a <a href="https://github.com/fossasia/badgemagic-firmware/tree/master/tools/oem-dump">tool that saves the stock firmware</a>. The guide will recommend it as the step before flashing.</li>
+<li><strong>Bootloader guide.</strong> The app watches for a single USB bootloader and checks it without writing. The bootloader waits about ten seconds when idle.</li>
+<li><strong>Board check.</strong> Installation repeats the check before changing configuration. A stock build B marker requires a valid board 0x01 record. You still need to verify the hardware and wiring yourself.</li>
+<li><strong>Backup advice.</strong> FOSSASIA has a separate <a href="https://github.com/fossasia/badgemagic-firmware/tree/master/tools/oem-dump">tool that saves the stock firmware</a>. Dotwave has no automatic backup or rollback.</li>
 </ul>
 <p>I will not flash your badge or send anything to it on my own.</p>
 </section>

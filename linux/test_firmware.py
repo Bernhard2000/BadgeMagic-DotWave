@@ -240,6 +240,19 @@ class FirmwareTests(unittest.TestCase):
         self.approve.assert_not_called()
         self.assertFalse(self.fake.events)
 
+    def test_normal_badge_beside_an_unrelated_bootloader_blocks_probe_and_install(self):
+        # Also recheck if a second device appears after the last scan.
+        attributes(self.root / "7-2", idVendor="0416", idProduct="5020")
+        for request in (self.probe, self.flash):
+            with self.assertRaisesRegex(RuntimeError, "separate bootloader"):
+                self.host.handle(request, self.stage)
+        status = self.host.status()
+        self.assertFalse(status["available"])
+        self.assertIn("separate bootloader", status["reason"])
+        self.assertEqual(self.host.targets, {})
+        self.approve.assert_not_called()
+        self.assertFalse(self.fake.events)
+
     def test_confirmation_and_variant_guards(self):
         for override in (
             {"confirm": "yes"},

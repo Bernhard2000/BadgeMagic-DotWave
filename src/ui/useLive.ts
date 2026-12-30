@@ -3,10 +3,10 @@ import { display, restoreLive, type LiveSettings } from '../core/onair'
 import { label } from '../core/project'
 import { isText, session } from '../core/session'
 import { readSetting, writeSetting, type Editor } from './useEditor'
-import { playingText, settleText } from './useReading'
+import { playingText, type ReadingState } from './useReading'
 
 /** Owns the live display outside its dialog. Changes reach a running broadcast at once. */
-export function useLive(ed: Editor) {
+export function useLive(ed: Editor, settle: ReadingState['settle']) {
   const [settings, store] = useState<LiveSettings>(() =>
     restoreLive(readSetting('live', ''), navigator.language),
   )
@@ -30,7 +30,7 @@ export function useLive(ed: Editor) {
     // The native player may have outlived an earlier editor.
     void session
       .resume(tag => (tag === program.tag ? program : isText(tag) ? playingText(tag) : undefined))
-      .then(settleText)
+      .then(settle)
   }, [])
   return { settings, change, state, program }
 }

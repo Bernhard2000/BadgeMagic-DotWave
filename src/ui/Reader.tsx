@@ -179,6 +179,7 @@ export function Reader({
   const ours = active && reading.tag.split('-')[1] === key
   useEffect(() => {
     if (!stopped || stopped.tag.split('-')[1] !== key) return
+    reading.seen()
     if (stopped.bookmark) change({ bookmark: stopped.bookmark }, false)
     setMode('live')
     setError(stopped.error)

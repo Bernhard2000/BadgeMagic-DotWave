@@ -211,6 +211,40 @@ test('the exact place in a text survives pausing, closing the window and a lost 
   expect(await calls(p, 'write')).toHaveLength(0)
 })
 
+test('a late report about a stopped text moves an open reader, but only once', async ({ editor: p }) => {
+  await open(p, true)
+  await clicks(p, 'Long text')
+  await clicks(p, 'Try a sample')
+  await clicks(p, 'Live BLE')
+  await clicks(p, 'Start live display')
+  await expect(p.locator('.reader-running')).toContainText('Playing on the badge')
+  await expect.poll(async () => (await calls(p, 'showQueue')).length).toBeGreaterThan(0)
+  const tag = (await calls(p, 'showStart')).at(-1)!.tag!
+  const at = (await calls(p, 'showQueue')).at(0)!.from! + 77 * stepMs(6)
+  await p.addInitScript(
+    show => {
+      Object.assign(window.testShow, show)
+      const { postMessage } = window.Dotwave!
+      window.Dotwave!.postMessage = json => {
+        if (JSON.parse(json).op !== 'showStatus') return postMessage(json)
+        window.addEventListener('test-report', () => postMessage(json), { once: true })
+      }
+    },
+    { state: 'ended', tag, at },
+  )
+  await p.reload()
+  await clicks(p, 'Long text')
+  const seek = p.getByRole('slider', { name: 'Position in section' })
+  expect(Number(await seek.inputValue())).toBeLessThan(77)
+  await p.evaluate(() => window.dispatchEvent(new Event('test-report')))
+  await expect(seek).toHaveValue('77')
+  await expect(p.locator('.reader-success')).toContainText('Stopped.')
+  await clicks(p, 'Restart section')
+  await p.keyboard.press('Escape')
+  await clicks(p, 'Long text')
+  await expect(seek).toHaveValue('0')
+})
+
 test('a reloaded editor finds a running text and continues to supply it', async ({ editor: p }) => {
   await open(p, true)
   await clicks(p, 'Long text')

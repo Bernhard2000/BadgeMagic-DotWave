@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { fonts } from '../art'
 import { readStamps } from '../core/files'
 import type { ShowStatus } from '../core/host'
@@ -105,18 +105,21 @@ function keepPlace(tag: string, at: number) {
   return bookmark
 }
 
-/** The host remembers where a text stopped while no editor was open. Use each report once. */
-export function settleText(status?: ShowStatus) {
-  if (status?.state !== 'ended' || !status.tag || status.tag !== readSetting('reading', '')) return
-  keepPlace(status.tag, status.at ?? 0)
+/** Where and why a text ended. An open reader moves there once. */
+type Stopped = { tag: string; bookmark?: Bookmark; done: boolean; error: string }
+function endOf(tag: string, at: number, error: string): Stopped {
+  const program = playingText(tag)
+  const done = !!program && at >= program.end - program.grid
+  const bookmark = keepPlace(tag, at)
   writeSetting('reading', '')
+  return { tag, bookmark, done, error }
 }
 
 /** A long text on the badge. It belongs to the native player and outlives its dialog. */
 export function useReading() {
   const state = useSyncExternalStore(session.subscribe, session.snapshot)
   const tag = state.phase !== 'idle' && isText(state.tag) ? state.tag : ''
-  const [stopped, setStopped] = useState<{ tag: string; bookmark?: Bookmark; done: boolean; error: string }>()
+  const [stopped, setStopped] = useState<Stopped>()
   useEffect(() => {
     if (!tag) return
     setStopped(undefined)
@@ -127,13 +130,15 @@ export function useReading() {
     return () => {
       clearInterval(timer)
       window.removeEventListener('dotwave-save', keep)
-      const at = session.position()
-      const program = playingText(tag)
-      const done = !!program && at >= program.end - program.grid
-      setStopped({ tag, bookmark: keepPlace(tag, at), done, error: session.state.error })
-      writeSetting('reading', '')
+      setStopped(endOf(tag, session.position(), session.state.error))
     }
   }, [tag])
-  return { state, tag, stopped, active: !!tag }
+  /** The host remembers where a text stopped while no editor was open. Use each report once. */
+  const settle = useCallback((status?: ShowStatus) => {
+    if (status?.state === 'ended' && status.tag && status.tag === readSetting('reading', ''))
+      setStopped(endOf(status.tag, status.at ?? 0, status.error ?? ''))
+  }, [])
+  const seen = useCallback(() => setStopped(undefined), [])
+  return { state, tag, stopped, settle, seen, active: !!tag }
 }
 export type ReadingState = ReturnType<typeof useReading>

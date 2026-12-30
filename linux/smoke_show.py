@@ -112,11 +112,16 @@ def read_on(window, start, badge):
     until(lambda: studio.allow_close and not studio.isVisible())
     studio.shutdown()
     at = studio.worker.show.status()["at"]
+    # A restart is a new process, so the old page must be gone before the next one opens.
+    gone = []
+    studio.destroyed.connect(lambda: gone.append(True))
+    studio.deleteLater()
+    until(lambda: gone)
     studio = start()
     until, page, click = tools(studio)
     click("Long text")
-    place = page("document.querySelector('[aria-label=\"Position in section\"]')?.value")
-    assert int(place) == round(at / 75), (place, at)
+    place = round(at / 75)
+    page(f"document.querySelector('[aria-label=\"Position in section\"]')?.value === '{place}'")
     print(f"Qt · the next start continues at column {place}, where the badge stopped")
     studio.quitting = studio.allow_close = True
     studio.shutdown()

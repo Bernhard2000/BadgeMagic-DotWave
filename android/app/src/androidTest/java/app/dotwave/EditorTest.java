@@ -314,7 +314,17 @@ public class EditorTest {
                 + ")).find(b => b.textContent.trim().startsWith(" + JSONObject.quote(caption) + "))";
         await(app, lookup + "?.disabled === false");
         evaluate(app, lookup + ".focus()");
-        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+        evaluate(app, "window.keySeen = false;"
+                + "window.addEventListener('keydown', () => { window.keySeen = true }, { once: true, capture: true })");
+        // The keyboard app may still hold on to a text field left just now and swallow the key press.
+        for (int i = 0; i < 10; i++) {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+            for (int wait = 0; wait < 10; wait++) {
+                if ("true".equals(evaluate(app, "window.keySeen"))) return;
+                SystemClock.sleep(50);
+            }
+        }
+        fail("The editor never received Enter for " + caption);
     }
 
     /** Substitute only the user's picker decision. The app writes and reads a real private content URI. */

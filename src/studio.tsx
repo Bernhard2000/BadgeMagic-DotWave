@@ -133,8 +133,8 @@ function Studio() {
     }
   }, [player.ms, player.running])
   const badges = useBadges()
-  const live = useLive(ed)
   const reading = useReading()
+  const live = useLive(ed, reading.settle)
   const { device } = badges
   useEffect(() => {
     caret.current = null

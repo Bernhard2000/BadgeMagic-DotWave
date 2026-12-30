@@ -124,6 +124,10 @@ test('drawing makes a pixel copy, supports mirrored strokes and history, and ret
   await p.getByLabel('Name', { exact: true }).fill('Homemade')
   await clicks(p, 'Save')
   await p.locator('.tab-art').click()
+  await p
+    .locator('.art-tabs')
+    .getByRole('button', { name: /My art/ })
+    .click()
   await expect(button(p, 'Homemade')).toBeVisible()
 })
 

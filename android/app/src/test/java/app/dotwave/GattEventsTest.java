@@ -65,31 +65,47 @@ public class GattEventsTest {
         assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
     }
 
+    @Test public void namesThePinWhenTheBadgeRefusesAWrite() {
+        events.response(WRITE, 14);
+        IOException refused = assertThrows(IOException.class, () -> events.await(WRITE, true, 0));
+        assertTrue(refused.getMessage().contains("PIN"));
+        events.response(SERVICES, 14);
+        IOException other = assertThrows(IOException.class, () -> events.await(SERVICES, true, 0));
+        assertFalse(other.getMessage().contains("PIN"));
+    }
+
+    @Test public void aLostStatusDoesNotEndALiveSessionButAFailedWriteDoes() throws Exception {
+        // FOSSASIA v0.2 can overwrite its own notification. The write response still arrives.
+        events.command(enter, data -> events.response(WRITE, 0));
+        events.await(WRITE, true, 0);
+        assertThrows(IOException.class, () -> events.command(enter, data -> events.await(WRITE, true, 0)));
+    }
+
     @Test public void unsolicitedMtuDoesNotConsumeAnotherResponseOrTriggerRenegotiation() throws Exception {
         events.mtuChanged(0, 517);
         events.response(SERVICES, 0);
         events.await(SERVICES, true, 0);
-        events.requireLiveMtu(() -> { throw new AssertionError("MTU already negotiated"); });
+        events.growMtu(() -> { throw new AssertionError("MTU already negotiated"); });
         events.mtuChanged(1, 23);
         events.response(WRITE, 0);
         events.await(WRITE, true, 0);
     }
 
-    @Test public void checksAttHeaderFitsAndHandlesMtuFailureAndDisconnect() throws Exception {
-        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> false));
-        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> {
-            events.mtuChanged(0, 91);
-            return true;
-        }));
-        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> {
-            events.mtuChanged(1, 517);
-            return true;
-        }));
-        events.requireLiveMtu(() -> {
-            events.mtuChanged(0, 92);
+    @Test public void liveModeAcceptsAnyMtuBecauseLongFramesAreSentInParts() throws Exception {
+        events.growMtu(() -> false);
+        // FOSSASIA v0.2 never grants more than 64.
+        events.growMtu(() -> {
+            events.mtuChanged(0, 64);
             return true;
         });
-        events.disconnected(19);
-        assertThrows(IOException.class, () -> events.requireLiveMtu(() -> true));
+        events.growMtu(() -> {
+            events.mtuChanged(1, 23);
+            return true;
+        });
+        assertThrows(IOException.class, () -> events.growMtu(() -> {
+            events.disconnected(19);
+            return true;
+        }));
+        assertThrows(IOException.class, () -> events.growMtu(() -> true));
     }
 }

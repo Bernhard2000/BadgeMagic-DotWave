@@ -4,8 +4,8 @@ from contextlib import contextmanager, nullcontext
 from unittest.mock import patch
 
 import bluez as b
-from devices import Cancellation
-from test_devices import b64
+from devices import Cancellation, program
+from test_devices import b64, message
 
 
 class LiveCommandTests(unittest.TestCase):
@@ -166,14 +166,56 @@ class BlueZTests(unittest.TestCase):
 
     def test_legacy(self):
         progress = []
-        data = bytes(range(32))
+        data = program(b64(message()), "ble")
         result = b.write_ble("ble:/dev", data, self.cancel, progress.append, pin="0123")
-        self.assertEqual(result, {"bytes": 32})
-        self.assertEqual(
-            self.fake.writes, [("fee1", b"0123" + bytes(12)), ("fee1", data[:16]), ("fee1", data[16:])]
-        )
+        self.assertEqual(result, {"bytes": 80})
+        packets = [("fee1", data[i : i + 16]) for i in range(0, 80, 16)]
+        self.assertEqual(self.fake.writes, [("fee1", b"0123" + bytes(12)), *packets])
         self.assertEqual(self.fake.calls, ["Connect", "Disconnect"])
-        self.assertEqual(progress, [0, 0.5, 1])
+        self.assertEqual(progress, [0, 0.2, 0.4, 0.6, 0.8, 1])
+
+    def test_only_v02_receives_its_initial_code(self):
+        data = program(b64(message()), "ble")
+        code = ("fee1", b"0000" + bytes(12))
+        for revision, needed in (
+            (b"(C) v0.2-0-g8e11ff4", True),
+            (b"v0.2", True),
+            (b"v0.2-1-gd85683b", False),
+            (b"v0.1", False),
+            (b"v0.3\0", False),
+        ):
+            self.fake.writes.clear()
+            self.fake.revision = revision
+            b.write_ble("ble:/dev", data, self.cancel, lambda _: None)
+            self.assertEqual(code in self.fake.writes, needed, revision)
+            self.assertEqual(len(self.fake.writes), 5 + needed)
+        # Standard firmware has no F055 service. It gets no code and no version request.
+        del self.fake.data["/live"]
+        self.fake.revision = b"v0.2"
+        self.fake.calls.clear()
+        self.fake.writes.clear()
+        b.write_ble("ble:/dev", data, self.cancel, lambda _: None)
+        self.assertEqual(self.fake.calls, ["Connect", "Disconnect"])
+        self.assertNotIn(code, self.fake.writes)
+
+    def test_open_firmware_gets_no_packet_after_the_last_column(self):
+        raw = message(16)
+        data = program(b64(raw), "ble")
+        self.assertEqual(len(data), len(raw) + 16)
+        for expected in (len(raw), len(raw) + 16):
+            self.fake.writes.clear()
+            b.write_ble("ble:/dev", data, self.cancel, lambda _: None, None)
+            packets = [packet for _, packet in self.fake.writes if packet[:4] != b"0000"]
+            self.assertEqual(b"".join(packets), data[:expected])
+            self.fake.data.pop("/live", None)  # Standard firmware next
+
+    def test_refused_upload_mentions_the_pin(self):
+        self.fake.revision = b"v0.3"
+        with (
+            patch.object(self.fake, "write", side_effect=OSError("Operation failed with ATT error: 0x0e")),
+            self.assertRaisesRegex(RuntimeError, "four-digit PIN"),
+        ):
+            b.write_ble("ble:/dev", program(b64(message()), "ble"), self.cancel, lambda _: None)
 
     def test_pin(self):
         for invalid in ("", "123", "12345", "０１２３", 1234):
@@ -197,10 +239,13 @@ class BlueZTests(unittest.TestCase):
         self.assertEqual(self.fake.writes, [("f057", b"\x02\0"), ("f057", frame), ("f057", b"\x02\x01")])
         self.assertEqual(self.fake.calls, ["Connect", "subscribe:f056", "unsubscribe", "Disconnect"])
 
+    def test_live_works_with_the_small_mtu_of_v02(self):
+        self.fake.data["f057"][b.CHAR]["MTU"] = 64
+        with b.live("ble:/dev", self.cancel) as send:
+            send(b64(b"\x03" + bytes(88)))
+        self.assertEqual(len(self.fake.writes), 3)
+
     def test_no_live_fallback(self):
-        self.fake.data["f057"][b.CHAR]["MTU"] = 91
-        with self.assertRaisesRegex(RuntimeError, "MTU"), b.live("ble:/dev", self.cancel):
-            self.fail()
         del self.fake.data["/live"]
         with self.assertRaisesRegex(RuntimeError, "F055"), b.live("ble:/dev", self.cancel):
             self.fail()
@@ -226,21 +271,20 @@ class BlueZTests(unittest.TestCase):
         self.assertEqual(self.fake.calls, ["subscribe:f056", "unsubscribe"])
         self.assertIsNone(self.fake.cancel)
 
-    def test_live_ack_timeout_resumes_and_disconnects(self):
+    def test_lost_status_does_not_end_the_session_but_a_failed_write_does(self):
         write = self.fake.write
 
-        def drop_frame_ack(target, packet, timeout):
+        def flaky(target, packet, timeout):
             write(target, packet, timeout)
             if packet[0] == 3:
                 self.fake.statuses.clear()
+                if packet[1]:
+                    raise TimeoutError("no response")
 
-        self.fake.write = drop_frame_ack
-        with (
-            self.assertRaises(TimeoutError),
-            b.live("ble:/dev", self.cancel) as send,
-            patch.object(b.time, "monotonic", side_effect=[0, 3]),
-        ):
+        self.fake.write = flaky
+        with self.assertRaises(TimeoutError), b.live("ble:/dev", self.cancel) as send:
             send(b64(b"\x03" + bytes(88)))
+            send(b64(b"\x03\x01" + bytes(87)))
         self.assertEqual(self.fake.writes[-1], ("f057", b"\x02\x01"))
         self.assertEqual(self.fake.calls[-2:], ["unsubscribe", "Disconnect"])
 

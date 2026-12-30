@@ -63,6 +63,12 @@ def prepare_program(raw, kind):
     return raw + bytes(padding)
 
 
+def without_blank_packet(payload):
+    """FOSSASIA firmware saves with the last column and refuses the extra BLE packet."""
+    used = 64 + 11 * sum(struct.unpack_from(">8H", payload, 16))
+    return payload[: -(-used // 16) * 16]
+
+
 def check_cancel(cancel, delay=0):
     if cancel.wait(delay):
         raise InterruptedError(
@@ -72,7 +78,7 @@ def check_cancel(cancel, delay=0):
 
 def send_packets(payload, size, send, cancel, progress, pause):
     progress(0)
-    deadline = time.monotonic() + (150 if size == 16 else 30)
+    deadline = time.monotonic() + (480 if size == 16 else 30)
 
     def check_deadline():
         if time.monotonic() >= deadline:

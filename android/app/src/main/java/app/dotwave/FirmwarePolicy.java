@@ -25,6 +25,11 @@ final class FirmwarePolicy {
         return tag.matches() ? tag.group(1) : null;
     }
 
+    /** Only release v0.2 itself. Its PIN menu is hidden, so 0000 never opens a protected badge. */
+    static boolean needsInitialCode(String version) {
+        return version.matches("v0\\.2(-0-g[0-9a-f]+)?");
+    }
+
     static Identity identify(String vendor, String product, String serial) {
         String maker = vendor == null ? "" : vendor.trim().toLowerCase(Locale.ROOT);
         String model = product == null ? "" : product.trim().toLowerCase(Locale.ROOT);

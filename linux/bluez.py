@@ -4,7 +4,7 @@ import re
 import time
 from contextlib import contextmanager, suppress
 
-from devices import Cancellation, check_cancel, decode, send_packets
+from devices import Cancellation, check_cancel, decode, send_packets, without_blank_packet
 
 ADAPTER = "org.bluez.Adapter1"
 DEVICE = "org.bluez.Device1"
@@ -296,12 +296,45 @@ def firmware_ble(device_id, cancel):
         return {"version": match[1].decode("ascii")}
 
 
+def unlock(client, snapshot, path, target):
+    """Send FOSSASIA v0.2 its initial code, 0000.
+
+    That release has no PIN setting and shows no PIN, yet refuses every upload until it has
+    received the code. Later versions fixed this, so never guess a code there.
+    """
+    try:
+        revision = characteristic(snapshot, service(snapshot, path, "180a"), "2a26", "read")
+        if re.fullmatch(rb"(?:\(C\) +)?v0\.2(-0-g[0-9a-f]+)?", client.read(revision).strip(b" \x00")):
+            client.write(target, b"0000" + bytes(12))
+    except InterruptedError:
+        raise
+    except Exception:  # noqa: BLE001 - the first program packet reports a badge that is really locked
+        return
+
+
 def write_ble(device_id, payload, cancel, progress, pin=None):
     with connected(device_id, cancel, pin) as (client, snapshot, path):
         target = legacy_target(snapshot, path)
-        return send_packets(
-            payload, 16, lambda packet: client.write(target, packet), cancel, progress, 0.12
-        )
+        try:
+            service(snapshot, path, "f055")
+        except RuntimeError:
+            pass  # Standard firmware
+        else:
+            payload = without_blank_packet(payload)
+            if pin is None:
+                unlock(client, snapshot, path, target)
+
+        def send(packet):
+            try:
+                client.write(target, packet)
+            except Exception as exc:
+                if "ATT error: 0x0e" not in str(exc):
+                    raise
+                raise RuntimeError(
+                    "The badge refused the data. If it shows a four-digit PIN, enter it and try again."
+                ) from exc
+
+        return send_packets(payload, 16, send, cancel, progress, 0.12)
 
 
 LIVE_START, LIVE_STOP = b"\x02\x00", b"\x02\x01"
@@ -329,21 +362,22 @@ def live(device_id, cancel, pin=None):
         parent = service(snapshot, path, "f055")
         status = characteristic(snapshot, parent, "f056", "notify")
         target = characteristic(snapshot, parent, "f057", "write")
-        if snapshot[target][CHAR].get("MTU", 92) < 92:
-            raise RuntimeError("The Bluetooth MTU is too small for a live frame. Reconnect and try again.")
         with client.notifications(status) as statuses:
 
             def command(packet):
                 live_command(packet)
                 client.poll()
                 statuses.clear()
-                client.write(target, packet, timeout=2)
-                # F056 reports a one-byte result, separate from the ATT response.
-                deadline = time.monotonic() + 2
+                # BlueZ sends a frame in parts if it exceeds the MTU, which is 64 in FOSSASIA v0.2.
+                # At the 200 ms interval this firmware prefers, one frame can take two seconds.
+                client.write(target, packet, timeout=6)
+                # F056 reports a one-byte result, separate from the ATT response. The firmware can
+                # overwrite it before sending. The response confirmed delivery, so only an error counts.
+                deadline = time.monotonic() + 0.4
                 while not statuses:
                     client.poll()
                     if time.monotonic() >= deadline:
-                        raise TimeoutError("The badge did not acknowledge the live command.")
+                        return
                     if not statuses:
                         if client.cancel is not None:
                             check_cancel(client.cancel, 0.003)

@@ -18,7 +18,7 @@ The web-only build works as a standalone offline editor and offers download expo
 
 The editor explicitly requests live mode. Never fall back to a persistent write. All operations return true on success and a user-readable error on failure. Only use these commands on a verified F055 service. Subscribe to F056 status notifications, send acknowledged writes to F057 and keep one frame in flight.
 
-* `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service, characteristics and MTU where available, enable notifications and send bytes 02 00.
+* `op:"liveStart", deviceId:string` establishes a BLE session for the selected badge. Check the service and characteristics, enable notifications and send bytes 02 00. Do not require a minimum MTU. Longer frames go out as GATT long writes. A write response without an F056 status counts as success, because FOSSASIA v0.2 can lose that notification. A reported error does not.
 * `op:"liveFrame", data:string` decodes to exactly 89 bytes. Require command 03 and 44 little-endian 11-bit words (bit 0 at top). The client awaits each result before sending the next frame.
 * `op:"liveStop"` leaves the live display with bytes 02 01, unsubscribes and disconnects. Also clean up on shutdown, unexpected disconnect or a stalled client. Live mode has no firmware commands.
 
@@ -37,6 +37,8 @@ Live displays that must continue without the editor (New Year show, clock, count
 Live display must never write the badge's flash. In FOSSASIA firmware v0.2, command 03 copies the frame into the display buffer in RAM and command 02 only switches live mode on or off. Bonding is disabled, so reconnecting stores nothing either. The same characteristic also accepts 06, which writes the settings to flash. Both hosts therefore allow only `02 00`, `02 01` and complete `03` frames, checked where the packet is sent (`live_command` in `linux/bluez.py`, `liveCommand` in `BadgeProgram.java`). Do not add a live effect that uses `write`: each stored upload erases and rewrites data flash once.
 
 For open firmware that requests pairing, a user-supplied optional string field `pin` on a BLE `write` or `liveStart` must be four decimal digits. Check that the open profile is present before sending the digits as ASCII padded to 16 bytes on FEE1. Keep the PIN in memory only for this dialog and never log it.
+
+FOSSASIA v0.2 refuses every BLE upload with ATT error 0E until it has received a code, although it has no PIN setting and shows no PIN. The code is always its initial value, 0000. Without a user-supplied PIN, both hosts read the firmware revision before a `write` and send 0000 only to that release. The next commit, [d85683b](https://github.com/fossasia/badgemagic-firmware/commit/d85683b8cace2f5ca5d05d417d776ba0342dcc38), fixed this. Never send a guessed code to any other version. On all F055 badges, leave out the blank packet after an aligned program. The firmware has already saved and answers it with the same error.
 
 ## Firmware
 

@@ -79,6 +79,16 @@ final class BadgeProgram {
         return Arrays.copyOf(raw, Math.min(padded, CAPACITY));
     }
 
+    /**
+     * FOSSASIA firmware saves as soon as the last column has arrived and refuses the extra
+     * blank packet, which would report a finished upload as failed.
+     */
+    static byte[] withoutBlankPacket(byte[] padded) {
+        int blocks = 0;
+        for (int i = 16; i < 32; i += 2) blocks += ((padded[i] & 0xff) << 8) | (padded[i + 1] & 0xff);
+        return Arrays.copyOf(padded, Math.min(padded.length, (64 + 11 * blocks + 15) / 16 * 16));
+    }
+
     interface Send {
         void packet(byte[] packet) throws IOException, InterruptedException;
     }
@@ -90,7 +100,7 @@ final class BadgeProgram {
             throw new IllegalArgumentException("Expected a complete set of badge packets.");
         }
         long start = System.nanoTime();
-        long limit = (ble ? 150L : 30L) * 1_000_000_000;
+        long limit = (ble ? 480L : 30L) * 1_000_000_000;
         progress.accept(0);
         for (int offset = 0; offset < padded.length; offset += size) {
             // Raw USB OUT follows the libusb uploader's 100 ms settling interval.

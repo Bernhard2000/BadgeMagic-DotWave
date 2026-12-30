@@ -37,6 +37,15 @@ public class BadgeProgramTest {
         assertThrows(IllegalArgumentException.class, () -> BadgeProgram.prepare(encode(program(739)), false));
     }
 
+    @Test public void openFirmwareGetsNoPacketAfterTheLastColumn() {
+        for (int n : new int[]{1, 15, 16, 32, 256, 738}) {
+            byte[] raw = program(n);
+            byte[] sent = BadgeProgram.withoutBlankPacket(BadgeProgram.prepare(encode(raw), true));
+            assertEquals((raw.length + 15) / 16 * 16, sent.length);
+            assertArrayEquals(Arrays.copyOf(raw, sent.length), sent);
+        }
+    }
+
     @Test public void sumsBigEndianLengthsAcrossSlots() {
         byte[] raw = program(280);
         raw[17] = 24;

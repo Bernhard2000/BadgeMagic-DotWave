@@ -50,7 +50,7 @@ grep -Fxq 'HID_ID=0003:00000416:00005020' /sys/class/hidraw/hidraw1/device/ueven
 
 Keep the editor running as your usual user. Scan again in the editor and select the badge. A transfer replaces the badge's stored program. Leave it connected until the transfer finishes. If you interrupt a transfer, resend the full program. USB success reports that Linux accepted all [hidraw reports](https://docs.kernel.org/hid/hidraw.html). Check the display to confirm playback.
 
-Cancellation prevents further reports. A USB report already in progress can finish before Linux returns control to the app. Dotwave checks the 30-second USB and 150-second Bluetooth transfer deadlines before and after each packet.
+Cancellation prevents further reports. A USB report already in progress can finish before Linux returns control to the app. Dotwave checks the 30-second USB and 480-second Bluetooth transfer deadlines before and after each packet.
 
 If no interface appears, check the cable and try a direct USB port. Dotwave looks for a USB HID interface with unnumbered 64-byte output reports. A charging cable, a different USB protocol or a sandbox without device access can prevent detection.
 
@@ -69,9 +69,9 @@ Use the path from `./dotwave --diagnose`, or omit `--device` when exactly one ba
 
 Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfer mode. Close other apps connected to it. Run `./dotwave --diagnose --ble` to scan for five seconds without connecting. The app searches via the first powered adapter for names including LSLED, VBLAB and LED Badge Magic, or a FOSSASIA F055 advertisement. Verify the address before sending.
 
-- Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take over a minute. Keep the badge nearby.
+- Stored programs use the [FEE0/FEE1 badge protocol](https://github.com/fossasia/badgemagic-firmware/blob/master/BadgeBLE.md). Larger transfers can take several minutes. Keep the badge nearby.
 - If the badge explicitly shows a [four-digit PIN](https://github.com/fossasia/badgemagic-firmware/blob/master/src/BLEsecurity.md), enter it for that connection. Dotwave sends it once on compatible FOSSASIA badges. Leave it blank on standard badges.
-- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. Each 44 × 11 frame needs an ATT MTU of at least 92 bytes for a single write. Dotwave waits for each acknowledgement. Live mode never falls back to writing a stored program or installing firmware.
+- Live display requires the optional F055 streaming service with F056 notifications and F057 writes. BlueZ sends a 44 × 11 frame in parts if it exceeds the negotiated MTU, which is 64 bytes in FOSSASIA v0.2. This firmware also asks for 100 to 200 ms between radio events, and BlueZ applies that. One frame then takes about 1.7 seconds. A show skips frames to keep the right time, so expect a countdown to miss seconds. Android is faster. Live mode never falls back to writing a stored program or installing firmware.
 
 ## Keep a show running in the background
 

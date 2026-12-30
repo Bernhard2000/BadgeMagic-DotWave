@@ -17,6 +17,13 @@ On units with untouched factory settings, four FF bytes suggest stock build A an
 
 The physical USB test unit reported `0416:5020`, `wch.cn CH583`, device revision `0000` and no serial string. Its device, configuration and HID report descriptors and manufacturer and product strings matched both of the documented stock reference images. This leaves the exact stock build unresolved. The [open firmware uses a different USB identity string and advertises a version](https://github.com/fossasia/badgemagic-firmware/blob/release-0.2/src/usb/dev.c). A successful message transfer does not identify a firmware version.
 
+
+## Known problems in v0.2
+
+- **Flicker and uneven scrolling.** The display refreshes about 45 times per second, and lower brightness levels leave the LEDs off for most of each pass. FOSSASIA [raised this to 80](https://github.com/fossasia/badgemagic-firmware/commit/2efc40228f367338ac3d749d8ba49b618f1a47ea) after the release.
+- **Bluetooth uploads are refused** until the badge receives a code. Dotwave handles this. Other apps can fail with error 14.
+- **Slow Bluetooth.** Live frames need several radio events each. See the notes for [Linux](linux.md#connect-over-bluetooth) and [Android](android.md).
+
 ## Can it be flashed over USB without opening the case?
 
 **For later updates, yes. For the first install, probably not.** The CH582 checks its boot button, KEY2, only when it gets power. A connected battery keeps the chip powered, so plugging in USB is not a fresh start. Stock firmware offers no known command or button press for the bootloader.

@@ -18,6 +18,15 @@ public class FirmwarePolicyTest {
         }
     }
 
+    @Test public void sendsTheInitialCodeOnlyToTheReleaseThatNeedsIt() {
+        for (String affected : new String[]{"v0.2", "v0.2-0-g8e11ff4"}) {
+            assertTrue(FirmwarePolicy.needsInitialCode(affected));
+        }
+        for (String other : new String[]{"v0.1", "v0.2-1-gd85683b", "v0.2-10-g8e11ff4", "v0.2.1", "v0.20", "v0.3"}) {
+            assertFalse(FirmwarePolicy.needsInitialCode(other));
+        }
+    }
+
     @Test public void bleRevisionDoesNotExposeHardwareIdsBinaryDataOrTrailingFields() {
         for (String invalid : new String[]{"", "12345678", "A1:23:45:67:89:AB", "v0.2 UID 123", "v0.2+serial",
                 "v0.2\0uid", "BM1144 fw: v0.2", "foo 1.0", "v0.2\n", "v0.2\u00ff", "v0.2" + "\0".repeat(45)}) {

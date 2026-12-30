@@ -97,7 +97,7 @@ Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up
 | Preview | Plays a continuous scroll on the computer or phone. |
 | One section | Writes just the selected section over USB or Bluetooth. You choose when to advance. |
 | USB queue | Sends each section in order, waiting an estimated playback time between uploads. Start with a short test. Increase **Time per section** if a line is cut short. There can be gaps, and every upload rewrites the badge's storage. Some models show charging while plugged in. |
-| Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support, F056 status notifications, F057 writes and an ATT MTU of at least 92. Radio speed can limit playback. |
+| Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support, F056 status notifications and F057 writes. Radio speed limits playback. With firmware v0.2, Linux shows roughly one frame every two seconds. Android requests a faster connection. |
 
 Keep the app in the foreground while reading a long text. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
 

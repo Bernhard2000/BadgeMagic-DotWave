@@ -39,7 +39,7 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic control;
     private BluetoothGattCharacteristic status;
-    private boolean streaming;
+    private boolean streaming, pinSent;
 
     @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
         if (result != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
@@ -93,6 +93,8 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
             link.gatt = device.connectGatt(context, false, link, BluetoothDevice.TRANSPORT_LE);
             link.events.await(Event.CONNECT, link.gatt != null, 12);
             link.events.await(Event.SERVICES, link.gatt.discoverServices(), 10);
+            // FOSSASIA badges prefer 100 to 200 ms between radio events. A live frame takes several.
+            link.gatt.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
             if (pin != null) {
                 if (link.gatt.getService(LIVE) == null) {
                     throw new IOException("PIN entry requires the FOSSASIA F055 service.");
@@ -103,6 +105,7 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
                     throw new IOException("PIN write failed. Check the code on the badge and reconnect.");
                 }
                 Thread.sleep(120);
+                link.pinSent = true;
             }
             return link;
         } catch (IOException | InterruptedException | RuntimeException e) {
@@ -158,7 +161,23 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
 
     int writeProgram(byte[] data, DoubleConsumer progress) throws IOException, InterruptedException {
         BluetoothGattCharacteristic target = require(PROGRAM, DATA, PROPERTY_WRITE);
+        if (gatt.getService(LIVE) != null) {
+            data = BadgeProgram.withoutBlankPacket(data);
+            if (!pinSent) unlock(target);
+        }
         return BadgeProgram.transfer(data, true, packet -> write(target, packet), progress);
+    }
+
+    /**
+     * FOSSASIA v0.2 has no PIN setting and shows no PIN, yet refuses every upload until it has
+     * received its initial code, 0000. Later versions fixed this, so never guess a code there.
+     */
+    private void unlock(BluetoothGattCharacteristic target) throws IOException, InterruptedException {
+        try {
+            if (FirmwarePolicy.needsInitialCode(readFirmware())) write(target, BadgeProgram.pin("0000"));
+        } catch (IOException unreadableOrAlreadyUnlocked) {
+            // The first program packet reports a badge that is really locked or gone.
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -179,7 +198,7 @@ final class BadgeGatt extends BluetoothGattCallback implements AutoCloseable {
     void start() throws IOException, InterruptedException {
         status = require(LIVE, STATUS, PROPERTY_NOTIFY);
         control = require(LIVE, CONTROL, PROPERTY_WRITE);
-        events.requireLiveMtu(() -> gatt.requestMtu(185));
+        events.growMtu(() -> gatt.requestMtu(185));
         notifications(true);
         streaming = true;
         command(new byte[]{2, 0});

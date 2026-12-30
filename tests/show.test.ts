@@ -62,6 +62,32 @@ test('all acts draw complete frames and mix countdown, scenes, phrases and the c
   assert.ok(seen.has('23:20'))
   assert.ok(seen.has('NOCH'))
 })
+test('the current time returns often, except in the final minute', () => {
+  const two = (n: number) => String(n).padStart(2, '0')
+  const time = (ms: number) => two(new Date(ms).getHours()) + ':' + two(new Date(ms).getMinutes())
+  for (const every of [10, 20, 60, 120]) {
+    const show = createShow({ ...party, every }, midnight)
+    let last = midnight - 90 * 60_000
+    for (let ms = last; ms < show.end; ms += 250) {
+      const { caption } = show.at(ms)
+      const minute = ms >= midnight - 60_000 && ms < midnight + 14_000
+      if (minute) {
+        assert.notEqual(caption, time(ms))
+        last = ms
+      } else if (caption === time(ms)) last = ms
+      assert.ok(ms - last <= 30_000, every + ': no clock for 30 s at ' + new Date(ms).toTimeString())
+    }
+  }
+  const hidden = createShow({ ...party, clock: false }, midnight)
+  for (let ms = midnight - 600_000; ms < midnight + 600_000; ms += 500)
+    if (ms < midnight - 60_000 || ms > midnight + 14_000) assert.notEqual(hidden.at(ms).caption, time(ms))
+  // A rehearsal shows the time as it will be on the night.
+  const now = new Date(2026, 11, 30, 15, 7).getTime()
+  const trial = createShow(party, now, true, midnight)
+  const seen = new Set<string>()
+  for (let ms = now + 14_000; ms < now + 50_000; ms += 250) seen.add(trial.at(ms).caption)
+  assert.ok(seen.has('00:00'))
+})
 test('the tour announces each zone at its own midnight, but never disturbs the local one', () => {
   const show = createShow(party, midnight)
   const tokyo = Date.UTC(2026, 11, 31, 15)

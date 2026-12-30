@@ -170,6 +170,30 @@ export function fireworks(t: number, base = blank()): Pixels {
   })
 }
 
+/** How long the countdown and the time of day stay before they swap. */
+const COUNT_MS = 7000
+const CLOCK_MS = 4000
+/** A clock symbol with large digits. The colon blinks without moving them. */
+function clockFace(hours: string, minutes: string, colon: boolean): Pixels {
+  const key = 'clock' + hours + minutes + colon
+  let pixels = still.get(key)
+  if (!pixels) {
+    const dots = render(':', 'bold')
+    const strip = [
+      ...render(token('clock'), 'bold'),
+      0,
+      0,
+      ...render(hours, 'bold'),
+      0,
+      ...(colon ? dots : dots.map(() => 0)),
+      0,
+      ...render(minutes, 'bold'),
+    ]
+    still.set(key, (pixels = centered(strip)))
+  }
+  return pixels
+}
+
 const SCROLL = 45
 function scrolling(text: string): Part {
   const strip = render(text, 'bold')
@@ -241,8 +265,10 @@ export function createShow(
   party: Party,
   target: number,
   rehearsal = false,
-  year = new Date(target).getFullYear(),
+  /** The date being celebrated. A rehearsal reaches it earlier and shows the time as it will be then. */
+  real = target,
 ): Show {
+  const year = new Date(real).getFullYear()
   const isYear = party.kind === 'newyear'
   const lead = words[party.language === 'en' ? 'en' : 'de']
   const { before, after } = phrases(party, year)
@@ -250,16 +276,21 @@ export function createShow(
   const title = isYear ? String(year) : party.title.trim() || '★'
   const titleFont = render(title, 'bold').length <= WIDTH ? 'bold' : 'classic'
 
-  const counter = (ms: number, withClock = false): Part => ({
+  // The symbol tells the time of day from the time that is left.
+  const clock: Part = {
+    ms: CLOCK_MS,
+    draw(_, now) {
+      const date = new Date(now - target + real)
+      const caption = two(date.getHours()) + ':' + two(date.getMinutes())
+      const pixels = clockFace(two(date.getHours()), two(date.getMinutes()), date.getSeconds() % 2 === 0)
+      return { pixels, caption }
+    },
+  }
+  const counter = (ms: number): Part => ({
     ms,
     draw(t, now) {
       const left = target - now
       const hours = left / 3_600_000
-      if (withClock && t >= ms * 0.65) {
-        const date = new Date(now)
-        const caption = two(date.getHours()) + ':' + two(date.getMinutes())
-        return { pixels: word(token('clock') + ' ' + caption, 'classic'), caption }
-      }
       if (t < 1200) return { pixels: word(lead.left, 'bold'), caption: lead.left }
       if (hours >= 100) {
         const days = Math.ceil(hours / 24)
@@ -273,7 +304,14 @@ export function createShow(
   })
 
   // Pictures and phrases take turns between two countdown stretches.
-  function mix(texts: string[], every: number, seconds: number, clock: boolean): Part[] {
+  function mix(texts: string[], every: number, seconds: number): Part[] {
+    // The current time returns within every countdown stretch, however long it is.
+    const stretch: Part[] = []
+    if (party.clock) {
+      const turns = Math.max(1, Math.round((every * 1000) / (COUNT_MS + CLOCK_MS)))
+      const count = Math.max(4000, (every * 1000) / turns - CLOCK_MS)
+      for (let i = 0; i < turns; i++) stretch.push(counter(count), clock)
+    } else stretch.push(counter(every * 1000))
     const art = chosen.map(id => animation(id, seconds)).filter(p => p !== undefined)
     const talk = texts.map(scrolling)
     const breaks: Part[] = []
@@ -282,24 +320,16 @@ export function createShow(
       if (art.length) breaks.push(art[i % art.length])
       if (talk.length) breaks.push(talk[i % talk.length])
     }
-    if (!breaks.length) return [counter(every * 1000, clock)]
-    return breaks.flatMap(part => [counter(every * 1000, clock), part])
+    if (!breaks.length) return stretch
+    return breaks.flatMap(part => [...stretch, part])
   }
-  const early = mix(before, party.every, 5, party.clock)
-  const late = mix(before, 25, 3, false)
+  const early = mix(before, party.every, 5)
+  const late = mix(before, 24, 3)
 
   const greetings = after.map(scrolling)
   const titled: Part = {
     ms: 5000,
     draw: t => ({ pixels: fireworks(t, word(title, titleFont)), caption: title }),
-  }
-  const clock: Part = {
-    ms: 5000,
-    draw(_, now) {
-      const date = new Date(now)
-      const caption = [date.getHours(), date.getMinutes(), date.getSeconds()].map(two).join(':')
-      return { pixels: word(caption), caption }
-    },
   }
   const parties = ['finale', 'cheers', 'champagne', 'disco', 'rockets', 'party-people', 'confetti-rain']
     .filter(id => !chosen.length || chosen.includes(id))
@@ -309,7 +339,8 @@ export function createShow(
   for (let i = 0; i < Math.max(greetings.length, parties.length); i++) {
     if (greetings.length) joy.push(greetings[i % greetings.length])
     if (parties.length) joy.push(parties[i % parties.length])
-    if (i % 2) joy.push(party.clock ? clock : titled)
+    if (party.clock) joy.push(clock)
+    if (i % 2) joy.push(titled)
   }
 
   // Only a genuine New Year follows midnight around the globe.
@@ -318,14 +349,17 @@ export function createShow(
       ? zones.map(([hours, de, en]) => {
           const at = Date.UTC(year, 0, 1) - hours * 3_600_000
           const names = party.language === 'en' ? en : de
-          return { at, part: scrolling(lead.tour.replace('{year}', String(year)) + names + '!') }
+          const part = scrolling(lead.tour.replace('{year}', String(year)) + names + '!')
+          // Every place passes twice, with the local time in between.
+          const parts = party.clock ? [part, clock, part] : [part, part]
+          return { at, parts, until: at + parts.reduce((n, p) => n + p.ms, 0) }
         })
       : []
   const visit = (now: number) => {
-    const stop = stops.find(s => now >= s.at && now < s.at + 2 * s.part.ms)
+    const stop = stops.find(s => now >= s.at && now < s.until)
     if (!stop || Math.abs(stop.at - target) < 1000) return
     if (target - now < 600_000 && target > now) return
-    return stop.part.draw((now - stop.at) % stop.part.ms, now)
+    return pick(stop.parts, now - stop.at, now)
   }
 
   function finalSecond(left: number): Face {

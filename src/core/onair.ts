@@ -2,9 +2,10 @@ import { playlist, scoreFace, timerFace, wallClock, type Team } from './live'
 import { clamp } from './matrix'
 import type { Compiled } from './project'
 import type { Program } from './session'
+import { VISUAL_MS, visualAt, visuals, type VisualId } from './visuals'
 import { createShow, defaultParty, partyTarget, type Face, type Party } from './show'
 
-export const liveModes = ['party', 'clock', 'timer', 'score', 'loop'] as const
+export const liveModes = ['party', 'clock', 'timer', 'score', 'loop', 'visual'] as const
 export type LiveMode = (typeof liveModes)[number]
 /** Everything a live display needs, in wall-clock time, so it survives closing the dialog or the app. */
 export type LiveSettings = {
@@ -17,6 +18,7 @@ export type LiveSettings = {
   all: boolean
   loop: { first: number; elapsed: number; started: number | null }
   party: Party
+  visual: VisualId | 'mix'
   rehearsal: number | null
 }
 /** A forgotten rehearsal must not replace the real midnight. */
@@ -38,6 +40,7 @@ export function defaultLive(language: string, now = new Date()): LiveSettings {
     all: true,
     loop: { first: 0, elapsed: 0, started: null },
     party: defaultParty(language),
+    visual: 'mix',
     rehearsal: null,
   }
 }
@@ -68,6 +71,7 @@ export function restoreLive(json: string, language: string, now = new Date()): L
     for (const [key, model] of Object.entries(base)) if (same(saved[key], model)) merged[key] = saved[key]
     const result = merged as LiveSettings
     if (!liveModes.includes(result.mode)) result.mode = base.mode
+    if (result.visual !== 'mix' && !visuals.some(v => v.id === result.visual)) result.visual = 'mix'
     if (result.rehearsal && result.rehearsal + REHEARSAL_MS < now.getTime()) result.rehearsal = null
     // The New Year show should open by itself on the days it is for.
     if (base.mode === 'party' && result.mode === 'clock') result.mode = 'party'
@@ -77,6 +81,8 @@ export function restoreLive(json: string, language: string, now = new Date()): L
   }
 }
 
+/** How long the mix stays with one visual. */
+const MIX_MS = 30_000
 export type Display = Program & { face: (ms: number) => Face; message?: (ms: number) => number }
 const titles = {
   party: 'New Year show',
@@ -84,6 +90,7 @@ const titles = {
   timer: 'Countdown',
   score: 'Scoreboard',
   loop: 'Playlist',
+  visual: 'Visuals',
 }
 export function display(s: LiveSettings, compiled: Compiled[], names: string[], now: number): Display {
   const make = (grid: number, anchor: number, face: (ms: number) => Face, extra = {}): Display => ({
@@ -100,10 +107,8 @@ export function display(s: LiveSettings, compiled: Compiled[], names: string[], 
     const waiting = () => ({ ...wallClock(new Date(now), false, false), caption: 'Choose a date' })
     if (target === null) return make(60_000, 0, waiting)
     const real = createShow(s.party, target)
-    // A rehearsal counts to a made-up midnight but announces the real year.
-    const trial = s.rehearsal
-      ? createShow({ ...s.party, offset: 0 }, s.rehearsal, true, new Date(target).getFullYear())
-      : undefined
+    // A rehearsal counts to a made-up midnight but announces the real year and time.
+    const trial = s.rehearsal ? createShow({ ...s.party, offset: 0 }, s.rehearsal, true, target) : undefined
     const trialEnd = (s.rehearsal ?? 0) + REHEARSAL_MS
     const face = (ms: number) => (trial && ms < trialEnd ? trial.at(ms) : real.at(ms))
     return make(real.grid, s.rehearsal ?? target, face, {
@@ -120,6 +125,12 @@ export function display(s: LiveSettings, compiled: Compiled[], names: string[], 
     )
   }
   if (s.mode === 'score') return make(60_000, 0, () => scoreFace(s.teams))
+  if (s.mode === 'visual')
+    return make(VISUAL_MS, 0, ms => {
+      const { id, name } =
+        visuals.find(v => v.id === s.visual) ?? visuals[Math.floor(ms / MIX_MS) % visuals.length]
+      return { pixels: visualAt(id, ms), caption: name }
+    })
   const { first, elapsed, started } = s.loop
   const entry = (ms: number) =>
     playlist(

@@ -110,7 +110,7 @@ export function PartyPanel({
       </div>
       <div className="party-toggles">
         <Toggle
-          label="Show the time of day"
+          label="Show the current time often"
           active={party.clock}
           change={() => set({ clock: !party.clock })}
         />

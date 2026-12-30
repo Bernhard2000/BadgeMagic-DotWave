@@ -168,10 +168,18 @@ class FirmwareTests(unittest.TestCase):
 
     def test_host_variants_match_release_and_fixture_digest(self):
         catalog = json.loads((Path(__file__).resolve().parents[1] / "firmware/catalog.json").read_text())
-        self.assertEqual(catalog["version"], "v0.2")
-        images = {image["variant"]: image for image in catalog["images"]}
-        self.assertEqual(set(images), firmware.VARIANTS)
-        self.assertEqual(images[VARIANT]["sha256"], DIGEST)
+        self.assertEqual(
+            [release["version"] for release in catalog["releases"]], ["v0.2-5-ge68f6f4-dotwave1", "v0.2"]
+        )
+        for release in catalog["releases"]:
+            images = {image["variant"]: image for image in release["images"]}
+            self.assertEqual(len(images), 7)
+            for variant, image in images.items():
+                self.assertEqual(firmware.bundled(variant, image["sha256"]), release["version"])
+                for wrong in ((variant + "-slotA", image["sha256"]), (variant, "0" * 64), (None, None)):
+                    with self.assertRaisesRegex(ValueError, "bundled"):
+                        firmware.bundled(*wrong)
+        self.assertEqual(images[VARIANT]["sha256"], DIGEST)  # v0.2 comes last
         self.assertEqual(images[VARIANT]["bytes"], RESULT["bytes"])
 
     def test_inventory_without_installer_or_serial_leakage(self):
@@ -266,7 +274,7 @@ class FirmwareTests(unittest.TestCase):
         self.approve.return_value = False
         with self.assertRaisesRegex(RuntimeError, "cancelled"):
             self.host.handle(self.flash, self.stage)
-        self.approve.assert_called_once_with(self.host.targets[self.device], VARIANT, True)
+        self.approve.assert_called_once_with(self.host.targets[self.device], f"v0.2 for {VARIANT}", True)
         self.assertFalse(self.fake.events)
 
     def test_attachment_rechecked_after_confirmation_and_on_open(self):
@@ -310,9 +318,14 @@ class FirmwareTests(unittest.TestCase):
     def test_only_adapter_can_authorize_verified_reset_disconnect(self):
         self.fake.mode = "disconnect"
         self.assertEqual(self.host.handle(self.flash, self.stage), dict(RESULT, rebooted=False))
-        for override in ({"chip": "CH583"}, {"verified": False}, {"variant": "other"}):
+        for override in (
+            {"chip": "CH583"},
+            {"verified": False},
+            {"variant": "other"},
+            {"version": "v0.2-5-ge68f6f4-dotwave1"},
+        ):
             with self.assertRaises(RuntimeError):
-                firmware.validate_result(dict(RESULT, **override), VARIANT)
+                firmware.validate_result(dict(RESULT, **override), VARIANT, "v0.2")
 
 
 class PrepareTests(unittest.TestCase):
@@ -330,10 +343,10 @@ class PrepareTests(unittest.TestCase):
 
     def test_only_a_plain_board_number_crosses_the_bridge(self):
         self.assertEqual(
-            firmware.validate_result(dict(PROBE, marker="B", board=1, uid="x"), "")["board"], 1
+            firmware.validate_result(dict(PROBE, marker="B", board=1, uid="x"), "", "")["board"], 1
         )
         for board in (True, "1", -1, 256, None):
-            self.assertNotIn("board", firmware.validate_result(dict(PROBE, board=board), ""))
+            self.assertNotIn("board", firmware.validate_result(dict(PROBE, board=board), "", ""))
 
 
 @unittest.skipUnless(firmware.ADAPTER.is_file(), "Optional Linux adapter has not been built")
@@ -366,7 +379,7 @@ class NativeTests(unittest.TestCase):
             ctypes.memmove(reply, packet, len(packet))
             return len(packet)
 
-        result = firmware.invoke(firmware.engine(), "", "", exchange, Mock())
+        result = firmware.invoke(firmware.engine(), "", "", "", exchange, Mock())
         self.assertEqual(result, {"chip": "CH582", "bootloader": "02.40", "marker": "B", "board": 1})
         self.assertEqual(set(seen), set(replies))
         # Two reads of four bytes each: the marker and the board number.
@@ -377,20 +390,20 @@ class NativeTests(unittest.TestCase):
         seen.clear()
         reads.clear()
         with self.assertRaisesRegex(RuntimeError, "0x02"):
-            firmware.invoke(firmware.engine(), VARIANT, DIGEST, exchange, Mock())
+            firmware.invoke(firmware.engine(), VARIANT, DIGEST, "v0.2", exchange, Mock())
         self.assertEqual(set(seen), set(replies))
         self.assertEqual(reads, [bytes([0, 0, 0, 0, 4, 0]), bytes([0, 3, 0, 0, 4, 0])])
 
     def test_adapter_checks_image_digest_before_io(self):
         exchange = Mock(side_effect=AssertionError("Must not access USB"))
         with self.assertRaises(RuntimeError):
-            firmware.invoke(firmware.engine(), VARIANT, "0" * 64, exchange, Mock())
+            firmware.invoke(firmware.engine(), VARIANT, "0" * 64, "v0.2", exchange, Mock())
         exchange.assert_not_called()
 
     def test_adapter_reports_probe_transport_failure(self):
         exchange = Mock(side_effect=OSError("Simulated USB failure"))
         with self.assertRaisesRegex(RuntimeError, "Simulated USB failure"):
-            firmware.invoke(firmware.engine(), "", "", exchange, Mock())
+            firmware.invoke(firmware.engine(), "", "", "", exchange, Mock())
         self.assertTrue(exchange.called)
 
 

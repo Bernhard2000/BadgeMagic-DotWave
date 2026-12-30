@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test'
 import { button, calls, clicks, expect, open, test } from './editor'
-import { release, selectImage, type FirmwareStatus } from '../../src/core/firmware'
+import { releases, selectImage, type FirmwareStatus } from '../../src/core/firmware'
 
 declare global {
   interface Window {
@@ -69,7 +69,13 @@ async function choose(p: Page) {
   await clicks(p, '2 buttons')
   await expect(p.getByRole('checkbox')).toBeDisabled()
   await clicks(p, 'KEY2 at top')
-  await expect(p.getByText('badgemagic-v0.2-usb-c-gen2-2key-key2-top.bin')).toBeVisible()
+  const [newest, stable] = releases.map(r => r.version)
+  await expect(p.getByText('badgemagic-' + newest + '-usb-c-gen2-2key-key2-top.bin')).toBeVisible()
+  await p.getByRole('checkbox').check()
+  await p.getByRole('button', { name: /Official release/ }).click()
+  await expect(p.getByText('badgemagic-' + stable + '-usb-c-gen2-2key-key2-top.bin')).toBeVisible()
+  await expect(p.getByRole('checkbox')).not.toBeChecked()
+  await p.getByRole('button', { name: /Steadier display/ }).click()
   await p.getByRole('checkbox').check()
   await clicks(p, 'Standard')
   await expect(p.getByRole('checkbox')).not.toBeChecked()
@@ -183,7 +189,7 @@ test('only an exact image and a fresh scan can start an install, with no exit or
   await p.keyboard.press('Escape')
   expect(await p.evaluate(() => window.dotwaveBack!())).toBe(true)
   await expect(p.getByRole('dialog')).toBeVisible()
-  const image = selectImage('usb-c-gen2', '2', 'standard')!
+  const image = selectImage('usb-c-gen2', '2', 'standard', releases[0].version)!
   const req = await calls(p, 'firmwareFlash')
   expect(req).toHaveLength(1)
   const { id } = req[0]
@@ -203,7 +209,6 @@ test('only an exact image and a fresh scan can start an install, with no exit or
           ...image,
           verified: true,
           chip: 'CH582',
-          version: 'v0.2',
           bootloader: '02.40',
           rebooted: false,
         },
@@ -279,11 +284,10 @@ test('a verification mismatch leaves installation locked until fresh confirmatio
           chip: 'CH582',
           verified: true,
           rebooted: true,
-          version: 'v0.2',
           bootloader: '02.40',
         },
       }),
-    { id, wrong: release.images[0] },
+    { id, wrong: selectImage('usb-c-gen2', '2', 'standard', 'v0.2') },
   )
   await expect(p.getByRole('alert')).toContainText('Could not confirm verification')
   await expect(button(p, 'Install')).toBeDisabled()

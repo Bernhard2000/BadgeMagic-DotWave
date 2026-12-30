@@ -20,7 +20,7 @@ Every installation repeats the check on the current USB connection **before the 
 
 ## Known problems in v0.2
 
-- **Flicker and uneven scrolling.** The display refreshes about 45 times per second, and lower brightness levels leave the LEDs off for most of each pass. FOSSASIA [raised this to 80](https://github.com/fossasia/badgemagic-firmware/commit/2efc40228f367338ac3d749d8ba49b618f1a47ea) after the release.
+- **Flicker and uneven scrolling.** The display refreshes about 45 times per second, and lower brightness levels leave the LEDs off for most of each pass. FOSSASIA [raised this to 80](https://github.com/fossasia/badgemagic-firmware/commit/2efc40228f367338ac3d749d8ba49b618f1a47ea) after the release. No setting or command changes the rate in v0.2. Install the newer bundled version to fix it.
 - **Bluetooth uploads are refused** until the badge receives a code. Dotwave handles this. Other apps can fail with error 14.
 - **Slow Bluetooth.** Live frames need several radio events each. See the notes for [Linux](linux.md#connect-over-bluetooth) and [Android](android.md).
 
@@ -55,7 +55,7 @@ Dotwave cannot back up the firmware. FOSSASIA's [`oem-dump`](https://github.com/
 
 ![Example hardware selection with the hardware acknowledgment still unchecked](screenshots/firmware-board.png)
 
-The seven bundled [v0.2 release images](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) cover these layouts. The screenshot illustrates one selection. The correct variant for the test unit is unknown.
+Dotwave bundles two versions, each with seven images for these layouts. The screenshot illustrates one selection.
 
 | Generation | Connector | Button options |
 | --- | --- | --- |
@@ -63,11 +63,16 @@ The seven bundled [v0.2 release images](https://github.com/fossasia/badgemagic-f
 | 2 | USB-C | Two with standard wiring, two with KEY2 at the top, or four |
 | 3 | USB-C | Two or four |
 
+| Version | Source | Difference |
+| --- | --- | --- |
+| `v0.2-5-ge68f6f4-dotwave1` | [FOSSASIA source after v0.2](https://github.com/fossasia/badgemagic-firmware/tree/e68f6f4), 29 December 2026, with [one Dotwave change](../firmware/patches/play-after-transfer.patch). **Not an official release** | Refreshes the display 80 times per second, so text flickers less. Accepts Bluetooth uploads without a code. Shows the security menu. Plays new messages right after a transfer over Bluetooth or USB instead of returning to the menu |
+| `v0.2` | [Official release](https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2) | See [known problems](#known-problems-in-v02) |
+
 Save your projects elsewhere first. The factory configuration is reset, the current firmware is replaced, and stored programs and settings may be lost. There is no built-in backup or rollback, so [keep a copy](#keep-a-copy-of-the-stock-firmware) first. The [upstream recovery notes](https://github.com/fossasia/badgemagic-firmware#restoring-the-original-firmware) describe limited board-specific options. A matching recovery image may not exist.
 
 ## Install from Linux or Android
 
-1. **Prepare the image.** Choose **Prepare install**, match the board and inspect the filename, image size and SHA-256. Acknowledge the physical check, choose **Review**, read the warning, acknowledge the risk and type `FLASH`. This alone does nothing to the device.
+1. **Prepare the image.** Choose **Prepare install**, match the board, choose the version and inspect the filename, image size and SHA-256. Acknowledge the physical check, choose **Review**, read the warning, acknowledge the risk and type `FLASH`. This alone does nothing to the device.
 2. **Prepare USB.** Use a reliable USB data cable, a charged host and, on Android, USB host support. Close other badge applications and disconnect other badges and WCH bootloaders. Dotwave blocks both checking and installation when a normal badge and a separate bootloader are present. Ordinary USB messaging permission does not carry over to the bootloader. See [Linux access](linux.md#install-the-optional-open-firmware) or [Android access](android.md#check-or-replace-firmware-over-usb). On Linux, **Bootloader guide → Linux bootloader access** offers an optional rule to prepare access in advance.
 3. **Enter ISP mode.** Follow the [instructions for the firmware already on the badge](#can-it-be-flashed-over-usb-without-opening-the-case). The bootloader waits for roughly ten seconds when idle.
 4. **Choose Install.** The button unlocks while Dotwave sees the bootloader. Review the device and exact image again in the native confirmation. Android may also prompt for USB access. The app checks for exactly one WCH ISP device with ID `4348:55e0`, the expected bulk endpoints and an unchanged attachment. If it times out, re-enter ISP mode. Connecting never triggers an automatic update.
@@ -78,7 +83,9 @@ If the update was interrupted, first check power, cable and hardware selection. 
 
 ## Build from source
 
-The ordinary editor and transports require no Rust or NDK. To include installation, use a Linux build host with Python 3.10+, Node.js 22+, npm, Git, a C compiler, pkg-config, libusb development files and stable Rust with Cargo. The native adapter uses the pinned [wchisp library](https://github.com/ch32-rs/wchisp/tree/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8). On a clean checkout the first build fetches its dependencies and the [pinned catalogue](../firmware/catalog.json) of release assets. The installed apps work offline.
+The ordinary editor and transports require no Rust or NDK. To include installation, use a Linux build host with Python 3.10+, Node.js 22+, npm, Git, a C compiler, pkg-config, libusb development files and stable Rust with Cargo. The native adapter uses the pinned [wchisp library](https://github.com/ch32-rs/wchisp/tree/f51b1ce729d1b3e85e3756ce41c1fb29f1a39dd8). On a clean checkout the first build fetches its dependencies and the v0.2 images from the [pinned catalogue](../firmware/catalog.json).
+
+FOSSASIA has no download for the newer version. Build its images once with `python3 scripts/firmware_source.py` on Linux x86-64 with `curl`, `make` and Git. It fetches the compiler that FOSSASIA pins for its releases (330 MB), checks out the pinned commit, applies the patch, runs FOSSASIA's own release script and accepts only the digests in the catalogue. The installed apps work offline.
 
 For Linux only, run the following from the repository root.
 
@@ -98,7 +105,7 @@ npm run package -- --instrumentation
 (cd build && sha256sum -c SHA256SUMS)
 ```
 
-Use `npm run firmware -- --platform android` and then `npm run build` for Android alone. For a cached build add `--offline` after the npm argument separator. The build checks the release checksum list against a pinned digest and verifies every file's name, size and digest. Rust checks the embedded bytes again at install time. These checks pin the chosen release. They do not prove that the selected board is compatible.
+Use `npm run firmware -- --platform android` and then `npm run build` for Android alone. For a cached build add `--offline` after the npm argument separator. The build checks the release checksum list against a pinned digest and verifies every file's name, size and digest. Rust checks the embedded bytes again at install time. These checks pin the chosen versions. They do not prove that the selected board is compatible.
 
 ## Verify without a badge
 

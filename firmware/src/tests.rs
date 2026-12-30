@@ -234,6 +234,8 @@ fn bad_image_or_action_never_reaches_usb() {
         (0, "input", ""),
         (2, "", ""),
         (1, IMAGES[0].variant, IMAGES[1].sha),
+        // A digest from another version must belong to the same board.
+        (1, IMAGES[1].variant, IMAGES[7].sha),
         (1, "usb-c-gen2-2key-slotA", IMAGES[0].sha),
         (1, "", ""),
     ] {
@@ -281,7 +283,7 @@ fn malformed_or_wrong_chip_stops_before_writing() {
 
 #[test]
 fn every_complete_image_programs_then_verifies_before_restart() {
-    assert_eq!(IMAGES.len(), 7);
+    assert_eq!(IMAGES.len(), 14);
     for (index, image) in IMAGES.iter().enumerate() {
         let mut usb = FakeUsb {
             marker: match index {
@@ -296,6 +298,7 @@ fn every_complete_image_programs_then_verifies_before_restart() {
         assert_eq!(reply["verified"], true);
         assert_eq!(reply["rebooted"], true);
         assert_eq!(reply["variant"], image.variant);
+        assert_eq!(reply["version"], image.version);
         assert_eq!(reply["bytes"], image.bytes.len());
         assert_eq!(usb.checked, image.bytes.len().next_multiple_of(SECTOR_SIZE));
         assert_eq!(usb.sectors as usize, usb.checked / SECTOR_SIZE + 1);

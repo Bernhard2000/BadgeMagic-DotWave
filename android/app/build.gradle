@@ -5,8 +5,8 @@ plugins {
 def editor = rootProject.file('../dist')
 // Match the renderer and the embedded installer without adding a second editable catalogue.
 def catalog = new groovy.json.JsonSlurper().parse(rootProject.file('../firmware/catalog.json'))
-def images = catalog.images.collect {
-    "new app.dotwave.FirmwareImage(${groovy.json.JsonOutput.toJson(it.variant)}, ${groovy.json.JsonOutput.toJson(it.sha256)}, ${it.bytes})"
+def images = catalog.releases.collectMany { release -> release.images.collect { it + [version: release.version] } }.collect {
+    "new app.dotwave.FirmwareImage(${groovy.json.JsonOutput.toJson(it.version)}, ${groovy.json.JsonOutput.toJson(it.variant)}, ${groovy.json.JsonOutput.toJson(it.sha256)}, ${it.bytes})"
 }.join(', ')
 
 android {
@@ -17,7 +17,6 @@ android {
         applicationId = 'app.dotwave'
         minSdk = 26
         targetSdk = 36
-        buildConfigField 'String', 'FIRMWARE_VERSION', groovy.json.JsonOutput.toJson(catalog.version)
         buildConfigField 'app.dotwave.FirmwareImage[]', 'FIRMWARE_IMAGES', "new app.dotwave.FirmwareImage[]{${images}}"
         versionCode = 2
         versionName = '1.1.0'

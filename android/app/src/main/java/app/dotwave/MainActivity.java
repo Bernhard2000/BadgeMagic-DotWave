@@ -155,7 +155,7 @@ public final class MainActivity extends Activity {
             }
             AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(R.string.firmware_confirm)
-                    .setMessage(getString(R.string.firmware_warning, BuildConfig.FIRMWARE_VERSION, image.id(), target))
+                    .setMessage(getString(R.string.firmware_warning, image.version(), image.id(), target))
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.firmware_install, (d, which) -> {
                         if (!visible || isFinishing() || isDestroyed() || d != firmwareConfirmation) return;

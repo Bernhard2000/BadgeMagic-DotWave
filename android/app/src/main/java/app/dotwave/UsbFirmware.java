@@ -187,11 +187,11 @@ final class UsbFirmware {
             if (image == null) return result;
             if (!Boolean.TRUE.equals(report.opt("verified")) || !(report.opt("rebooted") instanceof Boolean)
                     || !image.id().equals(report.opt("variant")) || !Integer.valueOf(image.bytes()).equals(report.opt("bytes"))
-                    || !BuildConfig.FIRMWARE_VERSION.equals(report.opt("version"))) {
+                    || !image.version().equals(report.opt("version"))) {
                 throw new IOException("Could not verify the selected firmware image.");
             }
             return result.put("verified", true).put("rebooted", report.getBoolean("rebooted"))
-                    .put("version", BuildConfig.FIRMWARE_VERSION).put("variant", image.id()).put("bytes", image.bytes());
+                    .put("version", image.version()).put("variant", image.id()).put("bytes", image.bytes());
         } catch (JSONException invalid) {
             throw new IOException("Invalid response from the firmware installer.", invalid);
         }

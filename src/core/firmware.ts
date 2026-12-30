@@ -1,8 +1,17 @@
 import catalog from '../../firmware/catalog.json' with { type: 'json' }
 import type { Device } from './host'
 
-export const release = catalog
-export type Image = (typeof catalog.images)[number]
+type Release = {
+  version: string
+  page: string
+  /** Official releases have a download. Development builds are compiled from this commit instead. */
+  download?: string
+  commit?: string
+  images: Omit<Image, 'version'>[]
+}
+export type Image = { version: string; variant: string; filename: string; bytes: number; sha256: string }
+/** Newest first. */
+export const releases: Release[] = catalog.releases
 export type BadgeInfo = {
   name: string
   detail: string
@@ -98,12 +107,13 @@ export const layouts = [
   ['usb-c-gen3', 'USB-C', 'Gen 3'],
 ] as const
 
-export function selectImage(board: string, keys: string, wiring: string) {
+export function selectImage(board: string, keys: string, wiring: string, version: string): Image | undefined {
   if (!layouts.some(([id]) => id === board) || !['2', '4'].includes(keys)) return
   const alternate = board === 'usb-c-gen2' && keys === '2'
   if (alternate && !['standard', 'top'].includes(wiring)) return
   const name = board + '-' + keys + 'key' + (alternate && wiring === 'top' ? '-key2-top' : '')
-  return release.images.find(image => image.variant === name)
+  const image = releases.find(r => r.version === version)?.images.find(i => i.variant === name)
+  return image && { version, ...image }
 }
 
 export function confirmed(receipt: Receipt, image: Image) {
@@ -113,7 +123,7 @@ export function confirmed(receipt: Receipt, image: Image) {
     receipt.bootloader === '02.40' &&
     receipt.bytes === image.bytes &&
     receipt.variant === image.variant &&
-    receipt.version === release.version &&
+    receipt.version === image.version &&
     typeof receipt.rebooted === 'boolean'
   )
 }

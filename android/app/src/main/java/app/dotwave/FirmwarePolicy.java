@@ -13,11 +13,12 @@ final class FirmwarePolicy {
     private static final Pattern SERIAL = Pattern.compile(
             "^BM1144(?:-C)?\\s+fw:\\s*(v?[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}(?:[-+][0-9a-zA-Z._-]{1,24})?)$", Pattern.CASE_INSENSITIVE);
     // FOSSASIA prepends "(C)" on USB-C boards and can append git describe output.
+    // Dotwave marks its own change to the bundled development build.
     // Reject arbitrary characteristic text, serial numbers and extra fields.
     private static final Pattern BLE_VERSION = Pattern.compile(
             " *(?:\\(C\\) +)?(v?[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}"
                     + "(?:-(?:alpha|beta|rc|dev)\\.?[0-9]{0,3})?(?:-[0-9]{1,6}-g[0-9a-f]{7,12})?"
-                    + "(?:-dirty)?) *\\x00*", Pattern.CASE_INSENSITIVE);
+                    + "(?:-dirty|-dotwave[0-9]{1,3})?) *\\x00*", Pattern.CASE_INSENSITIVE);
 
     static String bleVersion(byte[] value) {
         if (value == null || value.length == 0 || value.length > 48) return null;

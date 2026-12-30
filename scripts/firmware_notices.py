@@ -21,6 +21,11 @@ ANDROID_TARGETS = (
 )
 FILENAMES = ("license", "licence", "copyright", "copying", "notice", "unlicense")
 RELEASE = "https://github.com/fossasia/badgemagic-firmware/tree/release-0.2"
+# Sources whose license and notices were checked. Both versions use the same ones.
+REVIEWED = [
+    "https://github.com/fossasia/badgemagic-firmware/tree/e68f6f4",
+    "https://github.com/fossasia/badgemagic-firmware/releases/tag/release-0.2",
+]
 
 
 def runtime_packages(platform, env):
@@ -101,17 +106,25 @@ def generate(platform, env):
         return ", ".join(f"{p.name} {reference(p.read_bytes())}" for p in paths)
 
     catalog = json.loads((FIRMWARE / "catalog.json").read_bytes())
-    if catalog["version"] != "v0.2" or catalog["release"] != RELEASE.replace("tree/", "releases/tag/"):
+    if [release["page"] for release in catalog["releases"]] != REVIEWED:
         raise ValueError("Check the updated firmware source and license before distribution.")
     lines = [
         "Native USB installer · Third-party notices",
         "",
-        "FOSSASIA Badge Magic firmware v0.2 · Apache-2.0",
-        catalog["release"],
-        RELEASE,
+        "FOSSASIA Badge Magic firmware · Apache-2.0",
+        *REVIEWED,
+        *(
+            f"{r['version']} contains a Dotwave change: {r['patch']}"
+            for r in catalog["releases"]
+            if "patch" in r
+        ),
         files([NOTICES / "FOSSASIA-LICENSE.md"]),
         "Bundled full images and SHA-256 digests",
-        *(f"  {image['filename']}  {image['sha256']}" for image in catalog["images"]),
+        *(
+            f"  {image['filename']}  {image['sha256']}"
+            for release in catalog["releases"]
+            for image in release["images"]
+        ),
         "",
         "WCH CH5xx BLE firmware library in the FOSSASIA release",
         RELEASE + "/CH5xx_ble_firmware_library/StdPeriphDriver/inc/CH58x_common.h",

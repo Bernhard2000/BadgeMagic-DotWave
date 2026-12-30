@@ -64,6 +64,7 @@ def capture(output, profile_dir):
     def grab(name):
         wait("(document.activeElement?.blur(), document.fonts.status === 'loaded')")
         QTest.qWait(420)
+        wait("document.getAnimations().every(a => !(a instanceof CSSTransition))")
         path = output / (name + ".png")
         if not studio.view.grab().save(str(path)):
             raise RuntimeError(f"Unable to save {path}")

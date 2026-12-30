@@ -21,6 +21,7 @@ trait Host {
 }
 
 struct Image {
+    version: &'static str,
     variant: &'static str,
     sha: &'static str,
     bytes: &'static [u8],
@@ -67,7 +68,7 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
             let image = IMAGES
                 .iter()
                 .find(|i| i.variant == variant && i.sha == sha)
-                .context("Choose a complete, matching image from the bundled release.")?;
+                .context("Choose a complete, matching image from a bundled release.")?;
             Some((image, image.checked()?))
         }
         _ => bail!("Invalid installer request."),
@@ -135,7 +136,7 @@ fn run(host: &mut dyn Host, action: i32, variant: &str, sha: &str) -> Result<Val
     port.host.progress("Image verified", 1.);
     result["verified"] = json!(true);
     result["rebooted"] = json!(rebooted);
-    result["version"] = json!(VERSION);
+    result["version"] = json!(image.version);
     result["variant"] = json!(image.variant);
     result["bytes"] = json!(image.bytes.len());
     Ok(result)

@@ -21,6 +21,8 @@ def verify(work):
     shutil.copytree(ROOT / "dist", source / "dist")
     (source / "docs").mkdir()
     shutil.copy2(ROOT / "docs/linux.md", source / "docs")
+    (source / "firmware").mkdir()
+    shutil.copy2(ROOT / "firmware/catalog.json", source / "firmware")
     subprocess.run([source / "dotwave", "--package"], cwd=work, check=True)
     package = source / "build/dotwave-linux.tar.gz"
     with tarfile.open(package) as archive:
@@ -59,6 +61,9 @@ def verify(work):
     assert (installed / INSTALLER).read_bytes() == (source / INSTALLER).read_bytes()
     assert (installed / "linux/isp_usb.py").is_file()
     assert (installed / "linux/firmware.py").is_file()
+    assert (installed / "firmware/catalog.json").read_bytes() == (
+        ROOT / "firmware/catalog.json"
+    ).read_bytes()
     # An editor-only update must not keep an old installation module alive.
     (source / INSTALLER).unlink()
     subprocess.run([source / "dotwave", "--install"], cwd=work, env=env, check=True)

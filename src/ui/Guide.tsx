@@ -111,9 +111,10 @@ export function Guide({ close }: { close: () => void }) {
             firmware already running, connect USB and hold KEY2 until one dot lights up.
           </p>
           <p>
-            The optional USB installer contains seven FOSSASIA v0.2 variants for CH582M badges. Check the 44 ×
-            11 display, chip marking, board generation and buttons yourself. A stock USB product name cannot
-            confirm compatibility. The wrong image can permanently disable the badge.
+            The optional USB installer offers FOSSASIA v0.2 and a newer build with a steadier display, each
+            for seven CH582M boards. Check the 44 × 11 display, chip marking, board generation and buttons
+            yourself. A stock USB product name cannot confirm compatibility. The wrong image can permanently
+            disable the badge.
           </p>
           <p>
             Prepare the selection first, then start the USB bootloader. Dotwave notices it by itself. Choose

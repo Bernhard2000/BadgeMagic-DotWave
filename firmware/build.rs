@@ -2,17 +2,30 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 fn main() {
     println!("cargo:rerun-if-changed=catalog.json");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let catalog: Value = serde_json::from_str(include_str!("catalog.json")).unwrap();
-    let version = catalog["version"].as_str().unwrap();
-    assert_eq!(version, "v0.2");
-    let mut source = format!("const VERSION: &str = {version:?};\nstatic IMAGES: &[Image] = &[\n");
+    let releases = catalog["releases"].as_array().unwrap();
+    let mut source = String::from("static IMAGES: &[Image] = &[\n");
+    let mut versions = BTreeSet::new();
+    for release in releases {
+        let version = release["version"].as_str().unwrap();
+        assert!(versions.insert(version));
+        source += &images(version, &release["images"], &out);
+    }
+    fs::write(out.join("images.rs"), source + "];\n").unwrap();
+}
+
+fn images(version: &str, entries: &Value, out: &Path) -> String {
+    let mut source = String::new();
     let mut variants = BTreeSet::new();
-    for entry in catalog["images"].as_array().unwrap() {
+    for entry in entries.as_array().unwrap() {
         let variant = entry["variant"].as_str().unwrap();
         let name = entry["filename"].as_str().unwrap();
         let sha = entry["sha256"].as_str().unwrap();
@@ -33,9 +46,9 @@ fn main() {
         );
         fs::write(out.join(name), bytes).unwrap();
         source += &format!(
-            "Image {{ variant: {variant:?}, sha: {sha:?}, bytes: include_bytes!({name:?}) }},\n"
+            "Image {{ version: {version:?}, variant: {variant:?}, sha: {sha:?}, bytes: include_bytes!({name:?}) }},\n"
         );
     }
     assert_eq!(variants.len(), 7);
-    fs::write(out.join("images.rs"), source + "];\n").unwrap();
+    source
 }

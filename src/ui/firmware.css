@@ -207,6 +207,9 @@ dialog.firmware {
   border-color: #94b963;
   color: var(--lime);
 }
+.firmware fieldset .choice + .choice {
+  margin-top: 8px;
+}
 .fw-port {
   display: block;
   width: 29px;

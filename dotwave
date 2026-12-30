@@ -21,6 +21,7 @@ BUNDLE = (
     "linux/window.py",
     "linux/worker.py",
     "linux/firmware.py",
+    "firmware/catalog.json",
     "linux/isp_usb.py",
     "linux/show.py",
     "linux/terminal.py",

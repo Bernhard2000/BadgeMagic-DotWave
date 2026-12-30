@@ -2,27 +2,25 @@
 
 import ctypes as c
 import json
-import re
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import isp_usb
 
 ADAPTER = Path(__file__).resolve().parents[1] / "build/native/linux/libdotwave_isp.so"
-VARIANTS = frozenset(
-    {
-        "micro-usb-gen1-2key",
-        "micro-usb-gen1-4key",
-        "usb-c-gen2-2key",
-        "usb-c-gen2-2key-key2-top",
-        "usb-c-gen2-4key",
-        "usb-c-gen3-2key",
-        "usb-c-gen3-4key",
-    }
-)
+CATALOG = Path(__file__).resolve().parents[1] / "firmware/catalog.json"
 BYTE_PTR = c.POINTER(c.c_uint8)
 EXCHANGE = c.CFUNCTYPE(c.c_int32, BYTE_PTR, c.c_uint32, BYTE_PTR, c.c_uint32, c.c_uint32)
 PROGRESS = c.CFUNCTYPE(None, c.c_char_p, c.c_double)
+
+
+def bundled(variant, digest):
+    """Return the version of a bundled image. Only the exact pair of board and digest counts."""
+    for release in json.loads(CATALOG.read_text())["releases"]:
+        for image in release["images"]:
+            if image["variant"] == variant and image["sha256"] == digest:
+                return release["version"]
+    raise ValueError("Choose a supported bundled firmware image.")
 
 
 def engine():
@@ -71,7 +69,7 @@ def inhibit_sleep(what="sleep:idle", why="Installing badge firmware"):
         del inhibitor
 
 
-def validate_result(data, variant):
+def validate_result(data, variant, version):
     if not isinstance(data, dict):
         raise TypeError("Unexpected response from the firmware installer.")
     if "error" in data:
@@ -91,7 +89,7 @@ def validate_result(data, variant):
             data.get("verified") is not True
             or not isinstance(data.get("rebooted"), bool)
             or data.get("variant") != variant
-            or data.get("version") != "v0.2"
+            or data.get("version") != version
             or type(data.get("bytes")) is not int
             or data["bytes"] <= 0
         ):
@@ -100,7 +98,7 @@ def validate_result(data, variant):
     return result
 
 
-def invoke(run, variant, digest, exchange, progress):
+def invoke(run, variant, digest, version, exchange, progress):
     errors = []
     contacted = False
 
@@ -134,7 +132,7 @@ def invoke(run, variant, digest, exchange, progress):
             raise RuntimeError("Firmware installer returned no valid result.")
         # A reboot may end the last USB read before it can reply. Only the
         # adapter can attest that verification completed before that disconnect.
-        return validate_result(json.loads(bytes(output[:size])), variant)
+        return validate_result(json.loads(bytes(output[:size])), variant, version)
     except (TypeError, ValueError, RuntimeError) as exc:
         message = str(exc)
         if errors:
@@ -184,27 +182,21 @@ class Firmware:
         if loader is None:
             raise RuntimeError("Connect exactly one badge in ISP mode and scan again.")
         flash = op == "firmwareFlash"
-        variant = digest = ""
+        variant = digest = version = ""
         if flash:
             variant, digest = request.get("variant"), request.get("sha256")
             if request.get("confirm") != "FLASH":
                 raise ValueError("Type FLASH to confirm installation.")
-            if (
-                not isinstance(variant, str)
-                or variant not in VARIANTS
-                or not isinstance(digest, str)
-                or not re.fullmatch("[0-9a-f]{64}", digest)
-            ):
-                raise ValueError("Choose a supported bundled v0.2 image.")
+            version = bundled(variant, digest)
         run = engine()
         isp_usb.require_sole(loader)
         if not loader.describe()["writable"]:
             raise PermissionError("Grant USB bootloader access for this connection, then scan again.")
         with inhibit_sleep() if flash else nullcontext() as inhibited:
             if flash:
-                if not self.approve or not self.approve(loader, variant, inhibited):
+                if not self.approve or not self.approve(loader, f"{version} for {variant}", inhibited):
                     raise RuntimeError("Installation cancelled. No firmware was written.")
                 # A flash attempt uses up the scan, including on an I/O failure.
                 self.targets.clear()
             with isp_usb.transport(loader) as exchange:
-                return invoke(run, variant, digest, exchange, progress)
+                return invoke(run, variant, digest, version, exchange, progress)

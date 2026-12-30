@@ -1,0 +1,52 @@
+diff --git a/src/main.c b/src/main.c
+index 1b13535..25625f8 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -162,6 +162,7 @@ static int clock_active = 0;
+ __HIGH_CODE
+ 
+ static void mode_setup_normal();
++static void play_after_rx();
+ static void disp_clock();
+ static void disp_menu();
+ static void menu_up();
+@@ -343,7 +344,7 @@ static uint16_t common_tasks(tmosTaskID task_id, uint16_t events)
+ 
+ 	if (events & BLE_OFF_DONE) {
+ 		ble_disable_advertise();
+-		return_to_menu();
++		play_after_rx();
+ 		return events ^ BLE_OFF_DONE;
+ 	}
+ 
+@@ -965,11 +966,15 @@ static void mode_setup_normal()
+ 	start_normal_animation();
+ }
+ 
+-static void disp_ble_off()
++// Dotwave change: play the received messages at once, as if ANIMATION had been
++// chosen in the menu, instead of showing "BLUETOOTH OFF" and then the menu.
++static void play_after_rx()
+ {
+-	memset(fb, 0, sizeof(fb));
+-	fb_puts_small("BLUETOOTH", 9, 4, 0);
+-	fb_puts_small("OFF", 3, 4, 6);
++	return_to_menu(); // leave any other mode and reset its keys and timers
++	stop_all_animation(); // clear the menu again before it is visible
++	menu_cursor = MENU_IDX_ANIMATION;
++	menu_select();
++	tmos_start_task(common_taskid, ANI_NEXT_STEP, 1); // skip the usual 500 ms
+ }
+ 
+ void handle_after_rx()
+@@ -982,8 +987,8 @@ void handle_after_rx()
+ 		sw_state = SW_STOPPED;
+ 		clock_active = 0;
+ 		stop_all_animation();
+-		disp_ble_off();
+-		tmos_start_task(common_taskid, BLE_OFF_DONE, 1500000 / 625);
++		// Only from the main loop: USB transfers end in an interrupt
++		tmos_start_task(common_taskid, BLE_OFF_DONE, 1);
+ 	}
+ }
+ 

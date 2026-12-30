@@ -191,7 +191,7 @@ class Bridge(QObject):
 @dataclass
 class Approval:
     path: Path
-    variant: str
+    image: str
     inhibited: bool
     done: threading.Event = field(default_factory=threading.Event)
     allowed: bool = False
@@ -241,9 +241,9 @@ class Studio(QMainWindow):
         if self.page.url() == self.page.index:
             self.page.runJavaScript(f"window.dotwaveReceive?.({json.dumps(payload, allow_nan=False)})")
 
-    def ask_install(self, loader, variant, inhibited):
+    def ask_install(self, loader, image, inhibited):
         # Called from the device worker. Only the GUI thread opens a dialog.
-        ticket = Approval(loader.path, variant, inhibited)
+        ticket = Approval(loader.path, image, inhibited)
         self.install_requested.emit(ticket)
         while not ticket.done.wait(0.1):
             if self.worker.closing.is_set():
@@ -256,7 +256,7 @@ class Studio(QMainWindow):
             if self.worker.closing.is_set() or self.allow_close or self.save_attempt is not None:
                 return
             warning = (
-                f"Install FOSSASIA v0.2 for {ticket.variant} on {ticket.path}?\n\n"
+                f"Install FOSSASIA {ticket.image} on {ticket.path}?\n\n"
                 "This erases the current firmware. You may be unable to restore it. "
                 "A wrong board selection can leave your badge unusable.\n\n"
             )

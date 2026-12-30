@@ -20,7 +20,7 @@ import { host, errorText, type Device } from '../core/host'
 import {
   confirmed,
   layouts,
-  release,
+  releases,
   selectImage,
   type BadgeInfo,
   type FirmwareStatus,
@@ -34,7 +34,8 @@ import { Button, Choice, CopyCommand, Dialog } from './common'
 import { Matrix } from './Matrix'
 import './firmware.css'
 
-const display = compile({ ...textMessage(release.version), mode: 4 }, 48).frames[0]
+const official = releases.find(r => r.download)!
+const display = compile({ ...textMessage(official.version), mode: 4 }, 48).frames[0]
 type View = 'overview' | 'helper' | 'board' | 'review' | 'complete'
 /** The bootloader leaves after about ten seconds, so look for it often. */
 const WATCH_MS = 500
@@ -77,13 +78,14 @@ function Release() {
   return (
     <div className="fw-release">
       <div className="fw-display" aria-hidden="true">
-        <Matrix name="Bundled release" pixels={display} color="#c1f86a" />
+        <Matrix name="Bundled firmware" pixels={display} color="#c1f86a" />
       </div>
       <div>
-        <small className="fw-caption">Bundled release</small>
-        <h3>FOSSASIA {release.version}</h3>
+        <small className="fw-caption">Bundled firmware</small>
+        <h3>FOSSASIA {official.version} or newer</h3>
         <p>
           Stream live frames over Bluetooth, use the on-badge menu and read the installed version over USB.
+          The newer build has a steadier display.
         </p>
       </div>
     </div>
@@ -309,6 +311,7 @@ export function Firmware({ close }: { close: () => void }) {
   const [board, setBoard] = useState('')
   const [keys, setKeys] = useState('')
   const [wiring, setWiring] = useState('')
+  const [version, setVersion] = useState(releases[0].version)
   const [physical, setPhysical] = useState(false)
   const [risk, setRisk] = useState(false)
   const [word, setWord] = useState('')
@@ -316,7 +319,7 @@ export function Firmware({ close }: { close: () => void }) {
   const [watching, setWatching] = useState(false)
   const polling = useRef<Promise<unknown>>(undefined)
   const section = useRef<HTMLElement>(null)
-  const image = selectImage(board, keys, wiring)
+  const image = selectImage(board, keys, wiring, version)
   const family = inventory?.badges.length === 1 ? inventory.badges[0].family : undefined
   const loader = soleLoader(inventory)
   const mixed = !!(inventory?.badges.length && inventory.loaders.length)
@@ -519,7 +522,7 @@ export function Firmware({ close }: { close: () => void }) {
         {installing ? (
           <div className="fw-center">
             <Zap size={32} />
-            <h3>Installing FOSSASIA {release.version}</h3>
+            <h3>Installing FOSSASIA {image?.version}</h3>
             <p>
               Confirm the board in the system prompt. Keep the badge connected and the app open until
               verification finishes.
@@ -646,6 +649,25 @@ export function Firmware({ close }: { close: () => void }) {
               you’re unsure about the wiring, stop here.
             </p>
             <BoardChoices {...{ board, keys, wiring, onChange: change }} />
+            <fieldset>
+              <legend>Firmware version</legend>
+              {releases.map(r => (
+                <Choice
+                  key={r.version}
+                  title={(r.download ? 'Official release · ' : 'Steadier display · ') + r.version}
+                  description={
+                    r.download
+                      ? 'Refreshes the display 45 times per second. Text can flicker.'
+                      : 'Unreleased FOSSASIA code with one Dotwave change. Refreshes the display 80 times per second and plays new messages right after a transfer.'
+                  }
+                  active={version === r.version}
+                  onClick={() => {
+                    setVersion(r.version)
+                    clearConsent()
+                  }}
+                />
+              ))}
+            </fieldset>
             {image && <FileInfo image={image} />}
             <details className="fw-help">
               <summary>Hardware reference</summary>

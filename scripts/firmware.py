@@ -1,4 +1,4 @@
-"""Build the USB firmware adapter and check every bundled FOSSASIA release image."""
+"""Build the USB firmware adapter and check every bundled FOSSASIA image."""
 
 import argparse
 import hashlib
@@ -17,7 +17,6 @@ BUILD = ROOT / "build"
 OUTPUT = BUILD / "native"
 IMAGES = BUILD / "firmware-images"
 CATALOG = json.loads((SOURCE / "catalog.json").read_text())
-BASE = "https://github.com/fossasia/badgemagic-firmware/releases/download/release-0.2/"
 LIB = "libdotwave_isp.so"
 TARGETS = {
     "arm64-v8a": ("aarch64-linux-android", "aarch64-linux-android"),
@@ -27,9 +26,9 @@ TARGETS = {
 }
 
 
-def asset(name, digest, maximum, offline):
+def asset(name, digest, maximum, base, offline, cached=None):
     """Treat the fixed digest as authoritative, including for previously cached files."""
-    path = IMAGES / name
+    path = IMAGES / (cached or name)
     if path.is_file() and path.stat().st_size <= maximum:
         data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() == digest:
@@ -39,8 +38,12 @@ def asset(name, digest, maximum, offline):
         raise SystemExit(
             f"Missing {path}. Run python3 scripts/firmware.py --images before an offline build."
         )
+    if not base:
+        raise SystemExit(
+            f"Missing {path}. FOSSASIA has no download for it. Run python3 scripts/firmware_source.py"
+        )
     print("Fetching", name, flush=True)
-    request = Request(BASE + name, headers={"Accept": "application/octet-stream"})
+    request = Request(base + name, headers={"Accept": "application/octet-stream"})
     with urlopen(request, timeout=60) as response:
         data = response.read(maximum + 1)
     if len(data) > maximum or hashlib.sha256(data).hexdigest() != digest:
@@ -53,25 +56,28 @@ def asset(name, digest, maximum, offline):
 
 def images(offline):
     IMAGES.mkdir(parents=True, exist_ok=True)
-    manifest = asset("SHA256SUMS", CATALOG["checksums"], 16384, offline)
-    verified = {}
-    for line in manifest.decode("ascii").splitlines():
-        digest, name = line.split()
-        if name in verified:
-            raise SystemExit("Duplicate asset in FOSSASIA checksum file.")
-        verified[name] = digest
-    for image in CATALOG["images"]:
-        name = image["filename"]
-        if (
-            name != f"badgemagic-{CATALOG['version']}-{image['variant']}.bin"
-            or "/" in name
-            or "-slot" in name.lower()
-            or verified.get(name) != image["sha256"]
-        ):
-            raise SystemExit("Unknown or unsafe image in firmware catalogue.")
-        if len(asset(name, image["sha256"], image["bytes"], offline)) != image["bytes"]:
-            raise SystemExit(f"Incorrect size for {name}")
-    print(f"Verified the upstream checksum file and {len(CATALOG['images'])} standalone images.")
+    for release in CATALOG["releases"]:
+        version, base = release["version"], release.get("download")
+        cached = "SHA256SUMS" if base else f"SHA256SUMS-{version}"
+        manifest = asset("SHA256SUMS", release["checksums"], 16384, base, offline, cached)
+        verified = {}
+        for line in manifest.decode("ascii").splitlines():
+            digest, name = line.split()
+            if name in verified:
+                raise SystemExit("Duplicate asset in FOSSASIA checksum file.")
+            verified[name] = digest
+        for image in release["images"]:
+            name = image["filename"]
+            if (
+                name != f"badgemagic-{version}-{image['variant']}.bin"
+                or "/" in name
+                or "-slot" in name.lower()
+                or verified.get(name) != image["sha256"]
+            ):
+                raise SystemExit("Unknown or unsafe image in firmware catalogue.")
+            if len(asset(name, image["sha256"], image["bytes"], base, offline)) != image["bytes"]:
+                raise SystemExit(f"Incorrect size for {name}")
+        print(f"Verified {len(release['images'])} standalone images of FOSSASIA {version}.")
 
 
 def ndk_bin():
@@ -186,7 +192,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="use only previously fetched files")
     actions = parser.add_mutually_exclusive_group()
-    actions.add_argument("--images", action="store_true", help="fetch and verify the seven images only")
+    actions.add_argument("--images", action="store_true", help="fetch and verify the images only")
     actions.add_argument("--test", action="store_true", help="run native tests with simulated USB")
     parser.add_argument("--platform", choices=("linux", "android", "both"), default="both")
     parser.add_argument(

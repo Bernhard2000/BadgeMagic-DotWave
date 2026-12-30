@@ -13,7 +13,8 @@ public class FirmwarePolicyTest {
         for (String advertised : new String[]{"(C) v0.2-0-g8e11ff4", "v0.2-0-g8e11ff4", "  v0.2-0-g8e11ff4 \0\0"}) {
             assertEquals("v0.2-0-g8e11ff4", FirmwarePolicy.bleVersion(advertised.getBytes(StandardCharsets.US_ASCII)));
         }
-        for (String version : new String[]{"v0.2", "1.2.3", "V1.0-rc.2", "v0.2-1-g8e11ff4-dirty"}) {
+        for (String version : new String[]{"v0.2", "1.2.3", "V1.0-rc.2", "v0.2-1-g8e11ff4-dirty",
+                "v0.2-5-ge68f6f4-dotwave1"}) {
             assertEquals(version, FirmwarePolicy.bleVersion(version.getBytes(StandardCharsets.US_ASCII)));
         }
     }
@@ -22,7 +23,7 @@ public class FirmwarePolicyTest {
         for (String affected : new String[]{"v0.2", "v0.2-0-g8e11ff4"}) {
             assertTrue(FirmwarePolicy.needsInitialCode(affected));
         }
-        for (String other : new String[]{"v0.1", "v0.2-1-gd85683b", "v0.2-10-g8e11ff4", "v0.2.1", "v0.20", "v0.3"}) {
+        for (String other : new String[]{"v0.1", "v0.2-1-gd85683b", "v0.2-5-ge68f6f4-dotwave1", "v0.2-10-g8e11ff4", "v0.2.1", "v0.20", "v0.3"}) {
             assertFalse(FirmwarePolicy.needsInitialCode(other));
         }
     }
@@ -50,9 +51,11 @@ public class FirmwarePolicyTest {
     }
 
     @Test public void onlyBundledStandaloneImagesWithExactConsentAndHash() throws Exception {
-        Set<String> names = new HashSet<>();
+        Set<String> names = new HashSet<>(), versions = new HashSet<>(), pairs = new HashSet<>();
         for (var image : BuildConfig.FIRMWARE_IMAGES) {
-            assertTrue(names.add(image.id()));
+            names.add(image.id());
+            versions.add(image.version());
+            assertTrue(pairs.add(image.version() + image.id()));
             assertTrue(image.sha256().matches("[0-9a-f]{64}"));
             assertTrue(image.bytes() > 0);
             assertSame(image, FirmwarePolicy.select(image.id(), image.sha256(), "FLASH"));
@@ -64,6 +67,8 @@ public class FirmwarePolicyTest {
         }
         assertEquals(Set.of("micro-usb-gen1-2key", "micro-usb-gen1-4key", "usb-c-gen2-2key",
                 "usb-c-gen2-2key-key2-top", "usb-c-gen2-4key", "usb-c-gen3-2key", "usb-c-gen3-4key"), names);
+        assertEquals(Set.of("v0.2-5-ge68f6f4-dotwave1", "v0.2"), versions);
+        assertEquals(14, pairs.size());
     }
 
     @Test public void onlyAcceptsSoleScannedAndStillAttachedTarget() throws Exception {

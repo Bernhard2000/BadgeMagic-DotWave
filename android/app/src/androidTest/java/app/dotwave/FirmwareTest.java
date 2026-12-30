@@ -109,7 +109,7 @@ public class FirmwareTest {
     @Test public void requiresVerificationAndSelectedImageEvenIfResetDisconnected() throws Exception {
         FirmwareImage image = BuildConfig.FIRMWARE_IMAGES[0];
         JSONObject data = sample().put("variant", image.id()).put("bytes", image.bytes())
-                .put("version", BuildConfig.FIRMWARE_VERSION).put("verified", true).put("rebooted", false);
+                .put("version", image.version()).put("verified", true).put("rebooted", false);
         JSONObject report = UsbFirmware.result(data.toString(), image);
         assertTrue(report.getBoolean("verified"));
         assertFalse(report.getBoolean("rebooted"));

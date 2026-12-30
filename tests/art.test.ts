@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { additionalEmoji, icons, fonts, glyph, scenes } from '../src/art'
+import { additionalEmoji, icons, iconWords, fonts, glyph, scenes } from '../src/art'
 import { defaults, textPixels, token } from '../src/core/text'
 
 function checkPixels(pixels: number[]) {
@@ -31,8 +31,8 @@ function preview(items: { name: string; pixels: number[] }[], count: number) {
 }
 
 test('inline icons have unique IDs and fit the badge without side bearings', () => {
-  assert.ok(icons.length >= 200)
-  assert.ok(new Set(icons.map(icon => icon.category)).size >= 21)
+  assert.ok(icons.length >= 430)
+  assert.ok(new Set(icons.map(icon => icon.category)).size >= 30)
   assert.equal(new Set(icons.map(icon => icon.pixels.join(','))).size, icons.length)
   assert.equal(new Set(icons.map(icon => icon.id)).size, icons.length)
   for (const { id, pixels } of icons) {
@@ -92,7 +92,7 @@ test('all four faces render ASCII and European names with clear margins', () => 
 })
 
 test('each animation uses even groups of complete 44-column frames', () => {
-  assert.ok(scenes.length >= 16)
+  assert.ok(scenes.length >= 42)
   assert.equal(new Set(scenes.map(scene => scene.id)).size, scenes.length)
   for (const { frames } of scenes) {
     assert.equal(frames.length % 2, 0)
@@ -105,5 +105,17 @@ test('each animation uses even groups of complete 44-column frames', () => {
   preview(
     scenes.map(({ name, frames }) => ({ name, pixels: frames[0] })),
     1,
+  )
+})
+
+test('every icon has search words and every word list belongs to an icon', () => {
+  const ids = new Set(icons.map(icon => icon.id))
+  assert.deepEqual(
+    [...ids].filter(id => !iconWords.get(id)?.trim()),
+    [],
+  )
+  assert.deepEqual(
+    [...iconWords.keys()].filter(id => !ids.has(id)),
+    [],
   )
 })

@@ -1,4 +1,5 @@
 import { put, scene, stamp, twinkle } from './canvas'
+import { loops } from './loops'
 import { party } from './party'
 
 export type { Scene } from './canvas'
@@ -397,4 +398,5 @@ export const scenes = [
   flight,
   garden,
   ...party,
+  ...loops,
 ]

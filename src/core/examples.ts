@@ -1,24 +1,13 @@
-import { icons, scenes } from '../art'
+import { icons, iconWords, scenes } from '../art'
 import { centered } from './matrix'
 import { type Clip } from './project'
 import { token } from './text'
 
 export const quickPicks = ['coffee', 'beer', 'radioactive', 'wifi', 'fish', 'chicken', 'bee', 'pepe']
 
-const keywords = new Map([
-  ['coffee', 'espresso cappuccino mug kaffee'],
-  ['beer', 'pint bier'],
-  ['radioactive', 'radioactivity nuclear radiation hazard radioaktivität'],
-  ['wifi', 'wireless wlan network'],
-  ['fish', 'fisch'],
-  ['chicken', 'hen rooster huhn'],
-  ['bee', 'bumblebee honeybee biene'],
-  ['pepe', 'frog frosch meme'],
-])
-
 export function searchTerms(item: { name: string; id: string; category: string }) {
   // Keep fields separate. Joining "owl" to "animals" must not match WLAN.
-  return [item.name, item.id, item.category, ...(keywords.get(item.id)?.split(' ') ?? [])]
+  return [item.name, item.id, item.category, ...(iconWords.get(item.id)?.split(' ') ?? [])]
     .join('|')
     .toLowerCase()
     .replace(/[-: ]/g, '')

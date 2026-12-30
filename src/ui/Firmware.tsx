@@ -405,7 +405,8 @@ export function Firmware({ close }: { close: () => void }) {
         setInventory(result)
         const found = result.loaders.length === 1 ? result.loaders[0] : undefined
         if (!found) checked.current = ''
-        if (view === 'review') setScanned(!!found)
+        // Keep the result of a scan on screen. Without a single loader Install stays locked anyway.
+        if (view === 'review' && result.loaders.length) setScanned(true)
         if (view === 'helper' && result.available && found?.writable && checked.current !== found.id) {
           checked.current = found.id
           return probeLoader(found.id)

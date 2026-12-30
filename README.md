@@ -26,6 +26,8 @@ The first launch includes a greeting, a moonlit city animation and a second scro
 
 ## New Year's Eve
 
+![The New Year show in the live preview with its language, timing and animation choices](docs/screenshots/new-year.png)
+
 Open **Live → New Year**. The badge counts down to midnight and shows the current time at least every 30 seconds until the last minute, which belongs to the countdown alone. In between it plays greetings, a world tour of places that reach midnight earlier, and animations you pick. Fireworks, wishes and the time follow after midnight. Texts are available in German, English or both, and **Other date** turns the show into a birthday or any other countdown.
 
 **With live mode** (FOSSASIA open firmware) choose the badge and start the show. It keeps running while you use other apps, lock the phone or close the window. Android displays a notification with a stop button. Linux keeps an icon in the system tray. If the badge leaves Bluetooth range, the show returns at the right second as soon as the badge is back. **Rehearse midnight** jumps to the last 15 seconds. Try that on your own phone and badge before the party, because some phones stop background apps early.
@@ -88,7 +90,7 @@ Each design includes a 44 × 11 PNG, SVG and Badge Magic JSON grid. The 42 scene
 
 ## Read a book-length text
 
-Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a 4,532-character tour of the built-in icons. With default settings it has four continuous sections or [twelve stored sections](docs/screenshots/stock-reader.png). Stored transfers default to **Stock safe** at 2,040 columns per section. The reader keeps separate section sizes for continuous and stored playback and preserves the bookmark when switching. The preview, bookmark and speed controls work without a badge.
+Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up to 1,000,000 UTF-16 code units, lays out the text in LED columns and prefers word breaks. **Try a sample** loads a 9,504-character tour of the built-in icons. With default settings it has eight continuous sections. Sections for stored playback are [shorter](docs/screenshots/stock-reader.png). Stored transfers default to **Stock safe** at 2,040 columns per section. The reader keeps separate section sizes for continuous and stored playback and preserves the bookmark when switching. The preview, bookmark and speed controls work without a badge.
 
 | Mode | What happens |
 | --- | --- |

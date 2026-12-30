@@ -160,7 +160,7 @@ export function Live({
             {settings.rehearsal && mode === 'party' ? 'Rehearsal · ' : ''}
             {words[state.phase]}
           </span>
-          <span>{face.caption}</span>
+          <span>{face.caption.replace(/:[a-z0-9-]+:/g, '').trim()}</span>
         </div>
         <div className="reader-modes">
           {modes.map(([id, text, I]) => (

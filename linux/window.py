@@ -140,6 +140,13 @@ class ScreenLock:
             return False
 
 
+def last_text():
+    try:
+        return json.loads(QSettings().value("text")) | {"state": "ended"}
+    except (TypeError, ValueError):
+        return {"state": "idle"}
+
+
 class Bridge(QObject):
     def __init__(self, window):
         super().__init__(window)
@@ -174,8 +181,10 @@ class Bridge(QObject):
                 result = {"platform": "linux", "version": VERSION}
             elif op == "save":
                 result = export_file(self.window, request)
-            elif op in ("showQueue", "showStatus", "showStop"):
+            elif op in ("showQueue", "showStatus", "showPause", "showStop"):
                 result = self.window.worker.show_request(request)
+                if result == {"state": "idle"}:
+                    result = last_text()
             elif op == "cancel":
                 result = self.window.worker.cancel(request.get("requestId"))
             elif op == "awake":
@@ -280,6 +289,7 @@ class Studio(QMainWindow):
             self.tray = QSystemTrayIcon(self.windowIcon(), self)
             menu = QMenu(self)
             menu.addAction("Open Dotwave", self.reopen)
+            self.pause_text = menu.addAction("Pause", self.toggle_pause)
             menu.addAction("Stop show and quit", self.stop_and_quit)
             self.tray.setContextMenu(menu)
             self.tray.activated.connect(
@@ -290,7 +300,7 @@ class Studio(QMainWindow):
         self.page.runJavaScript("window.dispatchEvent(new Event('dotwave-save', {cancelable:true}))")
         self.hide()
         self.tray.showMessage(
-            "Your badge show keeps running",
+            "Your badge keeps playing",
             "Open Dotwave from the tray to change or stop it.",
             self.windowIcon(),
             6000,
@@ -302,6 +312,10 @@ class Studio(QMainWindow):
         self.showNormal()
         self.raise_()
         self.activateWindow()
+
+    def toggle_pause(self):
+        paused = self.worker.show_request({"op": "showStatus"}).get("paused")
+        self.worker.show_request({"op": "showPause", "paused": not paused})
 
     def stop_and_quit(self):
         # A badge out of reach may need a moment to let go. Shutdown waits for the worker.
@@ -315,7 +329,10 @@ class Studio(QMainWindow):
         status = self.worker.show_request({"op": "showStatus"})
         if self.tray:
             words = {"playing": "Live", "reconnecting": "Reconnecting", "ended": "Finished"}
-            self.tray.setToolTip(f"Dotwave · {words.get(status['state'], 'Live')}")
+            word = "Paused" if status.get("paused") else words.get(status["state"], "Live")
+            self.tray.setToolTip(f"Dotwave · {word}")
+            self.pause_text.setText("Resume" if status.get("paused") else "Pause")
+            self.pause_text.setVisible(status.get("paced", False))
         if status["state"] == "ended" and self.tray and self.tray.isVisible() and not self.quitting:
             # The person already closed this window. Bring it back only to report a problem.
             self.reopen()
@@ -385,6 +402,9 @@ class Studio(QMainWindow):
         self.worker.stop()
         self.screen_lock.set(False)
         self.worker.join(timeout=None if self.worker.installing else 8)
+        # The editor may sleep while a text plays. Tell it next time where the text stopped.
+        if self.worker.show and self.worker.show.paced:
+            QSettings().setValue("text", json.dumps(self.worker.show.status()))
 
 
 def already_open(name):

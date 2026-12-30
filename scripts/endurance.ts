@@ -3,7 +3,8 @@
  * No physical badge is opened and virtual time is not a hardware benchmark.
  */
 import assert from 'node:assert/strict'
-import { playReading, STOCK_COLUMNS, type ReaderIO, type Reading } from '../src/core/reader'
+import { playReading, STOCK_COLUMNS, textProgram, type ReaderIO, type Reading } from '../src/core/reader'
+import { CHUNK_MS, render } from '../src/core/session'
 import { defaults, duration, paginate, textPixels } from '../src/core/text'
 import { WIDTH } from '../src/core/matrix'
 import { PROGRAM_LIMIT } from '../src/core/protocol'
@@ -38,9 +39,7 @@ const base: Reading = {
 let time = 0,
   offset = 0,
   uploads = 0,
-  frames = 0,
-  awake = false,
-  live = false
+  awake = false
 const io: ReaderIO = {
   now: () => time,
   delay: async ms => {
@@ -52,7 +51,7 @@ const io: ReaderIO = {
     return true
   },
   write: async (target, bytes, _signal, progress) => {
-    assert.ok(awake && !live && target.kind === 'usb')
+    assert.ok(awake && target.kind === 'usb')
     assert.ok(bytes.length <= PROGRAM_LIMIT)
     assert.equal(String.fromCharCode(...bytes.slice(0, 4)), 'wang')
     const page = plan.pages[uploads]
@@ -74,48 +73,19 @@ const io: ReaderIO = {
     progress(1)
     return { bytes: Math.ceil(bytes.length / 64) * 64 }
   },
-  liveStart: async target => {
-    assert.ok(awake && !live && target.kind === 'ble')
-    live = true
-    return true
-  },
-  liveFrame: async packet => {
-    assert.ok(live && awake)
-    assert.equal(packet.length, 89)
-    assert.equal(packet[0], 3)
-    for (let x = 0; x < WIDTH; x++) {
-      const actual = packet[x * 2 + 1] + packet[x * 2 + 2] * 256
-      const desired = expected[frames + x - WIDTH + 1] ?? 0
-      if (actual !== desired) assert.fail('Unexpected LED column ' + x + ' in frame ' + frames)
-    }
-    frames++
-    // Occasional slow acknowledgements must not skip columns.
-    time += frames % 101 === 0 ? 115 : 18
-    return true
-  },
-  liveStop: async () => {
-    assert.ok(live)
-    live = false
-    return true
-  },
 }
 
-for (const [mode, layout] of [
-  ['relay', stock],
-  ['relay', wide],
-  ['live', wide],
-] as const) {
+for (const layout of [stock, wide]) {
   plan = layout
   uploads = 0
   offset = 0
-  frames = 0
   time = 0
   let final = -1
   const task: Reading = {
     ...base,
     pages: plan.pages,
-    mode,
-    target: { kind: mode === 'relay' ? 'usb' : 'ble', deviceId: 'virtual' },
+    mode: 'relay',
+    target: { kind: 'usb', deviceId: 'virtual' },
   }
   await playReading(
     task,
@@ -126,16 +96,32 @@ for (const [mode, layout] of [
     io,
   )
   assert.equal(final, plan.pages.length - 1)
-  assert.ok(!awake && !live)
-  assert.equal(uploads, mode === 'relay' ? plan.pages.length : 0)
-  assert.equal(offset, mode === 'relay' ? expected.length : 0)
-  assert.equal(frames, mode === 'relay' ? 0 : expected.length + WIDTH - 1)
-  const count =
-    mode === 'relay'
-      ? uploads + (plan === stock ? ' stock-safe USB uploads' : ' maximum-size USB uploads')
-      : frames + ' BLE frames'
-  console.log(count + ' · ' + duration(time) + ' simulated playback · all pixels matched')
+  assert.ok(!awake)
+  assert.equal(uploads, plan.pages.length)
+  assert.equal(offset, expected.length)
+  const kind = plan === stock ? ' stock-safe USB uploads' : ' maximum-size USB uploads'
+  console.log(uploads + kind + ' · ' + duration(time) + ' simulated playback · all pixels matched')
 }
+
+// The native player shows each picture of these chunks in order.
+const program = textProgram(wide.pages, style, base.speed, { column: 0, entrance: 0 }, 'text-test')
+let frames = 0
+for (let from = 0; from < program.end; from += CHUNK_MS) {
+  const chunk = render(program, from, from + CHUNK_MS)
+  const strip = Buffer.from(chunk.frames, 'base64')
+  assert.ok(chunk.scroll && chunk.last === chunk.to >= program.end)
+  for (const [i, first] of chunk.order.entries()) {
+    assert.equal(chunk.from + chunk.times[i], frames * program.grid)
+    for (let x = 0; x < WIDTH; x++) {
+      const desired = expected[frames + x - WIDTH + 1] ?? 0
+      if (strip.readUInt16LE((first + x) * 2) !== desired)
+        assert.fail('Unexpected LED column ' + x + ' in frame ' + frames)
+    }
+    frames++
+  }
+}
+assert.equal(frames, expected.length + WIDTH - 1)
+console.log(frames + ' live frames · ' + duration(program.end) + ' playback · all pixels matched')
 console.log(
   Array.from(source).length +
     ' characters · ' +

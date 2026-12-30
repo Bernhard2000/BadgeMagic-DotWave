@@ -6,12 +6,15 @@ export type Target = { kind: Kind; deviceId: string; pin?: string }
 export type HostInfo = { platform: 'linux' | 'android' | 'web'; version: string }
 export type ShowStatus =
   | { state: 'idle'; error?: string }
-  | { state: 'ended'; error?: string }
+  | { state: 'ended'; tag?: string; at?: number; error?: string }
   | {
       state: 'connecting' | 'playing' | 'reconnecting'
       title: string
       tag: string
       until: number
+      /** Only for a text: its position in time, and whether it waits. */
+      at?: number
+      paused?: boolean
       error?: string
     }
 type Bridge = { postMessage: (json: string) => void }
@@ -140,8 +143,10 @@ export const host = {
   liveStart: (target: Target) => request<boolean>({ op: 'liveStart', ...target }),
   liveFrame: (data: Uint8Array) => request<boolean>({ op: 'liveFrame', data: bytes64(data) }),
   liveStop: () => request<boolean>({ op: 'liveStop' }),
-  showStart: (target: Target, title: string, tag: string) =>
-    request<boolean>({ op: 'showStart', ...target, title, tag }),
+  showStart: (target: Target, title: string, tag: string, paced = false) =>
+    request<boolean>({ op: 'showStart', ...target, title, tag, ...(paced ? { paced } : {}) }),
+  /** Only a paced show can wait. */
+  showPause: (paused: boolean) => request<boolean>({ op: 'showPause', paused }),
   showQueue: (chunk: Chunk & { replace: boolean }) => request<boolean>({ op: 'showQueue', ...chunk }),
   async showStatus(): Promise<ShowStatus> {
     return (await bridge()) ? request({ op: 'showStatus' }) : { state: 'idle' }

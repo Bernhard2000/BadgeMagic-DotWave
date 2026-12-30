@@ -109,11 +109,16 @@ final class Bridge {
                     show.queue(request.getLong("from"), request.getLong("to"),
                             BadgeProgram.decode(text(request, "frames"), Cues.MAX_FRAMES * Cues.FRAME),
                             numbers(request.getJSONArray("times")), numbers(request.getJSONArray("order")),
-                            request.optBoolean("replace"), request.optBoolean("last"));
+                            request.optBoolean("scroll"), request.optBoolean("replace"), request.optBoolean("last"));
                     send(id, "result", true);
                 } catch (IOException | IllegalArgumentException invalid) {
                     send(id, "error", invalid.getMessage());
                 }
+            }
+            case "showPause" -> {
+                ShowPlayer show = ShowService.current();
+                if (show != null) show.pause(request.getBoolean("paused"));
+                send(id, "result", true);
             }
             case "showStop" -> {
                 ShowPlayer show = ShowService.current();
@@ -186,18 +191,19 @@ final class Bridge {
         return values;
     }
 
-    private static JSONObject status() throws JSONException {
+    private JSONObject status() throws JSONException {
         ShowPlayer show = ShowService.latest();
-        if (show == null) return new JSONObject().put("state", "idle");
+        if (show == null) return ShowService.lastText(activity);
         return new JSONObject().put("state", show.state().name().toLowerCase(Locale.ROOT))
                 .put("title", show.title).put("tag", show.tag)
-                .put("until", show.until()).put("error", show.error());
+                .put("until", show.until()).put("at", show.at()).put("paused", show.paused())
+                .put("error", show.error());
     }
 
     private boolean startShow(JSONObject request, String deviceId, byte[] pin) throws Exception {
         String title = request.optString("title", "Live display");
         ShowPlayer show = new ShowPlayer(title.substring(0, Math.min(80, title.length())),
-                request.optString("tag"), () -> {
+                request.optString("tag"), request.optBoolean("paced"), () -> {
             BadgeGatt session = ble.connect(deviceId, pin);
             try {
                 session.start();

@@ -134,8 +134,8 @@ export function Guide({ close }: { close: () => void }) {
           </p>
           <p>
             Each queued USB upload rewrites the badge and can interrupt playback. Use live Bluetooth streaming
-            for frequent updates on compatible FOSSASIA firmware with F055. Long text stops streaming when you
-            leave the app. Live displays continue in the background.
+            for frequent updates on compatible FOSSASIA firmware with F055. Long text and live displays
+            continue in the background, also with the screen off. A text waits if the badge is out of range.
           </p>
           <p>
             In <b>Live display</b>, try a clock, countdown, score, visuals or playlist. Save a frame for a

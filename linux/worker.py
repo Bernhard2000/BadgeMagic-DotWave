@@ -86,6 +86,11 @@ class DeviceWorker(threading.Thread):
             if show is None:
                 raise RuntimeError("Start a live display first.")
             show.queue(request)
+        elif op == "showPause":
+            if show:
+                show.pause(request.get("paused") is True)
+                if self.show_changed:
+                    self.show_changed()
         elif show:
             show.stop()
         self.jobs.put_nowait(WAKE)

@@ -71,9 +71,11 @@ Open **Long text** and paste a document or load a UTF-8 file. Dotwave accepts up
 | Preview | Plays a continuous scroll on the computer or phone. |
 | One section | Writes just the selected section over USB or Bluetooth. You choose when to advance. |
 | USB queue | Sends each section in order, waiting an estimated playback time between uploads. Start with a short test. Increase **Time per section** if a line is cut short. There can be gaps, and every upload rewrites the badge's storage. Some models show charging while plugged in. |
-| Live BLE | Sends 44-column frames without rewriting the program. Requires FOSSASIA F055 streaming support and F057 writes. Radio speed limits playback. With firmware v0.2, Linux needs more than a second per frame. Android requests a faster connection. The newer bundled firmware is faster on both. |
+| Live BLE | Scrolls the text on the badge without rewriting its stored program, also in the background. Requires FOSSASIA firmware with live mode. A slow connection stretches the time, but no column is skipped. With firmware v0.2, Linux needs more than a second per step. Android requests a faster connection. The newer bundled firmware is faster on both. |
 
-Keep the app in the foreground while reading a long text. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
+**Live BLE runs in the background.** Close the window, use other apps or lock the phone, and the text goes on. Android shows a notification with **Stop** and **Pause**. Linux keeps an icon in the system tray with the same choices. If the badge goes out of range, the text waits and continues at the same column. After 30 minutes without the badge it ends and keeps its place. The button in the header leads back to the text. Rehearse a long session with your own phone first, because some phones stop background apps early.
+
+Keep the app in the foreground for Preview and the USB queue. In Preview and Live BLE, drag the timeline to seek within a section. **Stop** saves the current frame position. **Restart section** returns to the beginning. Stored transfers always start at a section boundary. Ordinary Bluetooth uploads use FEE0/FEE1. Availability of that service alone does not establish support for live frames. The reader never installs firmware or silently switches live playback to stored writes.
 
 ## Small scannable codes
 

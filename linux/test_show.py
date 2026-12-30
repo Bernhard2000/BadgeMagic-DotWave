@@ -3,6 +3,7 @@ import queue
 import threading
 import unittest
 from contextlib import contextmanager
+from itertools import pairwise
 from unittest.mock import patch
 
 from show import Cues, Show
@@ -136,6 +137,134 @@ class ShowTests(unittest.TestCase):
         other.stop()
         self.assertIsNone(other.step())
         self.assertEqual(self.badge.opened, self.badge.closed)
+
+
+def strip(start, first, count, step=50, **extra):
+    """A scrolling text. Column n holds the number n, so a picture names its place."""
+    columns = b"".join(n.to_bytes(2, "little") for n in range(first, first + count + 43))
+    return {
+        "from": start,
+        "to": start + count * step,
+        "frames": base64.b64encode(columns).decode(),
+        "times": [i * step for i in range(count)],
+        "order": list(range(count)),
+        "scroll": True,
+        **extra,
+    }
+
+
+class TextTests(unittest.TestCase):
+    """A long text must show every column, whatever happens to the link."""
+
+    def setUp(self):
+        self.now, self.delay = 1000.0, 0.02
+        self.badge = FakeBadge()
+        self.shown = []
+
+        def send(data):
+            self.now += self.delay
+            if self.badge.fail:
+                self.badge.fail = False
+                raise RuntimeError("Link lost")
+            self.assertEqual(len(data), 89)
+            self.shown.append((self.now, int.from_bytes(data[1:3], "little")))
+
+        self.badge.send = send
+        self.show = Show(
+            {"deviceId": "ble:/x", "title": "Long text", "tag": "text-a", "paced": True},
+            self.badge.connect,
+            lambda: self.now,
+        )
+        self.show.open()
+
+    def run_until(self, end):
+        while self.now < end:
+            wait = self.show.step()
+            if wait is None:
+                return False
+            self.now += max(wait, 0.001)
+        return True
+
+    def places(self):
+        return list(dict.fromkeys(place for _, place in self.shown))
+
+    def test_every_column_at_an_even_pace_across_chunks(self):
+        self.show.queue(strip(5000, 100, 100))
+        self.show.queue(strip(10_000, 200, 100, last=True))
+        self.assertFalse(self.run_until(2000))
+        self.assertEqual([p for _, p in self.shown], list(range(100, 300)))
+        self.assertAlmostEqual(self.shown[-1][0] - self.shown[0][0], 199 * 0.05, delta=0.05)
+        self.assertEqual(self.show.status()["at"], 14_950)
+
+    def test_a_slow_radio_stretches_time_and_never_rushes_afterwards(self):
+        self.show.queue(strip(0, 0, 200, last=True))
+        self.delay = 0.3
+        self.assertTrue(self.run_until(1006))
+        self.delay = 0.01
+        fast = self.now
+        self.assertFalse(self.run_until(2000))
+        self.assertEqual([p for _, p in self.shown], list(range(200)))
+        later = [t for t, _ in self.shown if t > fast + 0.2]
+        self.assertGreater(min(b - a for a, b in pairwise(later)), 0.045)
+
+    def test_a_lost_badge_and_a_pause_hold_the_text(self):
+        self.show.queue(strip(0, 0, 200, last=True))
+        self.assertTrue(self.run_until(1002))
+        self.badge.fail, self.badge.absent = True, 5
+        self.assertTrue(self.run_until(1010))
+        self.assertEqual(self.show.status()["state"], "reconnecting")
+        self.assertFalse(self.run_until(1100))
+        self.assertEqual(self.places(), list(range(200)))
+        self.assertEqual(self.badge.opened, 2)
+
+    def test_pause_keeps_the_picture_and_the_link(self):
+        self.show.queue(strip(0, 0, 200, last=True))
+        self.assertTrue(self.run_until(1002))
+        self.show.pause(True)
+        before = len(self.shown)
+        self.assertTrue(self.run_until(1062))
+        held = self.shown[before:]
+        self.assertEqual(len({p for _, p in held}), 1)
+        self.assertGreater(len(held), 9)
+        self.assertTrue(self.show.status()["paused"])
+        self.show.pause(False)
+        self.assertFalse(self.run_until(1200))
+        self.assertEqual(self.places(), list(range(200)))
+
+    def test_clock_changes_do_not_move_the_text(self):
+        self.show.queue(strip(0, 0, 300, last=True))
+        self.assertTrue(self.run_until(1002))
+        self.now -= 3600
+        self.assertTrue(self.run_until(self.now + 2))
+        self.now += 7200
+        self.assertFalse(self.run_until(self.now + 60))
+        self.assertEqual(self.places(), list(range(300)))
+
+    def test_a_late_editor_and_a_badge_that_stays_away(self):
+        self.show.queue(strip(0, 0, 40))
+        self.assertTrue(self.run_until(1060))
+        self.show.queue(strip(2000, 40, 40))
+        self.assertTrue(self.run_until(1070))
+        self.assertEqual(self.places(), list(range(80)))
+        self.assertFalse(self.run_until(1300))
+        self.assertIn("editor", self.show.status()["error"])
+        self.setUp()
+        self.show.queue(strip(0, 0, 200))
+        self.assertTrue(self.run_until(self.now + 2))
+        self.badge.fail, self.badge.absent = True, 10_000
+        self.assertTrue(self.run_until(self.now + 1700))
+        self.assertFalse(self.run_until(self.now + 200))
+        self.assertIn("did not come back", self.show.status()["error"])
+        self.assertGreater(self.show.status()["at"], 1500)
+
+    def test_strips_are_checked_and_other_shows_cannot_pause(self):
+        good = strip(0, 0, 3)
+        for change in ({"order": [0, 1, 3]}, {"order": [-1, 0, 1]}, {"frames": good["frames"][:112]}):
+            with self.subTest(change), self.assertRaises(ValueError):
+                Cues().add(good | change)
+        show = Show({"deviceId": "ble:/x"}, self.badge.connect, lambda: self.now)
+        show.pause(True)
+        self.assertFalse(show.status()["paused"])
 
 
 class WorkerShowTests(unittest.TestCase):

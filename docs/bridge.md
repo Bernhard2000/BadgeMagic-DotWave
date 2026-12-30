@@ -24,13 +24,18 @@ The editor explicitly requests live mode. Never fall back to a persistent write.
 
 ### Scheduled shows
 
-Live displays that must continue without the editor (New Year show, clock, countdown, scores, playlist) use a native player. The editor renders frames ahead of time. The host sends whichever frame is due by its own wall clock, skips frames that are already over, and reconnects by itself.
+Live displays that must continue without the editor (New Year show, clock, countdown, scores, playlist, long text) use a native player. The editor renders frames ahead of time. The host sends whichever frame is due by its own wall clock, skips frames that are already over, and reconnects by itself.
 
 * `op:"showStart", deviceId:string, pin?:string, title:string, tag:string` connects like `liveStart` and returns true once the badge has entered live mode. Android then runs a foreground service with a notification. Linux keeps the show in the system tray when its window is closed. Other device operations are refused until the show ends.
 * `op:"showQueue", from:number, to:number, frames:string, times:number[], order:number[], replace:boolean, last:boolean` appends a chunk. `from` and `to` are epoch milliseconds. `frames` is base64 of n × 88 bytes, 44 little-endian columns each. `times` are strictly increasing offsets from `from`, and `order` names the frame for each time. `replace` drops everything queued from `from` on. `last` ends the show at `to`. Limits per chunk: 20,000 frames, 80,000 times and 12 hours.
-* `op:"showStatus"` returns `{state, title, tag, until, error}` with state `idle`, `connecting`, `playing`, `reconnecting` or `ended`. A reloaded editor uses it to find a running show.
+* `op:"showStatus"` returns `{state, title, tag, until, at, paused, error}` with state `idle`, `connecting`, `playing`, `reconnecting` or `ended`. A reloaded editor uses it to find a running show.
+* `op:"showPause", paused:boolean` holds or continues a paced show. Other shows ignore it.
 * `op:"showStop"` leaves live mode and disconnects.
 * `op:"battery", ask:boolean` (Android) returns whether the app is exempt from battery optimization. With `ask` it opens the system question.
+
+**Long texts are paced.** `showStart` with `paced:true` gives the show its own clock. `from`, `to` and `until` are then milliseconds since the first column of the text, not since the epoch. The host shows every queued picture in order, makes up for one late step at most, and lets this clock stand still during a pause and while the badge is out of reach. It ends the show after 30 minutes without the badge. `at` in the status is the time of the picture on the badge. The host stores the last status of a paced show, so an editor that was closed can restore the bookmark.
+
+**Scrolling text is one strip.** With `scroll:true` in `showQueue`, `frames` holds single columns of two bytes instead of whole pictures, at least 44 of them. Each entry in `order` is then the first column of a 44-column picture. Five minutes of text take about 24 KB instead of 1 MB.
 
 ### Flash wear
 

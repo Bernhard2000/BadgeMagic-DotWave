@@ -17,20 +17,21 @@ import {
 } from 'lucide-react'
 import { fonts, type FontId } from '../art'
 import { errorText } from '../core/host'
-import { readStamps } from '../core/files'
 import { iconTour } from '../core/examples'
 import { centered, clamp, WIDTH } from '../core/matrix'
 import { MAX_TEXT, textMessage } from '../core/project'
-import { MAX_COLUMNS } from '../core/protocol'
 import {
   lastPosition,
   liveWindow,
   playReading,
   sectionMap,
   STOCK_COLUMNS,
+  textKey,
+  textProgram,
   type Progress,
   type ReaderMode,
 } from '../core/reader'
+import { session } from '../core/session'
 import {
   defaults,
   duration,
@@ -41,82 +42,26 @@ import {
   stepMs,
   textPixels,
 } from '../core/text'
+import { BatteryHint } from './Battery'
 import { Button, Dialog, FileButton, save, Select, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
 import { Speed } from './TextTools'
-import { readSetting, writeSetting, type Editor } from './useEditor'
+import { writeSetting, type Editor } from './useEditor'
+import { beginning, playingText, readDraft, sectionSizes, settingsKey, type ReadingState } from './useReading'
 import './reader.css'
 
-const settingsKey = 'reader'
-const sectionSizes: [number, string][] = [
-  [1024, 'Short'],
-  [STOCK_COLUMNS, 'Stock safe'],
-  [3072, 'Medium'],
-  [MAX_COLUMNS, 'Maximum'],
-]
-const beginning = { column: 0, entrance: 0 }
-function sectionLimit(value: unknown, fallback: number) {
-  return sectionSizes.find(([limit]) => value === limit)?.[0] ?? fallback
-}
 const modeOptions = [
   ['preview', 'Preview', Play],
   ['single', 'One section', Send],
   ['relay', 'USB queue', Usb],
   ['live', 'Live BLE', Bluetooth],
 ] as const
-function readDraft() {
-  try {
-    const d = JSON.parse(readSetting(settingsKey, '{}'))
-    const settings = {
-      text: typeof d.text === 'string' ? d.text.slice(0, MAX_STORY) : '',
-      speed: Number.isInteger(d.speed) && d.speed >= 1 && d.speed <= 8 ? Number(d.speed) : 6,
-      font: fonts.find(f => f.id === d.font)?.id ?? defaults.font,
-      spacing:
-        Number.isInteger(d.spacing) && d.spacing >= 0 && d.spacing <= 4
-          ? Number(d.spacing)
-          : defaults.spacing,
-      offset:
-        Number.isInteger(d.offset) && d.offset >= -5 && d.offset <= 5 ? Number(d.offset) : defaults.offset,
-      stamps: readStamps(d.stamps),
-      limit: sectionLimit(d.limit, MAX_COLUMNS),
-      storedLimit: sectionLimit(d.storedLimit, STOCK_COLUMNS),
-      timing: Number.isInteger(d.timing) && d.timing >= 25 && d.timing <= 400 ? Number(d.timing) : 110,
-    }
-    let bookmark = beginning
-    if (
-      Number.isSafeInteger(d.bookmark?.column) &&
-      d.bookmark.column >= 0 &&
-      Number.isInteger(d.bookmark.entrance) &&
-      d.bookmark.entrance >= 0 &&
-      d.bookmark.entrance < WIDTH
-    ) {
-      bookmark = { column: Number(d.bookmark.column), entrance: Number(d.bookmark.entrance) }
-    } else if (d.page || d.position) {
-      // Drafts written before separate stored and continuous limits used
-      // page-relative coordinates under a single (usually Maximum) limit.
-      const pages = paginate(settings.text, settings, settings.limit).pages
-      bookmark = sectionMap(pages, settings).bookmark(
-        Number.isInteger(d.page) ? d.page : 0,
-        Number.isInteger(d.position) ? d.position : 0,
-      )
-    }
-    return { ...settings, bookmark }
-  } catch {
-    return {
-      text: '',
-      speed: 6,
-      ...defaults,
-      bookmark: beginning,
-      limit: MAX_COLUMNS,
-      storedLimit: STOCK_COLUMNS,
-      timing: 110,
-    }
-  }
-}
+
 export function Reader({
   ed,
   b,
+  reading,
   color,
   close,
   seed,
@@ -124,6 +69,7 @@ export function Reader({
 }: {
   ed: Editor
   b: Badges
+  reading: ReadingState
   color: string
   close: () => void
   seed?: string
@@ -149,8 +95,9 @@ export function Reader({
     seed !== undefined && initial.text && seed !== initial.text ? initial : undefined,
   )
   const { text, font, speed, timing, spacing, offset, stamps } = draft
-  const [mode, setMode] = useState<ReaderMode>('preview')
+  const [mode, setMode] = useState<ReaderMode>(reading.active ? 'live' : 'preview')
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
   const [saved, isSaved] = useState(true)
   const [status, setStatus] = useState<Progress>()
   const [running, setRunning] = useState(false)
@@ -182,6 +129,7 @@ export function Reader({
     () => page && excerptAt(page.text, style, Math.max(0, position - WIDTH + 1)),
     [page, style, position],
   )
+  const { state: badge, active, stopped } = reading
   const destination = target(b, pin)
   const enabled =
     !!page &&
@@ -190,7 +138,7 @@ export function Reader({
       (!!destination &&
         (mode === 'single' ||
           (mode === 'relay' && b.kind === 'usb') ||
-          (mode === 'live' && b.kind === 'ble'))))
+          (mode === 'live' && b.kind === 'ble' && badge.phase === 'idle'))))
   const approx = useMemo(() => pages.reduce((ms, p) => ms + scrollMs(p.columns, speed), 0), [pages, speed])
   const chars = useMemo(() => Array.from(text).length, [text])
   const total =
@@ -213,12 +161,35 @@ export function Reader({
     setDraft(old => ({ ...old, ...settings }))
     if (clear) {
       setError('')
+      setNote('')
       setStatus(undefined)
     }
   }
+  // The badge plays a text by itself. This window only follows it.
+  const playing = useMemo(() => (active ? playingText(reading.tag) : undefined), [active, reading.tag])
+  const [, redraw] = useState(0)
+  useEffect(() => {
+    if (!active) return
+    const timer = setInterval(() => redraw(n => n + 1), 50)
+    return () => clearInterval(timer)
+  }, [active])
+  const time = active ? session.position() : 0
+  const place = playing?.locate(time)
+  const key = useMemo(() => textKey(text, style, speed), [text, style, speed])
+  const ours = active && reading.tag.split('-')[1] === key
+  useEffect(() => {
+    if (!stopped || stopped.tag.split('-')[1] !== key) return
+    if (stopped.bookmark) change({ bookmark: stopped.bookmark }, false)
+    setMode('live')
+    setError(stopped.error)
+    setNote(
+      stopped.done ? 'Finished the text.' : stopped.error ? '' : 'Stopped. Start again to continue here.',
+    )
+  }, [stopped])
   const latest = useRef({ ...draft, ...location })
-  latest.current =
-    running && status?.position !== undefined
+  latest.current = ours
+    ? { ...draft, ...location, bookmark: playing!.bookmark(time) }
+    : running && status?.position !== undefined
       ? {
           ...draft,
           page: status.index,
@@ -265,6 +236,7 @@ export function Reader({
   function select(m: ReaderMode) {
     setMode(m)
     setError('')
+    setNote('')
     setStatus(undefined)
     setPin('')
     if (m === 'relay' || (m === 'single' && b.kind === 'usb')) void b.scan('usb')
@@ -272,6 +244,17 @@ export function Reader({
   }
   async function start() {
     if (!enabled || job.current) return
+    if (mode === 'live') {
+      const tag = 'text-' + key + '-' + Date.now().toString(36)
+      const from = locations.bookmark(pageIndex, position)
+      setPin('')
+      setError('')
+      setNote('')
+      const name = b.device?.name ?? 'Badge'
+      if (!(await session.start(destination!, name, textProgram(pages, style, speed, from, tag))))
+        setError(session.state.error)
+      return
+    }
     const controller = new AbortController()
     job.current = controller
     setRunning(true)
@@ -335,7 +318,7 @@ export function Reader({
       <section>
         <div className="reader-display">
           <Matrix
-            pixels={status && running ? status.pixels : current}
+            pixels={playing ? playing.at(time) : status && running ? status.pixels : current}
             color={color}
             name="Long text preview"
           />
@@ -345,7 +328,7 @@ export function Reader({
           <span>{pages.length.toLocaleString()} sections</span>
           <span>{pages.length ? '≈ ' + duration(total) : '00:00'} total</span>
         </div>
-        {continuous && page && !running && (
+        {continuous && page && !running && !active && (
           <div className="reader-scrub">
             <Button
               icon={RotateCcw}
@@ -371,15 +354,38 @@ export function Reader({
             <Button
               key={id}
               icon={I}
-              disabled={running || b.busy}
-              aria-pressed={mode === id}
+              disabled={running || active || b.busy}
+              aria-pressed={active ? id === 'live' : mode === id}
               onClick={() => select(id)}
             >
               {text}
             </Button>
           ))}
         </div>
-        {running ? (
+        {active ? (
+          <div className="reader-running">
+            <span>{place ? 'Section ' + (place.page + 1) + ' of ' + playing!.sections : 'Long text'}</span>
+            <b>
+              {badge.phase === 'connecting'
+                ? 'Connecting to the badge…'
+                : badge.phase === 'reconnecting'
+                  ? 'Looking for the badge…'
+                  : badge.phase === 'stopping'
+                    ? 'Stopping…'
+                    : badge.paused
+                      ? 'Paused'
+                      : 'Playing on the badge'}
+            </b>
+            <progress value={place?.fraction ?? 0} max={1} />
+            <p>
+              {badge.phase === 'reconnecting'
+                ? 'The text waits and continues at the same place once the badge is back.'
+                : 'The text keeps playing when you close this window, use other apps or lock the screen.'}
+              {playing && ' ≈ ' + duration(playing.end - time) + ' left.'}
+            </p>
+            <BatteryHint android={b.info?.platform === 'android'} />
+          </div>
+        ) : running ? (
           <div className="reader-running">
             <span>
               Section {pageIndex + 1} of {pages.length}
@@ -387,13 +393,11 @@ export function Reader({
             <b>
               {paused
                 ? 'Paused'
-                : status?.stage === 'connecting'
-                  ? 'Connecting to the badge…'
-                  : status?.stage === 'writing'
-                    ? 'Sending section…'
-                    : mode === 'relay'
-                      ? 'Estimated time on badge'
-                      : 'Playing'}{' '}
+                : status?.stage === 'writing'
+                  ? 'Sending section…'
+                  : mode === 'relay'
+                    ? 'Estimated time on badge'
+                    : 'Playing'}{' '}
               {status && Math.floor(status.fraction * 100) + '%'}
             </b>
             <progress value={status?.fraction ?? 0} max={1} />
@@ -566,8 +570,9 @@ export function Reader({
                   />
                   {mode === 'live' ? (
                     <p>
-                      Live frames require FOSSASIA firmware with the F055 service. Stored messages stay
-                      intact. Speed depends on radio acknowledgements.
+                      Needs FOSSASIA firmware with live mode. The text plays in the background, also with the
+                      screen off, and your stored messages stay intact. With a slow connection it scrolls
+                      slower, but no part is skipped.
                     </p>
                   ) : (
                     <>
@@ -598,6 +603,9 @@ export function Reader({
                       )}
                     </>
                   )}
+                  {mode === 'live' && badge.phase !== 'idle' && (
+                    <p className="warning">Stop the live display “{badge.title}” first.</p>
+                  )}
                   {mode === 'live' && b.kind !== 'ble' && (
                     <p className="warning">Select Bluetooth to stream.</p>
                   )}
@@ -608,6 +616,12 @@ export function Reader({
               )}
             </div>
           </div>
+        )}
+        {note && !active && <p className="reader-success">{note}</p>}
+        {active && badge.error && (
+          <p className="warning" role="alert">
+            {badge.error}
+          </p>
         )}
         {done && (
           <p className="reader-success">
@@ -623,7 +637,26 @@ export function Reader({
         )}
       </section>
       <footer>
-        {running ? (
+        {active ? (
+          <>
+            <Button
+              icon={badge.paused ? Play : Pause}
+              className={badge.paused ? 'primary' : 'outline'}
+              disabled={badge.phase !== 'playing'}
+              onClick={() => void session.pause(!badge.paused)}
+            >
+              {badge.paused ? 'Resume' : 'Pause'}
+            </Button>
+            <Button
+              className="outline"
+              icon={Square}
+              disabled={badge.phase === 'stopping'}
+              onClick={() => void session.stop()}
+            >
+              {badge.phase === 'stopping' ? 'Stopping…' : 'Stop'}
+            </Button>
+          </>
+        ) : running ? (
           <>
             {mode !== 'single' && (
               <Button

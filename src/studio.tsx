@@ -47,6 +47,7 @@ import { Sidebar } from './ui/Sidebar'
 import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
 import { useLive } from './ui/useLive'
+import { useReading } from './ui/useReading'
 import { Play } from './ui/Play'
 import { Projects } from './ui/Projects'
 import { Templates } from './ui/Templates'
@@ -132,6 +133,7 @@ function Studio() {
   }, [player.ms, player.running])
   const badges = useBadges()
   const live = useLive(ed)
+  const reading = useReading()
   const { device } = badges
   useEffect(() => {
     caret.current = null
@@ -430,10 +432,14 @@ function Studio() {
           <Button
             className={'on-air ' + live.state.phase}
             label={'Live display running: ' + live.state.title}
-            onClick={() => setDialog('live')}
+            onClick={reading.active ? showReader : () => setDialog('live')}
           >
             <i />
-            <span>{live.state.phase === 'reconnecting' ? 'Reconnecting' : live.state.title}</span>
+            <span>
+              {live.state.phase === 'reconnecting'
+                ? 'Reconnecting'
+                : live.state.title + (live.state.paused ? ' · paused' : '')}
+            </span>
           </Button>
         )}
         <div className="history">
@@ -570,7 +576,15 @@ function Studio() {
         />
       )}
       {dialog === 'reader' && (
-        <Reader ed={ed} b={badges} color={color} close={close} seed={seed} notify={notify} />
+        <Reader
+          ed={ed}
+          b={badges}
+          reading={reading}
+          color={color}
+          close={close}
+          seed={seed}
+          notify={notify}
+        />
       )}
       {dialog === 'live' && (
         <Live

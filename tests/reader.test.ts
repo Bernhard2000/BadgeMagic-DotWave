@@ -8,15 +8,17 @@ import {
   playReading,
   sectionMap,
   STOCK_COLUMNS,
+  textKey,
+  textProgram,
   type Reading,
   type ReaderIO,
 } from '../src/core/reader'
+import { render, type Chunk } from '../src/core/session'
 
 function harness() {
   let t = 0
   const actions: string[] = [],
-    writes: number[] = [],
-    frames: Uint8Array[] = []
+    writes: number[] = []
   const io: ReaderIO = {
     now: () => t,
     delay: async ms => {
@@ -26,26 +28,13 @@ function harness() {
       actions.push('awake ' + on)
       return true
     },
-    liveStart: async () => {
-      actions.push('start')
-      return true
-    },
-    liveStop: async () => {
-      actions.push('stop')
-      return true
-    },
-    liveFrame: async f => {
-      frames.push(f)
-      t += 35
-      return true
-    },
     write: async (_target, data, _signal, progress) => {
       progress(1)
       writes.push(t)
       return { bytes: data.length }
     },
   }
-  return { io, actions, writes, frames }
+  return { io, actions, writes }
 }
 const text = 'This long message has more than one page. No skipped words.'
 const pages = paginate(text, defaults, 72).pages
@@ -83,63 +72,78 @@ test('stopping an upload queue leaves no scheduled writes', async () => {
   assert.equal(h.writes.length, 1)
   assert.deepEqual(h.actions, ['awake true', 'awake false'])
 })
-test('reader never falls back to flash or leaks live mode after a failure', async () => {
-  const h = harness()
-  h.io.liveFrame = async () => {
-    throw new Error('lost radio')
-  }
-  await assert.rejects(
-    playReading(
-      { ...session, mode: 'live', target: { kind: 'ble', deviceId: 'test' } },
-      new AbortController().signal,
-      () => {},
-      h.io,
-    ),
-    /lost radio/,
-  )
-  assert.deepEqual(h.actions, ['awake true', 'start', 'stop', 'awake false'])
-  assert.deepEqual(h.writes, [])
-})
-test('preview never accesses hardware and live stream respects slow acknowledgments', async () => {
-  const h = harness(),
-    s = new AbortController().signal
-  await playReading({ ...session, mode: 'preview', target: undefined }, s, () => {}, h.io)
-  assert.deepEqual(h.actions, [])
-  const before = h.io.now()
-  await playReading(
-    { ...session, mode: 'live', target: { kind: 'ble', deviceId: 'test' } },
-    s,
-    () => {},
-    h.io,
-  )
-  assert.ok(h.frames.length > 100)
-  assert.ok(h.frames.every(f => f.length === 89 && f[0] === 3))
-  assert.equal(h.io.now() - before, h.frames.length * 35)
-  assert.equal(h.writes.length, 0)
-})
-test('live stream keeps its pace although timers and the radio are late', async () => {
+test('preview never accesses hardware and keeps its pace although timers are late', async () => {
   const h = harness()
   let t = 0,
     late = 0
-  const sent: number[] = []
-  const io: ReaderIO = {
-    ...h.io,
-    now: () => t,
-    delay: async ms => void (t += ms + (late++ % 4) * 3),
-    liveFrame: async f => {
-      sent.push(t)
-      // One lost connection attempt in the middle of the text
-      t += sent.length === 60 ? 900 : 23 + (sent.length % 3) * 4
-      return h.io.liveFrame(f)
+  const drawn: number[] = []
+  const io: ReaderIO = { ...h.io, now: () => t, delay: async ms => void (t += ms + (late++ % 4) * 3) }
+  const preview: Reading = { ...session, speed: 7, mode: 'preview', target: undefined }
+  await playReading(
+    preview,
+    new AbortController().signal,
+    () => {
+      drawn.push(t)
+      if (drawn.length === 60) t += 900
     },
-  }
-  const live: Reading = { ...session, speed: 7, mode: 'live', target: { kind: 'ble', deviceId: 'test' } }
-  await playReading(live, new AbortController().signal, () => {}, io)
-  assert.ok(sent.length > 100)
-  const pace = (from: number, to: number) => (sent[to] - sent[from]) / (to - from)
+    io,
+  )
+  assert.deepEqual(h.actions, [])
+  assert.equal(h.writes.length, 0)
+  const pace = (from: number, to: number) => (drawn[to] - drawn[from]) / (to - from)
   assert.ok(Math.abs(pace(1, 58) - 50) < 0.5)
   // Continue at the normal pace afterwards instead of rushing through the text.
   assert.ok(Math.abs(pace(64, 99) - 50) < 0.5)
+})
+test('the native player gets the same pictures as the preview, from any place in the text', () => {
+  for (const spacing of [0, 1, 4]) {
+    const style = { ...defaults, spacing }
+    const { pages } = paginate('A 🐝 :coffee: night at the café. The next stop is here.', style, 58)
+    const map = sectionMap(pages, style)
+    for (const [start, position] of [
+      [0, 0],
+      [0, 60],
+      [1, 0],
+      [1, 20],
+      [2, 43],
+    ]) {
+      const program = textProgram(pages, style, 7, map.bookmark(start, position), 'text-a-b')
+      const chunks: Chunk[] = []
+      for (let from = program.text.from; from < program.end; from += 60 * 50)
+        chunks.push(render(program, from, from + 60 * 50))
+      assert.deepEqual(
+        chunks.map(c => c.last),
+        chunks.map((_, i) => i === chunks.length - 1),
+      )
+      const stream = liveWindow(pages, start, style, position)
+      for (const chunk of chunks) {
+        const raw = Buffer.from(chunk.frames, 'base64')
+        for (const [i, first] of chunk.order.entries()) {
+          const frame = stream.advance()!
+          const pixels = Array.from({ length: 44 }, (_, x) => raw.readUInt16LE((first + x) * 2))
+          const ms = chunk.from + chunk.times[i]
+          assert.deepEqual(pixels, frame.pixels)
+          assert.deepEqual(program.at(ms), frame.pixels)
+          const { page, position, fraction } = program.locate(ms)
+          assert.deepEqual([page, position, fraction], [frame.index, frame.position, frame.fraction])
+          assert.deepEqual(program.bookmark(ms), map.bookmark(frame.index, frame.position))
+        }
+      }
+      assert.equal(stream.advance(), null)
+    }
+  }
+})
+test('a text is recognized by its content, look and speed', () => {
+  const key = textKey('Hello', defaults, 6)
+  assert.equal(textKey('Hello', { ...defaults }, 6), key)
+  assert.match(key, /^[0-9a-z]+$/)
+  const others = [
+    textKey('Hello!', defaults, 6),
+    textKey('Hello', defaults, 7),
+    textKey('Hello', { ...defaults, spacing: 2 }, 6),
+    textKey('Hello', { ...defaults, stamps: { 'my-a': [1] } }, 6),
+  ]
+  assert.equal(new Set([key, ...others]).size, 5)
 })
 test('streaming has no blank 44-pixel gaps between storage pages', () => {
   const stream = liveWindow(pages, 0, defaults)
@@ -168,31 +172,6 @@ test('every scroll position can resume on the same LEDs, including gaps and shor
     assert.equal(excerptAt('X:coffee: 🐝', style, 6), '…:coffee: 🐝')
   }
 })
-test('a live pause holds the last frame and keeps the session active without storage writes', async () => {
-  const h = harness()
-  let hold = false
-  const stream = {
-    ...session,
-    pages: [pages[0]],
-    mode: 'live' as const,
-    target: { kind: 'ble' as const, deviceId: 'test' },
-    paused: () => hold && h.io.now() < 12300,
-  }
-  await playReading(
-    stream,
-    new AbortController().signal,
-    () => {
-      hold = true
-    },
-    h.io,
-  )
-  assert.deepEqual(h.frames[1], h.frames[0])
-  assert.deepEqual(h.frames[2], h.frames[0])
-  assert.notDeepEqual(h.frames[3], h.frames[0])
-  assert.equal(h.writes.length, 0)
-  assert.deepEqual(h.actions, ['awake true', 'start', 'stop', 'awake false'])
-})
-
 test('holding the USB timer delays the next upload while the badge continues locally', async () => {
   const h = harness()
   await playReading(

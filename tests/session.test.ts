@@ -12,6 +12,8 @@ import {
   type SessionIO,
 } from '../src/core/session'
 import { createShow, defaultParty } from '../src/core/show'
+import { textProgram } from '../src/core/reader'
+import { defaults, paginate } from '../src/core/text'
 
 function unpack(frames: string): Pixels[] {
   const raw = Buffer.from(frames, 'base64')
@@ -62,9 +64,10 @@ function harness() {
   const io: SessionIO = {
     now: () => now,
     hidden: () => true,
-    showStart: async () => !!log.push('start'),
+    showStart: async (_target, _title, _tag, paced) => !!log.push(paced ? 'start text' : 'start'),
     showQueue: async ({ from, to, replace, last }) => !!queued.push({ from, to, replace, last }),
     showStatus: async () => status,
+    showPause: async on => !!log.push(on ? 'pause' : 'resume'),
     showStop: async () => {
       log.push('stop')
       status = { state: 'ended' }
@@ -154,4 +157,67 @@ test('an evening is handed over completely, while busy playlists respect the hos
   const cues = (busy.queued.at(-1)!.to - 1_000_000) / 25
   assert.ok(cues > MAX_WAITING && cues < 600_000, String(cues))
   await loop.stop()
+})
+
+const words = 'A long text for the way home. '.repeat(6000)
+const style = { ...defaults }
+const story = (tag = 'text-a-1', from = { column: 0, entrance: 0 }) =>
+  textProgram(paginate(words, style).pages, style, 2, from, tag)
+
+test('a text is queued in its own time, however late the badge is', async () => {
+  const h = harness()
+  const session = new Session(h.io, 3)
+  const program = story('text-a-1', { column: 1000, entrance: 43 })
+  const playing = (at: number, paused = false) =>
+    h.report({ state: 'playing', title: '', tag: program.tag, until: 0, at, paused })
+  playing(program.text.from)
+  assert.ok(await session.start(badge, 'Badge', program))
+  assert.deepEqual(h.log, ['start text'])
+  const first = h.queued[0]
+  assert.equal(first.from, 1043 * 175)
+  assert.ok(h.queued.every(c => !c.replace && (c.from - first.from) % 175 === 0))
+  for (let i = 1; i < h.queued.length; i++) assert.equal(h.queued[i].from, h.queued[i - 1].to)
+  const until = h.queued.at(-1)!.to
+  assert.ok(until >= first.from + AHEAD_MS && until < program.end)
+
+  // Hours pass, but the badge was away. Nothing is replaced or skipped.
+  const count = h.queued.length
+  h.advance(5 * 3_600_000)
+  await settle()
+  assert.equal(h.queued.length, count)
+  playing(first.from + 3_600_000)
+  await settle()
+  assert.equal(h.queued[count].from, until)
+  assert.ok(h.queued.length > count + 10)
+
+  // Other live settings do not touch a running text.
+  session.update(counter())
+  assert.equal(session.state.tag, program.tag)
+  await session.pause(true)
+  assert.deepEqual(h.log, ['start text', 'pause'])
+  assert.equal(session.state.paused, true)
+  playing(first.from + 3_600_000, true)
+  await settle()
+  const held = session.position()
+  h.advance(60_000)
+  assert.equal(session.position(), held)
+  await session.pause(false)
+  h.report({ state: 'ended', tag: program.tag, at: first.from + 7_000_000 })
+  await settle()
+  assert.equal(session.state.phase, 'idle')
+  assert.equal(session.position(), first.from + 7_000_000)
+})
+test('the place in a text is estimated between reports at the pace of the radio', async () => {
+  const h = harness()
+  const session = new Session(h.io, 1000)
+  h.report({ state: 'playing', title: '', tag: 'text-a-1', until: 1e9, at: 5000 })
+  const status = await session.resume(() => story())
+  assert.ok(status && 'at' in status && status.at === 5000)
+  h.advance(400)
+  assert.equal(session.position(), 5400)
+  h.advance(60_000)
+  assert.equal(session.position(), 7000)
+  await session.stop()
+  h.report({ state: 'ended', tag: 'text-a-1', at: 7000 })
+  assert.ok((await new Session(h.io).resume(() => undefined))?.state === 'ended')
 })

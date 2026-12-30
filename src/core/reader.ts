@@ -1,6 +1,7 @@
 import { abortError, host, type Target } from './host'
 import { blank, clamp, WIDTH, type Pixels } from './matrix'
-import { encode, livePacket, type Brightness } from './protocol'
+import { encode, type Brightness } from './protocol'
+import type { Program } from './session'
 import { scrollMs, stepMs, textPixels, type Section, type Typesetting } from './text'
 
 // The newer stock firmware counts stored message length in one byte.
@@ -35,7 +36,7 @@ export function sectionMap(pages: Section[], style: Typesetting) {
     const position = relative === 0 ? mark.entrance : relative + WIDTH - 1
     return { page, position: clamp(position, 0, lastPosition(pages, page, style)) }
   }
-  return { bookmark, locate }
+  return { bookmark, locate, starts, columns: Math.max(0, total - style.spacing) }
 }
 
 export type ReaderMode = 'preview' | 'single' | 'relay' | 'live'
@@ -47,7 +48,8 @@ export type Reading = {
   style: Typesetting
   brightness: Brightness
   timing: number
-  mode: ReaderMode
+  /** Live playback belongs to the native player. See textProgram. */
+  mode: Exclude<ReaderMode, 'live'>
   target?: Target
   paused?: () => boolean
 }
@@ -55,10 +57,10 @@ export type Progress = {
   index: number
   position?: number
   fraction: number
-  stage: 'connecting' | 'writing' | 'playing' | 'complete'
+  stage: 'writing' | 'playing' | 'complete'
   pixels: Pixels
 }
-export type ReaderIO = Pick<typeof host, 'awake' | 'write' | 'liveStart' | 'liveFrame' | 'liveStop'> & {
+export type ReaderIO = Pick<typeof host, 'awake' | 'write'> & {
   now: () => number
   delay: (ms: number, signal: AbortSignal) => Promise<void>
 }
@@ -125,7 +127,6 @@ export async function playReading(
   const { mode, target, pages, start } = r
   if (!pages[start]) throw new Error('Enter some text and choose a section first.')
   if (mode === 'relay' && target?.kind !== 'usb') throw new Error('Timed uploads need USB.')
-  if (mode === 'live' && target?.kind !== 'ble') throw new Error('Live frames need Bluetooth.')
   if (mode !== 'preview' && !target) throw new Error('Choose a writable badge.')
   if (
     !Number.isInteger(r.speed) ||
@@ -136,19 +137,11 @@ export async function playReading(
     r.timing > 4
   )
     throw new Error('Choose a valid playback speed.')
-  let live = false,
-    index = start
-  async function waitForResume(frame: Pixels) {
+  let index = start
+  async function waitForResume() {
     const begin = io.now()
-    let refreshed = begin
     while (r.paused?.()) {
       check(signal)
-      // Both native transports have an idle watchdog. Keep a paused
-      // display stationary without piling up writes or touching storage.
-      if (live && io.now() - refreshed >= 5000) {
-        await io.liveFrame(livePacket(frame))
-        refreshed = io.now()
-      }
       await io.delay(100, signal)
     }
     return io.now() - begin
@@ -157,12 +150,7 @@ export async function playReading(
   try {
     if (mode !== 'preview') await io.awake(true).catch(() => false)
     check(signal)
-    if (mode === 'live' || mode === 'preview') {
-      if (mode === 'live') {
-        update({ index, fraction: 0, stage: 'connecting', pixels: blank() })
-        await io.liveStart(target!)
-        live = true
-      }
+    if (mode === 'preview') {
       const stream = liveWindow(pages, start, r.style, r.position)
       let due = io.now()
       for (;;) {
@@ -170,16 +158,13 @@ export async function playReading(
         const step = stream.advance()
         if (!step) break
         index = step.index
-        if (live) await io.liveFrame(livePacket(step.pixels))
         update({ ...step, stage: 'playing' })
-        // Wait for each acknowledgement. If the radio is slow, stretch time
-        // instead of dropping columns or queueing frames indefinitely.
         // Make up for one late step at most, so the pace stays even.
         due = Math.max(due + stepMs(r.speed), io.now() - stepMs(r.speed))
         const remaining = due - io.now()
         if (remaining > 0) await io.delay(remaining, signal)
         if (r.paused?.()) {
-          await waitForResume(step.pixels)
+          await waitForResume()
           due = io.now()
         }
       }
@@ -209,19 +194,93 @@ export async function playReading(
           const x = Math.floor(fraction * (Math.ceil(strip.length / 8) * 8 + WIDTH)) - WIDTH
           const pixels = blank().map((_, j) => strip[x + j] || 0)
           update({ index, fraction, stage: 'playing', pixels })
-          if (r.paused?.()) begin += await waitForResume(pixels)
+          if (r.paused?.()) begin += await waitForResume()
           await io.delay(Math.max(1, Math.min(90, total - (io.now() - begin))), signal)
         }
-        if (r.paused?.()) await waitForResume(blank())
+        if (r.paused?.()) await waitForResume()
       }
     }
     check(signal)
   } finally {
-    try {
-      if (live) await io.liveStop()
-    } finally {
-      if (mode !== 'preview') await io.awake(false).catch(() => false)
-    }
+    if (mode !== 'preview') await io.awake(false).catch(() => false)
   }
   update({ index, fraction: 1, stage: 'complete', pixels: blank() })
+}
+
+/** The same text, look and speed give the same key, so a reloaded editor recognizes what is playing. */
+export function textKey(text: string, style: Typesetting, speed: number) {
+  const { font, spacing, offset, stamps } = style
+  let hash = 0x811c9dc5
+  for (const part of [text, JSON.stringify([font, spacing, offset, stamps ?? {}, speed])])
+    for (let i = 0; i < part.length; i++) hash = Math.imul(hash ^ part.charCodeAt(i), 0x01000193)
+  return (hash >>> 0).toString(36)
+}
+
+export type TextProgram = Program & {
+  text: NonNullable<Program['text']>
+  end: number
+  sections: number
+  locate: (ms: number) => { page: number; position: number; fraction: number }
+  bookmark: (ms: number) => Bookmark
+}
+/**
+ * The whole text as one strip for the native player, which goes on without this page.
+ * Picture n ends with column n of the text, so its time also names the place in the text.
+ */
+export function textProgram(
+  pages: Section[],
+  style: Typesetting,
+  speed: number,
+  from: Bookmark,
+  tag: string,
+): TextProgram {
+  if (!pages.length) throw new Error('Enter some text and choose a section first.')
+  const { starts, columns, locate } = sectionMap(pages, style)
+  const grid = stepMs(speed)
+  const first = from.column + from.entrance
+  const last = columns + WIDTH - 2
+  // A page is drawn when its columns are needed. Filling and preview read different places.
+  const drawn = new Map<number, Pixels>()
+  function page(i: number) {
+    let pixels = drawn.get(i)
+    if (!pixels) {
+      if (drawn.size > 3) drawn.delete(drawn.keys().next().value!)
+      drawn.set(i, (pixels = textPixels(pages[i].text, style).columns))
+    }
+    return pixels
+  }
+  function strip(picture: number, count: number) {
+    const left = picture - WIDTH + 1
+    const result = blank(count)
+    // Start on an empty display, like a stored message.
+    const begin = Math.max(left, from.column)
+    let i = locate({ column: Math.min(begin, columns - 1), entrance: 0 }).page
+    for (; i < pages.length && starts[i] < left + count; i++) {
+      const pixels = page(i)
+      const stop = Math.min(starts[i] + pixels.length, left + count)
+      for (let x = Math.max(begin, starts[i]); x < stop; x++) result[x - left] = pixels[x - starts[i]]
+    }
+    return result
+  }
+  function bookmark(ms: number): Bookmark {
+    const left = clamp(Math.round(ms / grid), first, last) - WIDTH + 1
+    return left > from.column
+      ? { column: left, entrance: WIDTH - 1 }
+      : { column: from.column, entrance: left - from.column + WIDTH - 1 }
+  }
+  return {
+    tag,
+    title: 'Long text',
+    grid,
+    anchor: 0,
+    end: (last + 1) * grid,
+    at: ms => strip(clamp(Math.round(ms / grid), first, last), WIDTH),
+    text: { from: first * grid, strip },
+    sections: pages.length,
+    bookmark,
+    locate(ms) {
+      const { page, position } = locate(bookmark(ms))
+      return { page, position, fraction: position / lastPosition(pages, page, style) }
+    },
+  }
 }

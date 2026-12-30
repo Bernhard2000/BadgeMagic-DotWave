@@ -47,7 +47,7 @@ Snake, Pong and Jump, dice, a coin, an oracle and a name draw. They run in the p
 </tr>
 </table>
 
-- **Long texts:** scroll documents of up to 1,000,000 characters, with a bookmark and adjustable speed.
+- **Long texts:** scroll documents of up to 1,000,000 characters over Bluetooth, also in the background with the phone locked. The text waits if the badge is out of range and keeps its place.
 - **Scannable codes:** Micro QR, rectangular QR and Data Matrix that fit on 11 rows, checked by a decoder before you send them.
 - **Safe projects:** drafts are kept automatically, each project keeps its last ten versions, and one file backs up everything.
 - **Private:** no account and no cloud. The Android app has no Internet permission.

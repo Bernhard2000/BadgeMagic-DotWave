@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowLeftRight,
-  BatteryCharging,
   Bluetooth,
   BookmarkPlus,
   Camera,
@@ -19,14 +18,14 @@ import {
   Trophy,
   WandSparkles,
 } from 'lucide-react'
-import { host } from '../core/host'
 import type { Team } from '../core/live'
 import { clamp } from '../core/matrix'
 import type { LiveMode, LiveSettings } from '../core/onair'
 import { artMessage, label } from '../core/project'
-import { session } from '../core/session'
+import { isText, session } from '../core/session'
 import { partyTarget, storedParty } from '../core/show'
 import { STORED_FRAMES, visualLoop, visuals } from '../core/visuals'
+import { BatteryHint } from './Battery'
 import { Button, Dialog, Select, Toggle, type Notify } from './common'
 import { DevicePicker, target, type Badges } from './Devices'
 import { Matrix } from './Matrix'
@@ -67,10 +66,10 @@ export function Live({
   const [, redraw] = useState(0)
   const [pin, setPin] = useState('')
   const [connect, setConnect] = useState(false)
-  const [exempt, setExempt] = useState(true)
   const now = Date.now()
   const face = program.face(now)
-  const busy = state.phase !== 'idle'
+  const text = isText(state.tag)
+  const busy = state.phase !== 'idle' && !text
   const destination = target(b, pin)
   const android = b.info?.platform === 'android'
   const countdown = timer.started !== null && timer.started + timer.left > now
@@ -85,15 +84,6 @@ export function Live({
     const id = setInterval(() => redraw(n => n + 1), ms)
     return () => clearInterval(id)
   }, [mode, playing])
-  useEffect(() => {
-    if (!android) return
-    const check = () => {
-      if (!document.hidden) void host.battery(false).then(setExempt, () => {})
-    }
-    check()
-    document.addEventListener('visibilitychange', check)
-    return () => document.removeEventListener('visibilitychange', check)
-  }, [android])
 
   function setMode(next: LiveMode) {
     const update: Partial<LiveSettings> = { mode: next, rehearsal: null }
@@ -349,17 +339,14 @@ export function Live({
               ? 'Changes appear on the badge right away. You can close this window or use other apps while it plays.'
               : 'Stream over Bluetooth to a badge with the FOSSASIA F055 service. It keeps playing in the background, your stored messages stay intact, and frames only use the badge’s RAM, not its flash memory.'}
           </p>
-          {android && !exempt && (
-            <Button
-              className="outline battery"
-              icon={BatteryCharging}
-              onClick={() => void host.battery(true)}
-            >
-              Allow long background shows
-            </Button>
+          <BatteryHint android={android} />
+          {text && (
+            <p role="status">
+              A long text is playing on your badge. Stop it under Long text to start a live display.
+            </p>
           )}
-          {connect && !busy && <DevicePicker b={b} pin={pin} setPin={setPin} only="ble" />}
-          {state.error && (
+          {connect && !busy && !text && <DevicePicker b={b} pin={pin} setPin={setPin} only="ble" />}
+          {state.error && !text && (
             <p role="alert" className="warning">
               {state.error}
               {state.phase === 'reconnecting' && ' The show continues on time once the badge is back.'}
@@ -391,13 +378,13 @@ export function Live({
           <Button
             icon={Radio}
             className="primary"
-            disabled={destination?.kind !== 'ble'}
+            disabled={destination?.kind !== 'ble' || text}
             onClick={() => void start()}
           >
             Start broadcast
           </Button>
         ) : (
-          <Button icon={Bluetooth} className="primary" onClick={chooseBadge} disabled={b.busy}>
+          <Button icon={Bluetooth} className="primary" onClick={chooseBadge} disabled={b.busy || text}>
             Choose badge
           </Button>
         )}

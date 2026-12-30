@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 from contextlib import nullcontext
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
@@ -31,7 +32,7 @@ class Badge(FakeBlueZ):
         return [p for p in self.packets if p[2][0] == 3 and p[0] >= since]
 
 
-def exercise(window, studio, badge):
+def tools(studio):
     from PyQt6.QtTest import QTest
 
     def until(check, seconds=8):
@@ -62,6 +63,70 @@ def exercise(window, studio, badge):
             return true
         }})()""")
 
+    page("!!document.querySelector('#message') && !!window.dotwaveReceive")
+    return until, page, click
+
+
+def read_on(window, start, badge):
+    """A long text continues in the tray, waits for its badge and is found again at the same column."""
+    from PyQt6.QtTest import QTest
+
+    studio = start()
+    until, page, click = tools(studio)
+    click("Long text")
+    click("Try a sample")
+    click("Live BLE")
+    page("!!document.querySelector('.device-results .choice[aria-pressed=true]')")
+    click("Start live display")
+    page("document.querySelector('.reader-running')?.textContent.includes('Playing on the badge')")
+    until(lambda: len(badge.pictures()) > 20)
+    studio.close()
+    until(lambda: not studio.isVisible())
+    assert studio.tray.isVisible() and studio.pause_text.isVisible()
+    count = len(badge.pictures())
+    QTest.qWait(3000)
+    assert len(badge.pictures()) > count + 30
+    badge.reachable = False
+    until(lambda: studio.worker.show_request({"op": "showStatus"})["state"] == "reconnecting")
+    QTest.qWait(1500)
+    badge.reachable = True
+    count = len(badge.pictures())
+    until(lambda: len(badge.pictures()) > count + 20)
+    studio.toggle_pause()
+    until(lambda: studio.pause_text.text() == "Resume")
+    QTest.qWait(300)
+    count = len(badge.pictures())
+    QTest.qWait(1200)
+    assert len(badge.pictures()) <= count + 1
+    studio.toggle_pause()
+    until(lambda: len(badge.pictures()) > count + 20)
+
+    # Each new picture must be the one before, moved by exactly one column.
+    pictures = [packet[1:] for _, _, packet in badge.pictures()]
+    seen = [a for a, b in zip(pictures, [None, *pictures], strict=False) if a != b]
+    moved = [a for a, b in pairwise(seen) if a[2:] != b[:-2]]
+    assert len(seen) > 100 and not moved, (len(seen), len(moved))
+    print(f"Qt · {len(seen)} text columns in the tray, across a lost badge and a pause, none skipped")
+
+    studio.stop_and_quit()
+    until(lambda: studio.allow_close and not studio.isVisible())
+    studio.shutdown()
+    at = studio.worker.show.status()["at"]
+    studio = start()
+    until, page, click = tools(studio)
+    click("Long text")
+    place = page("document.querySelector('[aria-label=\"Position in section\"]')?.value")
+    assert int(place) == round(at / 75), (place, at)
+    print(f"Qt · the next start continues at column {place}, where the badge stopped")
+    studio.quitting = studio.allow_close = True
+    studio.shutdown()
+    studio.close()
+
+
+def exercise(window, studio, badge):
+    from PyQt6.QtTest import QTest
+
+    until, page, click = tools(studio)
     page("!!document.querySelector('#message') && !!window.dotwaveReceive")
     click("Live display")
     click("New Year", "document.querySelector('dialog[open]')")
@@ -139,6 +204,16 @@ def run(directory, temp):
             studio.shutdown()
             studio.close()
             app.processEvents()
+
+        def start():
+            again = window.Studio(directory, profile)
+            again.show()
+            return again
+
+        badge.packets.clear()
+        read_on(window, start, badge)
+        kinds = {packet[:2] if packet[0] == 2 else packet[:1] for _, _, packet in badge.packets}
+        assert kinds == {b"\x02\0", b"\x02\x01", b"\x03"}, kinds
 
 
 if __name__ == "__main__":

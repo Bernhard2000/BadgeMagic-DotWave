@@ -15,6 +15,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -67,7 +68,7 @@ public class BackgroundShowTest {
     }
 
     private ShowPlayer begin(ActivityScenario<MainActivity> app) throws Exception {
-        ShowPlayer show = new ShowPlayer("New Year show", "party", () -> {
+        ShowPlayer show = new ShowPlayer("New Year show", "party", false, () -> {
             if (!reachable) throw new IOException("Badge out of range");
             return new ShowPlayer.Link() {
                 @Override public void frame(byte[] packet) throws IOException {
@@ -87,7 +88,7 @@ public class BackgroundShowTest {
             order[i] = i;
         }
         long now = System.currentTimeMillis();
-        show.queue(now, now + 120_000, raw, times, order, false, false);
+        show.queue(now, now + 120_000, raw, times, order, false, false, false);
         app.onActivity(activity -> ShowService.begin(activity, show, () -> {}));
         until("show starts", () -> shown.size() > 2);
         return show;
@@ -174,6 +175,71 @@ public class BackgroundShowTest {
             until("stops from the editor", () -> show.state() == ShowPlayer.State.ENDED);
             await(app, "!document.querySelector('.on-air')");
         }
+    }
+
+    /** Column n of the text holds the number n, so each picture names its place. */
+    @Test public void aTextWaitsInTheBackgroundAndKeepsItsPlace() throws Exception {
+        grantPermissions();
+        List<Integer> places = new CopyOnWriteArrayList<>();
+        ShowPlayer text = new ShowPlayer("Long text", "text-a-1", true, () -> {
+            if (!reachable) throw new IOException("Badge out of range");
+            return new ShowPlayer.Link() {
+                @Override public void frame(byte[] packet) throws IOException {
+                    if (!reachable) throw new IOException("Link lost");
+                    byte[] sent = BadgeProgram.liveCommand(packet);
+                    int place = (sent[1] & 0xff) | (sent[2] << 8);
+                    if (places.isEmpty() || places.get(places.size() - 1) != place) places.add(place);
+                }
+                @Override public void close() { closed++; }
+            };
+        }, System::currentTimeMillis);
+        text.open();
+        int count = 1800;
+        byte[] strip = new byte[(count + 43) * 2];
+        int[] times = new int[count], order = new int[count];
+        for (int i = 0; i < count + 43; i++) {
+            strip[i * 2] = (byte) i;
+            strip[i * 2 + 1] = (byte) (i >> 8);
+        }
+        for (int i = 0; i < count; i++) {
+            times[i] = i * 50;
+            order[i] = i;
+        }
+        text.queue(0, count * 50L, strip, times, order, true, false, true);
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            app.onActivity(activity -> ShowService.begin(activity, text, () -> {}));
+            until("text starts", () -> places.size() > 5);
+            shell("input keyevent KEYCODE_HOME");
+        }
+        shell("input keyevent KEYCODE_SLEEP");
+        int before = places.size();
+        until("goes on with the screen off", () -> places.size() > before + 60);
+
+        String pause = context.getString(R.string.show_pause), resume = context.getString(R.string.show_resume);
+        assertEquals(pause, notification().actions[1].title.toString());
+        notification().actions[1].actionIntent.send();
+        until("offers to resume", () -> resume.contentEquals(notification().actions[1].title));
+        SystemClock.sleep(300);
+        int held = places.size();
+        SystemClock.sleep(1500);
+        assertEquals(held, places.size());
+        notification().actions[1].actionIntent.send();
+        until("resumes", () -> places.size() > held + 20);
+
+        reachable = false;
+        until("notices the lost badge", () -> text.state() == ShowPlayer.State.RECONNECTING);
+        SystemClock.sleep(1500);
+        reachable = true;
+        int lost = places.size();
+        until("continues", () -> places.size() > lost + 20);
+        for (int i = 0; i < places.size(); i++) assertEquals(i, (int) places.get(i));
+
+        notification().actions[0].actionIntent.send();
+        until("stops from its notification", () -> text.state() == ShowPlayer.State.ENDED);
+        until("removes the notification", () -> notification() == null);
+        JSONObject last = ShowService.lastText(context);
+        assertEquals("text-a-1", last.getString("tag"));
+        assertEquals((places.size() - 1) * 50L, last.getLong("at"));
     }
 
     private String evaluate(ActivityScenario<MainActivity> app, String js) throws Exception {

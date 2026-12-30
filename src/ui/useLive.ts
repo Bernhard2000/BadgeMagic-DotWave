@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { display, restoreLive, type LiveSettings } from '../core/onair'
 import { label } from '../core/project'
-import { session } from '../core/session'
+import { isText, session } from '../core/session'
 import { readSetting, writeSetting, type Editor } from './useEditor'
+import { playingText, settleText } from './useReading'
 
 /** Owns the live display outside its dialog. Changes reach a running broadcast at once. */
 export function useLive(ed: Editor) {
@@ -27,7 +28,9 @@ export function useLive(ed: Editor) {
   }, [program, first])
   useEffect(() => {
     // The native player may have outlived an earlier editor.
-    void session.resume(tag => (tag === program.tag ? program : undefined))
+    void session
+      .resume(tag => (tag === program.tag ? program : isText(tag) ? playingText(tag) : undefined))
+      .then(settleText)
   }, [])
   return { settings, change, state, program }
 }

@@ -13,7 +13,10 @@
     <string name="show_channel">Badge show</string>
     <string name="show_running">Playing on your badge</string>
     <string name="show_reconnecting">Badge out of reach. Reconnecting…</string>
+    <string name="show_paused">Paused</string>
     <string name="show_stop">Stop</string>
+    <string name="show_pause">Pause</string>
+    <string name="show_resume">Resume</string>
     <string name="battery_unavailable">Open Android Settings, then Apps, Dotwave, Battery.</string>
     <color name="ink">#17191D</color>
     <color name="lime">#C1F86A</color>

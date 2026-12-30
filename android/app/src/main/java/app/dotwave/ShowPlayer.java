@@ -9,6 +9,8 @@ import java.util.function.LongSupplier;
 /**
  * Plays queued frames at their wall-clock times. It belongs to the process, not to an
  * activity, so a countdown continues while the editor is hidden or gone.
+ * A paced show, such as a long text, has its own clock instead. It waits for the badge,
+ * so no column of the text is lost.
  */
 final class ShowPlayer {
     interface Link extends AutoCloseable {
@@ -19,7 +21,11 @@ final class ShowPlayer {
     enum State { CONNECTING, PLAYING, RECONNECTING, ENDED }
 
     static final long REFRESH = 5000, STARVED = 120_000;
+    /** A text has no end time. Stop looking for its badge after this long. */
+    static final long ABSENT = 1_800_000;
+    private static final long WAITING = Long.MIN_VALUE;
     final String title, tag;
+    final boolean paced;
     private final Connector connector;
     private final LongSupplier clock;
     private final long started;
@@ -28,11 +34,14 @@ final class ShowPlayer {
     private final Cues cues = new Cues();
     private State state = State.CONNECTING;
     private String error = "";
+    private boolean paused;
 
     // Only the thread that calls step().
     private Link link;
     private byte[] sent;
-    private long sentAt, retryAt;
+    private long sentAt, retryAt, lostAt;
+    // Between the clock and the time of a text.
+    private long offset = WAITING;
     private int failures;
 
     private volatile boolean stopping;
@@ -42,9 +51,10 @@ final class ShowPlayer {
     private ScheduledFuture<?> next;
     private int chain;
 
-    ShowPlayer(String title, String tag, Connector connector, LongSupplier clock) {
+    ShowPlayer(String title, String tag, boolean paced, Connector connector, LongSupplier clock) {
         this.title = title;
         this.tag = tag;
+        this.paced = paced;
         this.connector = connector;
         this.clock = clock;
         started = clock.getAsLong();
@@ -86,13 +96,13 @@ final class ShowPlayer {
         if (before != state()) changed.run();
     }
 
-    void queue(long from, long to, byte[] raw, int[] times, int[] order, boolean replace, boolean last)
+    void queue(long from, long to, byte[] raw, int[] times, int[] order, boolean scroll, boolean replace, boolean last)
             throws IOException {
         synchronized (this) {
             if (state == State.ENDED || stopping) {
                 throw new IOException("Live display has ended. Start a new session.");
             }
-            cues.add(from, to, raw, times, order, replace, last);
+            cues.add(from, to, raw, times, order, scroll, replace, last);
         }
         wake();
     }
@@ -104,6 +114,17 @@ final class ShowPlayer {
         wake();
     }
 
+    void pause(boolean enabled) {
+        synchronized (this) {
+            if (!paced || state == State.ENDED) return;
+            paused = enabled;
+        }
+        wake();
+        changed.run();
+    }
+
+    synchronized boolean paused() { return paused; }
+    synchronized long at() { return Math.max(0, cues.at()); }
     synchronized State state() { return state; }
     synchronized String error() { return error; }
     synchronized long until() { return cues.until(); }
@@ -127,11 +148,32 @@ final class ShowPlayer {
 
     private long lost(Exception reason, long now) {
         close();
-        failures++;
+        if (failures++ == 0) lostAt = now;
         String text = reason.getMessage();
         set(State.RECONNECTING, text == null ? "Connection lost." : text);
         retryAt = now + Math.min(20_000, 1000L << Math.min(failures, 5));
         return stopping ? 0 : 1000;
+    }
+
+    /** The time of a text. It stands still during a pause or without a badge. Guarded by this. */
+    private long pace(long now) {
+        long before = cues.at(), following = cues.following();
+        if (paused || link == null) {
+            offset = WAITING;
+            return Math.max(0, before);
+        }
+        if (offset == WAITING) {
+            if (before < 0 && following < 0) return 0;
+            offset = now - (before < 0 ? following : before);
+        }
+        // The phone's clock may be corrected backwards.
+        if (before >= 0) offset = Math.min(offset, now - before);
+        if (following >= 0 && following <= now - offset) {
+            // Show every column. Make up for one late step at most, so the pace stays even.
+            cues.advance();
+            offset = Math.max(offset, now - following - (before < 0 ? 0 : following - before));
+        }
+        return now - offset;
     }
 
     /** Do the work that is due. Returns milliseconds to wait, or −1 once finished. */
@@ -140,14 +182,16 @@ final class ShowPlayer {
         long now = clock.getAsLong();
         byte[] picture;
         boolean finished;
-        long until;
+        long until, place;
         synchronized (this) {
-            picture = cues.due(now);
-            finished = cues.finished(now);
+            place = paced ? pace(now) : now;
+            picture = paced ? cues.current() : cues.due(now);
+            finished = cues.finished(place);
             until = cues.until();
         }
         if (finished) return end("");
-        if (now >= (until == 0 ? started : until) + STARVED) {
+        if (paced && link == null && now - lostAt >= ABSENT) return end("The badge did not come back.");
+        if ((until == 0 ? now - started : place - until) >= STARVED) {
             return end("The editor stopped supplying frames.");
         }
         if (link == null) {
@@ -170,7 +214,8 @@ final class ShowPlayer {
             sentAt = now;
         }
         synchronized (this) {
-            return cues.pause(clock.getAsLong());
+            if (paused) return 1000;
+            return cues.pause(clock.getAsLong() - (paced && offset != WAITING ? offset : 0));
         }
     }
 }

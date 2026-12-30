@@ -1,4 +1,5 @@
 import { button, calls, clicks, download, draft, expect, open, sampleSections, test } from './editor'
+import { stepMs } from '../../src/core/text'
 
 test('USB waits for confirmation, validates selections and can retry a partial write', async ({
   editor: p,
@@ -118,9 +119,7 @@ test('reader previews, bookmarks, sends a section and cancels an active timed qu
   expect((await calls(p, 'awake')).map(r => r.enabled)).toEqual([true, false, true, false])
 })
 
-test('live BLE frames use acknowledgements, close cleanly and never fall back to a persistent write', async ({
-  editor: p,
-}) => {
+test('a live text is handed to the native player and never becomes a stored write', async ({ editor: p }) => {
   await open(p, true)
   await clicks(p, 'Long text')
   await p.locator('#story').fill('Keep moving.')
@@ -130,17 +129,34 @@ test('live BLE frames use acknowledgements, close cleanly and never fall back to
   await expect(p.getByRole('alert')).toContainText('F055 service not present.')
   await p.evaluate(() => (window.testPlan = 'success'))
   await clicks(p, 'Start live display')
-  await expect.poll(async () => (await calls(p, 'liveFrame')).length).toBeGreaterThan(2)
-  await clicks(p, 'Stop')
-  await expect(p.getByRole('alert')).toContainText('Stopped at section 1')
-  const data = Buffer.from((await calls(p, 'liveFrame'))[0].data, 'base64')
-  expect(data[0]).toBe(3)
-  expect(data.length).toBe(89)
-  expect(await calls(p, 'liveStop')).toHaveLength(1)
-  expect(await calls(p, 'write')).toHaveLength(0)
+  const running = p.locator('.reader-running')
+  await expect(running).toContainText('Playing on the badge')
+  await expect.poll(async () => (await calls(p, 'showQueue')).length).toBe(1)
+  const [start] = (await calls(p, 'showStart')).slice(-1)
+  expect(start).toMatchObject({ paced: true, title: 'Long text' })
+  const [chunk] = await calls(p, 'showQueue')
+  expect(chunk).toMatchObject({ scroll: true, replace: false, last: true, from: 0 })
+  expect(Buffer.from(chunk.frames!, 'base64').length).toBe((chunk.times!.length + 43) * 2)
+
+  // The window can be closed. The header leads back, and other live displays wait.
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.reader')).toHaveCount(0)
+  await clicks(p, 'Live display')
+  await expect(p.getByText('A long text is playing on your badge.', { exact: false })).toBeVisible()
+  await expect(button(p, 'Choose badge')).toBeDisabled()
+  await p.keyboard.press('Escape')
+  await p.locator('.on-air').click()
+  await expect(running).toContainText('Section 1 of 1')
+  await p.evaluate(() => Object.assign(window.testShow, { state: 'reconnecting', error: 'Out of range' }))
+  await expect(running).toContainText('Looking for the badge…')
+  await expect(p.locator('.on-air')).toContainText('Reconnecting')
+  await p.evaluate(at => Object.assign(window.testShow, { state: 'ended', at, error: '' }), chunk.to! - 75)
+  await expect(p.locator('.reader-success')).toContainText('Finished the text.')
+  await expect(p.getByRole('slider', { name: 'Position in section' })).toHaveValue('0')
+  for (const op of ['write', 'liveStart', 'liveFrame']) expect(await calls(p, op)).toHaveLength(0)
 })
 
-test('an exact long-text bookmark survives closing and resumes on the same BLE frame', async ({
+test('the exact place in a text survives pausing, closing the window and a lost editor', async ({
   editor: p,
 }) => {
   await open(p, true)
@@ -154,30 +170,72 @@ test('an exact long-text bookmark survives closing and resumes on the same BLE f
   expect(from).toBeGreaterThan(100)
   await clicks(p, 'Live BLE')
   await clicks(p, 'Start live display')
-  await expect.poll(async () => (await calls(p, 'liveFrame')).length).toBeGreaterThan(4)
+  const running = p.locator('.reader-running')
+  await expect(running).toContainText('Section 2 of ' + sampleSections)
+  await expect.poll(async () => (await calls(p, 'showQueue')).length).toBeGreaterThan(0)
   await clicks(p, 'Pause')
-  await expect(p.locator('.reader-running')).toContainText('Paused')
-  await p.evaluate(() => window.dispatchEvent(new Event('dotwave-save', { cancelable: true })))
-  const saved = await p.evaluate(() => JSON.parse(localStorage.getItem('dw.reader')!))
-  const stream = await calls(p, 'liveFrame')
-  await clicks(p, 'Stop')
-  await expect(seek).toHaveValue(String(saved.position))
-  expect(saved.position).toBeGreaterThan(from)
-  expect(saved.page).toBe(1)
+  await expect(running).toContainText('Paused')
+  expect((await calls(p, 'showPause')).map(c => c.paused)).toEqual([true])
+
+  // The badge moved on by exactly 200 columns, then someone stopped it from the notification.
+  const [{ from: begin }] = await calls(p, 'showQueue')
+  await p.evaluate(at => Object.assign(window.testShow, { state: 'ended', at }), begin! + 200 * stepMs(6))
+  await expect(p.locator('.reader-success')).toContainText('Stopped.')
+  await expect(seek).toHaveValue(String(from + 200))
   await p.keyboard.press('Escape')
   await p.reload()
   await clicks(p, 'Long text')
-  await expect(seek).toHaveValue(String(saved.position))
+  await expect(seek).toHaveValue(String(from + 200))
+
+  // The editor is gone while the badge goes on and ends. The next start reads the last report.
   await clicks(p, 'Live BLE')
   await clicks(p, 'Start live display')
-  await expect.poll(async () => (await calls(p, 'liveFrame')).length).toBeGreaterThan(1)
-  await clicks(p, 'Stop')
-  expect((await calls(p, 'liveFrame'))[0].data).toEqual(stream.at(-1)!.data)
+  await expect(running).toContainText('Playing on the badge')
+  const tag = (await calls(p, 'showStart')).at(-1)!.tag!
+  const again = (await calls(p, 'showQueue')).at(0)!.from!
+  await p.addInitScript(show => Object.assign(window.testShow, show), {
+    state: 'ended',
+    tag,
+    at: again + 77 * stepMs(6),
+  })
+  await p.reload()
+  await clicks(p, 'Long text')
+  await expect(seek).toHaveValue(String(from + 277))
   await clicks(p, 'Restart section')
+  await p.keyboard.press('Escape')
+  await p.reload()
+  await clicks(p, 'Long text')
   await expect(seek).toHaveValue('0')
   await clicks(p, 'USB queue')
   await expect(seek).toHaveCount(0)
   expect(await calls(p, 'write')).toHaveLength(0)
+})
+
+test('a reloaded editor finds a running text and continues to supply it', async ({ editor: p }) => {
+  await open(p, true)
+  await clicks(p, 'Long text')
+  await clicks(p, 'Try a sample')
+  await clicks(p, 'Live BLE')
+  await clicks(p, 'Start live display')
+  await expect(p.locator('.reader-running')).toContainText('Playing on the badge')
+  const tag = (await calls(p, 'showStart')).at(-1)!.tag!
+  const step = stepMs(6)
+  await p.addInitScript(show => Object.assign(window.testShow, show), {
+    state: 'playing',
+    title: 'Long text',
+    tag,
+    at: 6000 * step,
+    until: 8000 * step,
+  })
+  await p.reload()
+  await expect(p.locator('.on-air')).toContainText('Long text')
+  await expect.poll(async () => (await calls(p, 'showQueue')).length).toBeGreaterThan(0)
+  expect((await calls(p, 'showQueue'))[0]).toMatchObject({ from: 8000 * step, replace: false, scroll: true })
+  await p.locator('.on-air').click()
+  await expect(p.locator('.reader-running')).toContainText('Section 2 of ' + sampleSections)
+  await clicks(p, 'Stop')
+  await expect(p.locator('.on-air')).toHaveCount(0)
+  await expect(p.getByLabel('Section number')).toHaveValue('2')
 })
 
 test('long pastes and million-character UTF-8 files stay intact, pause, export and restore', async ({

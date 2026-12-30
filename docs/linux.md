@@ -77,7 +77,7 @@ Turn on Bluetooth in desktop settings and put the badge in its Bluetooth transfe
 
 The New Year show and the other live displays run in their own player. Close the window and the show continues with an icon in the system tray. Click it to return, or stop the show from its menu. Starting Dotwave again brings back the running window. On desktops without a tray, the window minimizes instead of closing.
 
-The player asks logind to prevent sleep while a show runs, including when a laptop lid closes. If your system refuses that, keep the lid open. If the badge goes out of range, the player reconnects and continues at the current second. Long text streaming and games end with their dialog, and any other live session ends after 15 seconds without a frame.
+The player asks logind to prevent sleep while a show runs, including when a laptop lid closes. If your system refuses that, keep the lid open. If the badge goes out of range, the player reconnects and continues at the current second. A long text waits instead and continues at the same column. Its tray menu also has **Pause**. Games end with their dialog, and any other live session ends after 15 seconds without a frame.
 
 ## Identify the installed firmware
 

@@ -14,13 +14,23 @@ export type Program = {
   anchor: number
   end?: number
   at: (ms: number) => Pixels
+  /**
+   * A long text has its own time, which starts at 0 with its first column. The host waits
+   * for a slow radio, a lost badge or a pause instead of skipping columns.
+   * `strip` returns the columns that pass by, beginning with the left edge of picture `first`.
+   */
+  text?: { from: number; strip: (first: number, count: number) => Pixels }
 }
+/** Texts are recognized by their tag, even after a reload without their program. */
+export const isText = (tag: string) => tag.startsWith('text-')
 export type Chunk = {
   from: number
   to: number
   frames: string
   times: number[]
   order: number[]
+  /** The frames are one strip, and `order` names the first column of each picture. */
+  scroll?: true
   last: boolean
 }
 export const CHUNK_MS = 5 * 60_000
@@ -29,9 +39,30 @@ export const AHEAD_MS = 12 * 3_600_000 - CHUNK_MS
 /** Fast playlists change up to 40 times per second. Hosts hold 600,000 waiting changes. */
 export const MAX_WAITING = 400_000
 
+const pack = (columns: Pixels) => {
+  const raw = new Uint8Array(columns.length * 2)
+  const view = new DataView(raw.buffer)
+  columns.forEach((n, x) => view.setUint16(x * 2, n, true))
+  return bytes64(raw)
+}
+
 export function render(program: Program, from: number, to: number): Chunk {
-  const { grid, anchor, end } = program
+  const { grid, anchor, end, text } = program
   const stop = end === undefined ? to : Math.min(to, end)
+  if (text) {
+    const count = Math.ceil((stop - from) / grid)
+    const order = Array.from({ length: count }, (_, i) => i)
+    const frames = pack(text.strip(Math.round(from / grid), count + WIDTH - 1))
+    return {
+      from,
+      to: stop,
+      frames,
+      times: order.map(i => i * grid),
+      order,
+      scroll: true,
+      last: stop === end,
+    }
+  }
   const known = new Map<string, number>()
   const unique: Pixels[] = []
   const times: number[] = []
@@ -52,24 +83,33 @@ export function render(program: Program, from: number, to: number): Chunk {
   let next = anchor + Math.ceil((from - anchor) / grid) * grid
   if (next === from) next += grid
   for (; next < stop; next += grid) cue(next)
-  const raw = new Uint8Array(unique.length * WIDTH * 2)
-  const view = new DataView(raw.buffer)
-  unique.forEach((pixels, i) => pixels.forEach((n, x) => view.setUint16((i * WIDTH + x) * 2, n, true)))
-  return { from, to: stop, frames: bytes64(raw), times, order, last: stop === end }
+  return { from, to: stop, frames: pack(unique.flat()), times, order, last: stop === end }
 }
 
 export type Phase = 'idle' | 'connecting' | 'playing' | 'reconnecting' | 'stopping'
-export type SessionState = { phase: Phase; tag: string; title: string; device: string; error: string }
-export type SessionIO = Pick<typeof host, 'showStart' | 'showQueue' | 'showStatus' | 'showStop'> & {
+export type SessionState = {
+  phase: Phase
+  tag: string
+  title: string
+  device: string
+  paused: boolean
+  error: string
+}
+export type SessionIO = Pick<
+  typeof host,
+  'showStart' | 'showQueue' | 'showStatus' | 'showPause' | 'showStop'
+> & {
   now: () => number
   hidden: () => boolean
 }
-const idle: SessionState = { phase: 'idle', tag: '', title: '', device: '', error: '' }
+const idle: SessionState = { phase: 'idle', tag: '', title: '', device: '', paused: false, error: '' }
 
 export class Session {
   state = idle
   private listeners = new Set<() => void>()
-  private program: Program | undefined
+  program: Program | undefined
+  /** Where a text was at the last report, and how fast it moved since the one before. */
+  private place = { at: 0, seen: 0, rate: 1 }
   private queued = 0
   private last = false
   private chunks: { to: number; count: number }[] = []
@@ -98,22 +138,27 @@ export class Session {
     if (this.active) throw new Error('Stop the live display first.')
     if (target.kind !== 'ble') throw new Error('A live display needs a Bluetooth badge with F055.')
     this.program = program
-    this.set({ phase: 'connecting', tag: program.tag, title: program.title, device, error: '' })
+    this.set({ ...idle, phase: 'connecting', tag: program.tag, title: program.title, device })
     try {
-      await this.io.showStart(target, program.title, program.tag)
+      await this.io.showStart(target, program.title, program.tag, !!program.text)
     } catch (e) {
       this.finish(errorText(e))
       return false
     }
-    this.queued = 0
+    this.queued = program.text?.from ?? 0
+    this.chunks = []
     this.last = false
+    this.place = { at: this.queued, seen: this.io.now(), rate: 1 }
     this.set({ phase: 'playing' })
     this.watch()
     await this.fill()
     return true
   }
 
-  /** Continue a show that outlived the page. Without a program it plays what is already queued. */
+  /**
+   * Continue a show that outlived the page. Without a program it plays what is already queued.
+   * Returns the last report, which also tells where a finished text stopped.
+   */
   async resume(rebuild: (tag: string) => Program | undefined) {
     if (this.active) return
     let status: ShowStatus
@@ -122,18 +167,36 @@ export class Session {
     } catch {
       return
     }
-    if (status.state === 'idle' || status.state === 'ended' || this.active) return
+    if (status.state === 'idle' || status.state === 'ended' || this.active) return status
     this.program = rebuild(status.tag)
     this.queued = Math.max(status.until, 0)
     this.last = !this.program
-    this.set({ phase: status.state, tag: status.tag, title: status.title, device: '', error: '' })
+    this.place = { at: status.at ?? 0, seen: this.io.now(), rate: 1 }
+    const { state: phase, tag, title, paused = false } = status
+    this.set({ ...idle, phase, tag, title, paused })
     this.watch()
     void this.fill()
+    return status
+  }
+
+  /** The current time of a text. Between two reports it is estimated from its pace. */
+  position() {
+    const { at, seen, rate } = this.place
+    const { phase, paused } = this.state
+    const moving = phase === 'playing' && !paused
+    return at + (moving ? rate * Math.min(this.io.now() - seen, 2 * this.poll) : 0)
+  }
+
+  async pause(paused: boolean) {
+    if (!isText(this.state.tag)) return
+    this.place = { at: this.position(), seen: this.io.now(), rate: 1 }
+    this.set({ paused })
+    await this.io.showPause(paused).catch(() => {})
   }
 
   /** Replace everything from now on, for example after a point was scored. */
   update(program: Program) {
-    if (!this.active || this.state.phase === 'stopping') return
+    if (!this.active || this.state.phase === 'stopping' || isText(this.state.tag)) return
     this.program = program
     this.revision++
     this.queued = 0
@@ -155,7 +218,6 @@ export class Session {
 
   private finish(error = '') {
     clearInterval(this.timer)
-    this.program = undefined
     this.revision++
     this.state = { ...idle, error }
     for (const listener of this.listeners) listener()
@@ -169,9 +231,19 @@ export class Session {
     try {
       const status = await this.io.showStatus()
       if (!this.active) return
+      if ('at' in status && status.at !== undefined) {
+        const seen = this.io.now()
+        const passed = seen - this.place.seen
+        const rate = passed > 0 ? Math.max(0, Math.min(1, (status.at - this.place.at) / passed)) : 1
+        this.place = { at: status.at, seen, rate }
+      }
       if (status.state === 'idle' || status.state === 'ended') return this.finish(status.error ?? '')
-      if (this.state.phase !== 'stopping' && this.state.phase !== status.state)
-        this.set({ phase: status.state, error: status.error ?? '' })
+      const paused = status.paused ?? false
+      if (
+        this.state.phase !== 'stopping' &&
+        (this.state.phase !== status.state || this.state.paused !== paused)
+      )
+        this.set({ phase: status.state, paused, error: status.error ?? '' })
     } catch {
       // The host answers again after a pause. Its player does not depend on this page.
     }
@@ -184,9 +256,10 @@ export class Session {
     try {
       while (this.program && this.active && this.state.phase !== 'stopping' && !this.last) {
         const { program, revision, queued } = this
-        const now = this.io.now()
+        const now = program.text ? this.place.at : this.io.now()
         if (queued >= now + AHEAD_MS) break
-        const replace = queued <= now
+        // The host waits when a text runs out of columns, so nothing is ever replaced.
+        const replace = !program.text && queued <= now
         this.chunks = replace ? [] : this.chunks.filter(chunk => chunk.to > now)
         if (this.chunks.reduce((sum, chunk) => sum + chunk.count, 0) > MAX_WAITING) break
         const from = replace ? now : queued
@@ -194,7 +267,9 @@ export class Session {
           this.last = true
           break
         }
-        const chunk = render(program, from, from + CHUNK_MS)
+        // Every chunk of a text begins with a new column.
+        const span = program.text ? Math.floor(CHUNK_MS / program.grid) * program.grid : CHUNK_MS
+        const chunk = render(program, from, from + span)
         await this.io.showQueue({ ...chunk, replace })
         if (revision !== this.revision) continue
         this.queued = chunk.to

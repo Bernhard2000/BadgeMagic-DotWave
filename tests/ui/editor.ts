@@ -20,12 +20,25 @@ type Call = {
   times?: number[]
   replace?: boolean
   title?: string
+  tag?: string
+  frames?: string
+  scroll?: boolean
+  paced?: boolean
+  paused?: boolean
 }
 declare global {
   interface Window {
     testCalls: Call[]
     testPlan: 'success' | 'hold' | 'fail' | 'locked'
-    testShow: { state: string; title: string; tag: string; until: number; error: string }
+    testShow: {
+      state: string
+      title: string
+      tag: string
+      until: number
+      at: number
+      paused: boolean
+      error: string
+    }
   }
 }
 export const test = base.extend<{ editor: Page }>({
@@ -49,7 +62,7 @@ export async function open(page: Page, native = false) {
     await page.addInitScript(() => {
       window.testCalls = []
       window.testPlan = 'success'
-      window.testShow = { state: 'idle', title: '', tag: '', until: 0, error: '' }
+      window.testShow = { state: 'idle', title: '', tag: '', until: 0, at: 0, paused: false, error: '' }
       window.Dotwave = {
         postMessage(json) {
           const call: Call = JSON.parse(json)
@@ -85,7 +98,11 @@ export async function open(page: Page, native = false) {
               case 'showStop':
                 window.testShow.state = 'ended'
                 return reply(true)
+              case 'showPause':
+                window.testShow.paused = call.paused!
+                return reply(true)
               case 'showQueue':
+                if (call.scroll && !window.testShow.until) window.testShow.at = call.from!
                 window.testShow.until = call.to!
                 return reply(true)
               case 'battery':
@@ -93,7 +110,14 @@ export async function open(page: Page, native = false) {
               case 'showStart':
                 if (window.testPlan === 'fail')
                   return window.dotwaveReceive!({ id, error: 'F055 service not present.' })
-                Object.assign(window.testShow, { ...call, state: 'playing', error: '' })
+                Object.assign(window.testShow, {
+                  ...call,
+                  state: 'playing',
+                  until: 0,
+                  at: 0,
+                  paused: false,
+                  error: '',
+                })
                 return reply(true)
               case 'liveStart':
                 if (window.testPlan === 'fail')

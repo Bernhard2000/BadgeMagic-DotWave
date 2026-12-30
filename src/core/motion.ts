@@ -23,9 +23,37 @@ export const animationPresets = [
   'Dissolve',
   'Spin',
   'Float',
+  'Typewriter',
+  'Zoom',
+  'Shake',
+  'Explode',
+  'Rain',
+  'Fire',
+  'Roll',
+  'Blinds',
 ] as const
 export type Preset = (typeof animationPresets)[number]
+/** Move single LEDs. `place` returns the new position of each lit one. */
+function scatter(pixels: Pixels, place: (x: number, y: number) => [number, number]): Pixels {
+  const next = blank(pixels.length)
+  pixels.forEach((column, x) => {
+    for (let y = 0; y < HEIGHT; y++) {
+      if (!(column & (1 << y))) continue
+      const [nx, ny] = place(x, y).map(Math.round)
+      if (nx >= 0 && nx < next.length && ny >= 0 && ny < HEIGHT) next[nx] |= 1 << ny
+    }
+  })
+  return next
+}
+/** 0 while hidden, 1 while complete: appear, stay for a while, then leave. */
+const appear = (phase: number) => clamp(phase < 0.42 ? phase / 0.33 : (1 - phase) / 0.25, 0, 1)
 export function animate(pixels: Pixels, preset: Preset, count = 12): Pixels[] {
+  const first = Math.max(
+    0,
+    pixels.findIndex(p => p),
+  )
+  let last = pixels.length - 1
+  while (last > first && !pixels[last]) last--
   return Array.from({ length: count }, (_, i) => {
     const phase = i / count,
       angle = Math.PI * phase * 2
@@ -59,6 +87,69 @@ export function animate(pixels: Pixels, preset: Preset, count = 12): Pixels[] {
             if (((x * 37 + y * 13 + x * y * 17) % 47) / 47 < (1 - Math.cos(angle)) * 0.45) n &= ~(1 << y)
           return n
         })
+      case 'Typewriter': {
+        const typing = Math.max(1, Math.round(count * 0.66))
+        const edge = first + Math.round(((last - first + 1) * Math.min(i + 1, typing)) / typing)
+        return pixels.map((p, x) => (x < edge ? p : x < edge + 2 && i % 2 === 0 ? 0b01111111110 : 0))
+      }
+      case 'Zoom': {
+        const size = Math.max(0.12, appear(phase + 0.5 / count))
+        return pixels.map((_, x) => {
+          const source = pixels[Math.round(21.5 + (x - 21.5) / size)] || 0
+          let column = 0
+          for (let y = 0; y < HEIGHT; y++)
+            if (source & (1 << Math.round(5 + (y - 5) / size)) && Math.abs(y - 5) <= 5 * size)
+              column |= 1 << y
+          return column
+        })
+      }
+      case 'Shake':
+        return translate(pixels, [0, 2, -2, 1, -1, 0][i % 6], [0, -1, 1, 1, -1, 0][(i * 5) % 6])
+      case 'Explode': {
+        const force = 1 - appear(phase + 0.5 / count)
+        return scatter(pixels, (x, y) => {
+          const speed = 1 + (((x * 17 + y * 31) % 13) / 13) * 2
+          return [x + (x - 21.5) * force * speed, y + (y - 5 || 0.6) * force * speed * 1.6]
+        })
+      }
+      case 'Rain': {
+        const show = appear(phase + 0.5 / count)
+        const leaving = phase >= 0.42
+        return pixels.map((p, x) => {
+          const delay = ((x * 7 + 3) % 11) / 11
+          const drop = Math.round((1 - clamp(show * 2 - delay, 0, 1)) * HEIGHT)
+          return shiftY(p, leaving ? drop : -drop)
+        })
+      }
+      case 'Fire':
+        return pixels.map((p, x) => {
+          const height = Math.round(
+            2.2 +
+              1.3 * Math.sin(x * 0.9 + angle) +
+              1.2 * Math.sin(x * 1.7 - angle * 2) +
+              Math.sin(x * 2.9 + angle * 3),
+          )
+          // Leave a dark outline so the artwork stays readable.
+          const near = [-1, 0, 1].reduce((mask, dx) => {
+            const n = pixels[x + dx] || 0
+            return mask | n | (n << 1) | (n >> 1)
+          }, 0)
+          let flame = 0
+          for (let y = 0; y < clamp(height, 0, 6); y++) flame |= 1 << (HEIGHT - 1 - y)
+          return p | (flame & ~near)
+        })
+      case 'Roll': {
+        // One blank row separates the end from the beginning.
+        const turn = Math.round(phase * (HEIGHT + 1))
+        return pixels.map(p => (shiftY(p, turn) | shiftY(p, turn - HEIGHT - 1)) & MASK)
+      }
+      case 'Blinds': {
+        const open = Math.round(appear(phase + 0.5 / count) * 4)
+        return pixels.map(p => {
+          for (let y = 0; y < HEIGHT; y++) if (y % 4 >= open) p &= ~(1 << y)
+          return p
+        })
+      }
     }
   })
 }

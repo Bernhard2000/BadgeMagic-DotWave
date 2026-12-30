@@ -15,6 +15,7 @@ import {
   Images,
   ImageDown,
   Layers3,
+  LayoutTemplate,
   PartyPopper,
   Pencil,
   PencilLine,
@@ -45,6 +46,7 @@ import { Reader } from './ui/Reader'
 import { Live } from './ui/Live'
 import { useLive } from './ui/useLive'
 import { Projects } from './ui/Projects'
+import { Templates } from './ui/Templates'
 import { Firmware } from './ui/Firmware'
 import { Guide } from './ui/Guide'
 import { Codes } from './ui/Codes'
@@ -93,7 +95,18 @@ function Studio() {
   const [brush, setBrush] = useState<Brush>(defaultBrush)
   const [onion, setOnion] = useState(false)
   const [dialog, setDialog] = useState<
-    'art' | 'qr' | 'reader' | 'send' | 'device' | 'export' | 'live' | 'projects' | 'help' | 'firmware' | null
+    | 'art'
+    | 'qr'
+    | 'reader'
+    | 'send'
+    | 'device'
+    | 'export'
+    | 'live'
+    | 'projects'
+    | 'templates'
+    | 'help'
+    | 'firmware'
+    | null
   >(null)
   const close = () => {
     setDialog(null)
@@ -389,6 +402,7 @@ function Studio() {
             { text: 'Save to library', icon: BookmarkPlus, run: saveClip },
             { text: 'Export artwork', icon: ImageDown, run: exportClip, shortcut: 'Ctrl E' },
             null,
+            { text: 'Templates', icon: LayoutTemplate, run: () => setDialog('templates') },
             { text: 'New Year show', icon: PartyPopper, run: openParty },
             { text: 'Load demo', icon: Layers3, run: () => reset(true) },
             { text: 'Badge firmware', icon: Cpu, run: () => setDialog('firmware') },
@@ -445,6 +459,7 @@ function Studio() {
           showReader={showReader}
           showQr={() => setDialog('qr')}
           showLive={() => setDialog('live')}
+          showTemplates={() => setDialog('templates')}
           ask={setAsk}
         />
         <main>
@@ -561,6 +576,9 @@ function Studio() {
       )}
       {dialog === 'projects' && (
         <Projects ed={ed} saving={saving} close={close} color={color} notify={notify} />
+      )}
+      {dialog === 'templates' && (
+        <Templates ed={ed} color={color} close={close} replace={p => saving.open(p)} notify={notify} />
       )}
       {dialog === 'help' && <Guide close={close} />}
       {dialog === 'export' && (

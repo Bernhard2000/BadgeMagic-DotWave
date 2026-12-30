@@ -5,6 +5,7 @@ import {
   Copy,
   Ellipsis,
   GripVertical,
+  LayoutTemplate,
   PencilLine,
   Plus,
   QrCode,
@@ -43,6 +44,7 @@ export function Sidebar({
   showQr,
   showReader,
   showLive,
+  showTemplates,
   ask,
   color,
   select,
@@ -52,6 +54,7 @@ export function Sidebar({
   showQr: () => void
   showReader: () => void
   showLive: () => void
+  showTemplates: () => void
   ask: (a: Ask) => void
   color: string
   select: (i: number) => void
@@ -174,6 +177,9 @@ export function Sidebar({
           label="Add message"
         >
           Add <span>{messages.length}/8</span>
+        </Button>
+        <Button icon={LayoutTemplate} onClick={showTemplates}>
+          Templates
         </Button>
         <Button icon={ScrollText} onClick={showReader}>
           Long text

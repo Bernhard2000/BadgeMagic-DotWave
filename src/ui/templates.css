@@ -1,0 +1,62 @@
+.template-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.template-group h3 {
+  font-size: 14px;
+  margin: 20px 0 9px;
+}
+.template-group > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.template-group button {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  text-align: left;
+  font-size: 13px;
+  color: #d5d6dd;
+  background: #24252a;
+  border-radius: 10px;
+}
+.template-group button:hover {
+  background: #2d2f35;
+}
+.template-group canvas {
+  width: 100%;
+  display: block;
+}
+.template-detail {
+  display: grid;
+  gap: 14px;
+  margin-top: 18px;
+}
+.template-detail label {
+  display: grid;
+  gap: 6px;
+  max-width: 420px;
+  font-size: 13px;
+  color: #c5c6cf;
+}
+.template-detail p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.templates footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+}
+@media (max-width: 640px) {
+  .template-group > div {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .templates footer .button {
+    padding-inline: 10px;
+    font-size: 13px;
+  }
+}

@@ -26,7 +26,7 @@ test('phone editing, panning, slot selection and Android Back support', async ({
   await clicks(p, 'Export selected design')
   await expect(p.getByRole('dialog', { name: 'Export artwork' })).toBeVisible()
   expect(await back()).toBe(true)
-  await expect(p.getByRole('dialog', { name: 'Clipart library' })).toBeVisible()
+  await expect(p.getByRole('dialog', { name: 'Library' })).toBeVisible()
   expect(await back()).toBe(true)
   expect(await back()).toBe(false)
   await clicks(p, 'Motion')

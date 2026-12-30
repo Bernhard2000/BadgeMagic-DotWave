@@ -46,8 +46,18 @@ import './library.css'
 
 type Item = Clip & { category: string; inline?: string; user?: boolean; group?: string }
 const GROUP = 'group:'
+/** Still clipart and animated scenes have separate shelves. */
+export type Shelf = 'Clipart' | 'Scenes' | 'Favorites' | 'My art'
+const shelves = [
+  ['Clipart', Images],
+  ['Scenes', Film],
+  ['Favorites', Heart],
+  ['My art', Bookmark],
+] as const
 const catalog: Item[] = designs()
 const categories = Array.from(new Set(icons.map(i => i.category))).sort()
+const heading = (item: Item) =>
+  item.user ? (item.frames.length > 1 ? 'My animations' : 'My drawings') : item.category
 const favKey = (item: Item) => (item.user ? 'custom-' + item.name + item.frames[0].join('.') : item.id)
 
 function PixelMark({ columns }: { columns: Pixels }) {
@@ -78,6 +88,7 @@ export function Library({
   ed,
   art,
   picks,
+  shelf = 'Clipart',
   incoming,
   draw,
   camera,
@@ -90,6 +101,7 @@ export function Library({
   ed: Editor
   art: ArtLibrary
   picks: QuickPicks
+  shelf?: Shelf
   incoming?: File
   draw: (item: Clip) => boolean
   camera: boolean
@@ -100,7 +112,7 @@ export function Library({
   stamp: (p: Pixels) => void
 }) {
   const { project, message } = ed
-  const [category, setCategory] = useState('All')
+  const [category, setCategory] = useState<string>(shelf)
   const [search, query] = useState('')
   const [selected, choose] = useState('coffee')
   const [fav, setFav] = useState(favorites)
@@ -116,25 +128,33 @@ export function Library({
     () => [...art.items.map(item => ({ ...item, user: true, category: 'My art' })), ...catalog],
     [art.items],
   )
-  const visible = useMemo(() => {
+  const still = category === 'Clipart' || categories.includes(category)
+  const { visible, total, elsewhere } = useMemo(() => {
     const shortcut = /^:([a-z0-9-]+):$/.exec(search.trim().toLowerCase())?.[1]
     const q = search.trim().toLowerCase().replace(/[-: ]/g, '')
-    return all.filter(
-      i =>
-        (category === 'All' ||
-          category === i.category ||
-          (category.startsWith(GROUP) && i.user && i.group === category.slice(GROUP.length)) ||
-          (category === 'Favorites' && fav.includes(favKey(i))) ||
-          (category === 'Icons' && i.inline)) &&
-        (!q || (shortcut ? i.id === shortcut : searchTerms(i).includes(q))),
-    )
+    const on = (shelf: string) => (i: Item) =>
+      shelf === i.category ||
+      (shelf === 'Clipart' && !!i.inline) ||
+      (shelf === 'Favorites' && fav.includes(favKey(i))) ||
+      (shelf.startsWith(GROUP) && i.user && i.group === shelf.slice(GROUP.length))
+    const hits = q ? all.filter(i => (shortcut ? i.id === shortcut : searchTerms(i).includes(q))) : all
+    const visible = hits.filter(on(category))
+    // A search stays on its shelf, but says where else it would find something.
+    const elsewhere = ['Clipart', 'Scenes', 'My art']
+      .filter(shelf => q && shelf !== category && !(shelf === 'My art' && category.startsWith(GROUP)))
+      .map(shelf => [shelf, hits.filter(on(shelf)).length] as const)
+      .filter(([shelf, count]) => count > (shelf === 'Clipart' && still ? visible.length : 0))
+    return { visible, total: all.filter(on(category)).length, elsewhere }
   }, [all, category, fav, search])
   const { pins } = picks.value
   const best = useMemo(() => {
     const known = new Map(all.map(i => [i.id, i]))
-    return pickDesigns(picks.value, id => known.has(id), quickPicks).keys.map(id => known.get(id)!)
+    // Scenes appear among the quick picks only if someone pinned them.
+    const usable = (id: string) =>
+      known.has(id) && (known.get(id)!.category !== 'Scenes' || picks.value.pins.includes(id))
+    return pickDesigns(picks.value, usable, quickPicks).keys.map(id => known.get(id)!)
   }, [all, picks.value])
-  const featured = arranging || (category === 'All' && !search) ? best : []
+  const featured = arranging || (category === 'Clipart' && !search) ? best : []
   const item =
     (arranging && best.find(i => i.id === selected)) ||
     (visible.find(i => i.id === selected) ?? featured[0] ?? visible[0])
@@ -251,31 +271,32 @@ export function Library({
     )
   }
   return (
-    <Dialog wide title="Clipart library" icon={Images} close={close} className="library">
+    <Dialog wide title="Library" icon={Images} close={close} className="library">
       <section>
         <div className="art-filter">
           <div className="search-field">
             <Search size={17} />
             <input
               className="field"
-              placeholder={'Search ' + all.length + ' designs'}
+              placeholder={
+                'Search ' + total + (still ? ' icons' : category === 'Scenes' ? ' scenes' : ' designs')
+              }
               type="search"
               value={search}
-              aria-label="Search clipart"
+              aria-label="Search library"
               onChange={e => query(e.target.value)}
             />
           </div>
-          <Select
-            label="Clipart category"
-            value={category}
-            options={[
-              ...['All', 'Icons', 'Scenes', 'My art', 'Favorites', ...categories].map(
-                c => [c, c === 'All' ? 'All categories' : c] as const,
-              ),
-              ...groups.map(g => [GROUP + g, 'My art · ' + g] as const),
-            ]}
-            change={setCategory}
-          />
+          {still && (
+            <Select
+              label="Clipart category"
+              value={category}
+              options={['Clipart', ...categories].map(
+                c => [c, c === 'Clipart' ? 'All categories' : c] as const,
+              )}
+              change={setCategory}
+            />
+          )}
           <FileButton
             label="Import clipart"
             icon={ImagePlus}
@@ -297,23 +318,20 @@ export function Library({
           )}
         </div>
         <div className="art-tabs">
-          {['All', 'Scenes', 'Favorites', 'My art'].map((text, index) => {
-            const I = [Images, Film, Heart, Bookmark][index]
-            return (
-              <Button
-                key={text}
-                icon={I}
-                aria-pressed={category === text}
-                onClick={() => {
-                  setCategory(text)
-                  query('')
-                }}
-              >
-                {text}
-                {index === 3 && <span>{art.items.length}</span>}
-              </Button>
-            )
-          })}
+          {shelves.map(([text, icon]) => (
+            <Button
+              key={text}
+              icon={icon}
+              aria-pressed={category === text || (text === 'Clipart' && still) || (text === 'My art' && mine)}
+              onClick={() => {
+                setCategory(text)
+                query('')
+              }}
+            >
+              {text}
+              {text === 'My art' && <span>{art.items.length}</span>}
+            </Button>
+          ))}
           <span className="spacer" />
           <Button
             className="small"
@@ -384,13 +402,23 @@ export function Library({
             )}
           </div>
         )}
+        {!!elsewhere.length && (
+          <div className="art-elsewhere">
+            Also found
+            {elsewhere.map(([shelf, count]) => (
+              <Button key={shelf} className="link small" onClick={() => setCategory(shelf)}>
+                {count + ' in ' + shelf}
+              </Button>
+            ))}
+          </div>
+        )}
         <div className="art-results" ref={scroll}>
           {busy ? (
             <p>Opening image…</p>
           ) : !visible.length ? (
             <p>
               {search
-                ? 'No matching designs. Try another word or category.'
+                ? 'No matching designs here. Try another word.'
                 : category === 'Favorites'
                   ? 'Select a design and tap the heart to keep it here.'
                   : 'Import a PNG, JPEG, WebP, GIF, Badge Magic JSON grid or Dotwave clipart pack.'}
@@ -417,9 +445,9 @@ export function Library({
                   <div className="art-grid">{featured.map(card)}</div>
                 </>
               )}
-              {['My art', ...categories, 'Scenes'].map(group => {
+              {['My drawings', 'My animations', ...categories, 'Scenes'].map(group => {
                 const entries = visible.filter(
-                  i => i.category === group && (arranging || !featured.includes(i)),
+                  i => heading(i) === group && (arranging || !featured.includes(i)),
                 )
                 return entries.length ? (
                   <div key={group}>

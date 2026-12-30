@@ -273,7 +273,7 @@ test('dropped files open in the right place and unknown ones are refused', async
   await drop('badge.dotwave.json', 'application/json', JSON.stringify({ ...newProject(), name: 'Dropped' }))
   await expect(p.locator('.project-title')).toContainText('Dropped')
   await drop('grid.json', 'application/json', '[[1,0],[0,1]]')
-  await expect(p.getByRole('dialog', { name: 'Clipart library' })).toBeVisible()
+  await expect(p.getByRole('dialog', { name: 'Library' })).toBeVisible()
   await expect(button(p, 'grid')).toHaveAttribute('aria-pressed', 'true')
   await p.keyboard.press('Escape')
   await drop('program.exe', 'application/x-msdownload', 'MZ')

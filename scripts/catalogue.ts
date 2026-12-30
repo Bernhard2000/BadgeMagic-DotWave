@@ -65,7 +65,7 @@ export async function catalogue(directory: string, packJson: string) {
 
   function order(item: (typeof art)[number]) {
     if (featured.has(item.id)) return quickPicks.indexOf(item.id)
-    if (item.frames.length > 1) return quickPicks.length
+    if (item.frames.length > 1) return 1000
     return 100 + categories.indexOf(item.category)
   }
   art.sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name, 'en'))
@@ -89,6 +89,9 @@ export async function catalogue(directory: string, packJson: string) {
     const artKey = scene ? frames.length + ' frames' : ':' + id + ':'
     const search = html(searchTerms({ id, name, category })) + (scene ? '|animated|gif' : '|icon')
     const motion = scene ? `data-motion="${base}.gif"` : ''
+    if (!cards.length) cards.push('<h2 class="shelf">Clipart</h2>')
+    if (scene && !cards.some(card => card.includes('>Scenes</h2>')))
+      cards.push('<h2 class="shelf">Scenes</h2>')
     cards.push(`
       <article data-category="${html(category)}" data-id="${id}" data-search="${search}" class="${scene ? 'scene' : 'icon'}">
         <div class="picture"><img src="${base}.png" alt="" ${motion}></div>
@@ -97,7 +100,13 @@ export async function catalogue(directory: string, packJson: string) {
       </article>`)
   }
   const doc = (await readFile('scripts/catalogue.html', 'utf8'))
-    .replace('<!-- OPTIONS -->', categories.map(k => '<option>' + html(k) + '</option>').join(''))
+    .replace(
+      '<!-- OPTIONS -->',
+      categories
+        .filter(k => k !== 'Scenes')
+        .map(k => '<option>' + html(k) + '</option>')
+        .join(''),
+    )
     .replace('<!-- CARDS -->', cards.join('\n'))
     .replaceAll('@COUNT@', String(art.length))
     .replaceAll('@LOOPS@', String(art.filter(a => a.frames.length > 1).length))

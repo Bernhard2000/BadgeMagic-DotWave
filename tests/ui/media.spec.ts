@@ -6,8 +6,9 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   await p.locator('.tab-art').click()
   const labels = ['Coffee', 'Beer mug', 'Radiation', 'Wi-Fi', 'Fish', 'Chicken', 'Bee', 'Pepe']
   await expect(p.locator('.art-grid').first().getByRole('button')).toHaveText(labels)
-  await expect(p.locator('.art-tile')).toHaveCount(designs().length)
-  const search = p.getByRole('searchbox', { name: 'Search clipart' })
+  const [still, moving] = [designs().filter(d => d.inline), designs().filter(d => !d.inline)]
+  await expect(p.locator('.art-tile')).toHaveCount(still.length)
+  const search = p.getByRole('searchbox', { name: 'Search library' })
   for (const [term, result] of [
     ['radioactivity', 'Radiation'],
     ['WLAN', 'Wi-Fi'],
@@ -20,12 +21,17 @@ test('requested picks, offline favorites, pack export and Badge Magic grid impor
   await search.clear()
   await clicks(p, 'Bee')
   await clicks(p, 'Add favorite')
-  const file = await download(p, () => clicks(p, 'Export visible designs as a clipart pack'))
-  const pack = JSON.parse(file.data.toString('utf8'))
-  expect(pack.clips.length).toEqual(designs().length)
-  expect(pack.clips.filter((c: { frames: number[][] }) => c.frames.length > 1)).toHaveLength(
-    designs().filter(d => d.frames.length > 1).length,
-  )
+  const savePack = async () => {
+    const file = await download(p, () => clicks(p, 'Export visible designs as a clipart pack'))
+    return JSON.parse(file.data.toString('utf8'))
+  }
+  const pack = await savePack()
+  const ids = (clips: { id: string }[]) => clips.map(c => c.id).sort()
+  expect(ids(pack.clips)).toEqual(ids(still))
+  await clicks(p, 'Scenes')
+  const scenes = await savePack()
+  expect(ids(scenes.clips)).toEqual(ids(moving))
+  expect(scenes.clips.every((c: { frames: number[][] }) => c.frames.length > 1)).toBe(true)
   await p.reload()
   await p.locator('.tab-art').click()
   await clicks(p, 'Favorites')

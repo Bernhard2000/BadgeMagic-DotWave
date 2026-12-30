@@ -1,3 +1,4 @@
+import { icons, scenes as allScenes } from '../../src/art'
 import { button, clicks, download, expect, open, test } from './editor'
 
 test('quick picks learn from use, can be pinned and ordered, and also fill the symbol row', async ({
@@ -11,7 +12,7 @@ test('quick picks learn from use, can be pinned and ordered, and also fill the s
 
   // One use from the library appears in both places after the pins, here still none.
   await p.locator('.tab-art').click()
-  await p.getByRole('searchbox', { name: 'Search clipart' }).fill(':owl:')
+  await p.getByRole('searchbox', { name: 'Search library' }).fill(':owl:')
   await p.locator('.art-tile').click()
   await clicks(p, 'Insert in text')
   await expect(p.getByRole('button', { name: 'Insert Owl' })).toBeVisible()
@@ -24,7 +25,7 @@ test('quick picks learn from use, can be pinned and ordered, and also fill the s
   await clicks(p, 'Customize')
   await expect(p.getByText('0 of 8 pinned')).toBeVisible()
   await p.locator('.art-grid').first().getByRole('button', { name: 'Bee', exact: true }).click()
-  const search = p.getByRole('searchbox', { name: 'Search clipart' })
+  const search = p.getByRole('searchbox', { name: 'Search library' })
   await search.fill(':pretzel:')
   await p.locator('.art-grid').nth(1).getByRole('button').click()
   await expect(p.getByText('2 of 8 pinned')).toBeVisible()
@@ -92,4 +93,55 @@ test('a backup carries pins of own drawings to another device', async ({ editor:
   await other.keyboard.press('Escape')
   await expect(other.locator('.quick-stamp').first()).toHaveAccessibleName('Insert Coffee · copy')
   await context.close()
+})
+
+test('clipart and scenes have separate shelves and searches point to the other one', async ({
+  editor: p,
+}) => {
+  await open(p)
+  await p.locator('.tab-art').click()
+  const tabs = p.locator('.art-tabs')
+  const tiles = p.locator('.art-results .art-tile')
+  const scenes = p.locator('.art-results .art-tile.scene')
+  const search = p.getByRole('searchbox', { name: 'Search library' })
+  const category = p.getByRole('combobox', { name: 'Clipart category' })
+  await expect(tabs.getByRole('button', { name: 'Clipart', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(tiles).toHaveCount(icons.length)
+  await expect(scenes).toHaveCount(0)
+  await expect(search).toHaveAttribute('placeholder', 'Search ' + icons.length + ' icons')
+  await expect(category.locator('option', { hasText: 'Scenes' })).toHaveCount(0)
+  await category.selectOption('Animals')
+  await expect(tabs.getByRole('button', { name: 'Clipart', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+
+  await tabs.getByRole('button', { name: 'Scenes' }).click()
+  await expect(tiles).toHaveCount(allScenes.length)
+  await expect(scenes).toHaveCount(allScenes.length)
+  await expect(category).toHaveCount(0)
+  await expect(p.getByRole('heading', { name: 'Quick picks' })).toHaveCount(0)
+
+  // The search stays on its shelf and offers matches from the other one.
+  await search.fill('skyline')
+  await expect(tiles).toHaveCount(1)
+  await tabs.getByRole('button', { name: 'Clipart', exact: true }).click()
+  await search.fill('Midnight skyline')
+  await expect(tiles).toHaveCount(0)
+  await clicks(p, '1 in Scenes')
+  await expect(tiles).toHaveCount(1)
+  await expect(tiles.first()).toHaveAccessibleName('Midnight skyline')
+
+  // Own drawings and animations are kept apart too.
+  await clicks(p, 'More for this design')
+  await clicks(p, 'Duplicate')
+  await expect(p.getByRole('heading', { name: 'My animations' })).toBeVisible()
+  await p.keyboard.press('Escape')
+  await p.locator('.slot-main').nth(1).click()
+  await p.getByRole('navigation').getByRole('button', { name: 'Animate' }).click()
+  await p.locator('.art-saves').getByRole('button', { name: 'Scenes' }).click()
+  await expect(tabs.getByRole('button', { name: 'Scenes' })).toHaveAttribute('aria-pressed', 'true')
 })

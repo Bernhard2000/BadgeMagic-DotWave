@@ -54,7 +54,7 @@ import { Templates } from './ui/Templates'
 import { Firmware } from './ui/Firmware'
 import { Guide } from './ui/Guide'
 import { Codes } from './ui/Codes'
-import { Library } from './ui/Library'
+import { Library, type Shelf } from './ui/Library'
 import { DrawTools, FrameTools, TextLayer, tools } from './ui/ArtTools'
 import { ArtExport } from './ui/MediaDialogs'
 import { insertStamp, MotionTools, TextTools } from './ui/TextTools'
@@ -91,6 +91,7 @@ function Studio() {
   // Messages that were opened from My art, so saving can update the original.
   const origins = useRef(new Map<string, string>())
   const [incoming, setIncoming] = useState<File>()
+  const [shelf, setShelf] = useState<Shelf>()
   const [dropping, setDropping] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [hue, setHue] = useState<Hue>(() => {
@@ -268,12 +269,16 @@ function Studio() {
     return true
   }
   const exportClip = () => setDialog('export')
+  const showLibrary = (next: Shelf = 'Clipart') => {
+    setShelf(next)
+    setDialog('art')
+  }
   const artTools = {
     ed,
     color,
     saveClip,
     exportClip,
-    showLibrary: () => setDialog('art'),
+    showLibrary,
     frames,
     update,
     notify,
@@ -282,10 +287,7 @@ function Studio() {
     pick,
   }
   function openTab(t: Tab) {
-    if (t === 'art') {
-      setDialog('art')
-      return
-    }
+    if (t === 'art') return showLibrary()
     if (message.content.kind === 'art' && player.ms !== null)
       select(active, frameAt(compiled[active], player.ms))
     setTab(t)
@@ -516,7 +518,7 @@ function Studio() {
                     picks={picks}
                     caret={caret}
                     notify={notify}
-                    showLibrary={() => openTab('art')}
+                    showLibrary={() => showLibrary()}
                     toReader={value => {
                       if (value.length > MAX_STORY) {
                         notify(
@@ -639,6 +641,7 @@ function Studio() {
           ed={ed}
           art={art}
           picks={picks}
+          shelf={shelf}
           incoming={incoming}
           draw={drawClip}
           color={color}

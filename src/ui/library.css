@@ -46,6 +46,14 @@ dialog.library.wide {
   color: var(--lime);
   background: #313727;
 }
+.art-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .art-results {
   height: min(48dvh, 530px);
   overflow: auto;
@@ -170,6 +178,9 @@ dialog.library.wide {
   }
   .search-field {
     flex-basis: 100%;
+  }
+  .art-filter:not(:has(.select)) .search-field {
+    flex-basis: 0;
   }
   .art-tabs .button {
     padding: 0 8px;

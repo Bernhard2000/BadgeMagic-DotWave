@@ -159,6 +159,12 @@
       .scene {
         grid-column: span 2;
       }
+      .shelf {
+        grid-column: 1 / -1;
+        margin: 14px 0 0;
+        font-size: 20px;
+      }
+      .shelf[hidden],
       article[hidden] {
         display: none;
       }
@@ -348,7 +354,9 @@
         autocomplete="off"
       />
       <select aria-label="Category">
-        <option value="">All categories</option>
+        <option value="">Clipart and scenes</option>
+        <option value="*">All clipart</option>
+        <option>Scenes</option>
         <!-- OPTIONS -->
       </select>
       <button type="button" aria-pressed="false">Play loops</button>
@@ -376,9 +384,14 @@
           const matches = shortcut
             ? card.dataset.id === search.value.trim().slice(1, -1).toLowerCase()
             : card.dataset.search.includes(word)
-          card.hidden = !matches || (!!category.value && category.value !== tag)
+          const wanted = category.value === '*' ? tag !== 'Scenes' : !category.value || category.value === tag
+          card.hidden = !matches || !wanted
           if (!card.hidden) visible++
         }
+        for (const [i, shelf] of document.querySelectorAll('.shelf').entries())
+          shelf.hidden = !cards.some(
+            card => !card.hidden && (card.dataset.category === 'Scenes') === (i === 1),
+          )
         document.querySelector('output').textContent = visible + (visible === 1 ? ' design' : ' designs')
         document.querySelector('#none').hidden = visible !== 0
       }

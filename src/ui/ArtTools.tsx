@@ -15,6 +15,7 @@ import {
   Copy,
   Download,
   Eraser,
+  Film,
   FlipHorizontal,
   FlipVertical,
   Grid2X2,
@@ -58,6 +59,7 @@ import {
 } from '../core/compose'
 import { animate, animationPresets, type Preset } from '../core/motion'
 import { STOCK_COLUMNS } from '../core/reader'
+import type { Shelf } from './Library'
 import { compile, textMessage, MAX_FRAMES, type Message } from '../core/project'
 import { MAX_COLUMNS, PROGRAM_LIMIT, blocks } from '../core/protocol'
 import { defaults, textPixels } from '../core/text'
@@ -81,7 +83,7 @@ type ToolsProps = {
   color: string
   saveClip: () => void
   exportClip: () => void
-  showLibrary: () => void
+  showLibrary: (shelf?: Shelf) => void
   frames: Pixels[]
   update: (frames: Pixels[], index: number) => void
   notify: Notify
@@ -176,11 +178,11 @@ function FrameRail({ ed, frames, color, update, pick, onion, toggleOnion }: Tool
     </div>
   )
 }
-function SaveRow({ saveClip, exportClip, showLibrary }: ToolsProps) {
+function SaveRow({ saveClip, exportClip, showLibrary, shelf }: ToolsProps & { shelf: Shelf }) {
   return (
     <div className="row art-saves">
-      <Button icon={ImagePlus} onClick={showLibrary}>
-        Clipart
+      <Button icon={shelf === 'Scenes' ? Film : ImagePlus} onClick={() => showLibrary(shelf)}>
+        {shelf}
       </Button>
       <span className="spacer" />
       <Button icon={BookmarkPlus} onClick={saveClip}>
@@ -313,7 +315,7 @@ export function DrawTools(
           </>
         )
       )}
-      <SaveRow {...props} />
+      <SaveRow {...props} shelf="Clipart" />
     </div>
   )
 }
@@ -437,7 +439,7 @@ export function FrameTools(props: ToolsProps & { startDrawing: () => void }) {
             : 'Create an animation in a new slot. The original text stays editable.'
           : 'Generate a new loop from the selected frame. Undo restores the previous loop.'}
       </p>
-      <SaveRow {...props} />
+      <SaveRow {...props} shelf="Scenes" />
     </div>
   )
 }

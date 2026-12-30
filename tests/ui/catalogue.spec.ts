@@ -58,6 +58,12 @@ test('offline catalogue searches all designs and every artwork download retains 
   await expect(page.getByText('No matches.', { exact: false })).toBeVisible()
   await search.clear()
   await expect(page.locator('article:visible')).toHaveCount(art.filter(a => a.frames.length > 1).length)
+  await expect(page.locator('.shelf:visible')).toHaveText(['Scenes'])
+  await page.getByRole('combobox').selectOption('All clipart')
+  await expect(page.locator('article:visible')).toHaveCount(art.filter(a => a.frames.length === 1).length)
+  await expect(page.locator('.shelf:visible')).toHaveText(['Clipart'])
+  await page.getByRole('combobox').selectOption('')
+  await expect(page.locator('.shelf:visible')).toHaveText(['Clipart', 'Scenes'])
   const samples: { name: string; data: string; expected: number[] }[] = []
   for (const { id, frames } of art) {
     const base = (frames.length > 1 ? 'scenes/' : 'icons/') + id
